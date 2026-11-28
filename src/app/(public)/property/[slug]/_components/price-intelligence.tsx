@@ -1,0 +1,205 @@
+import { TrendingDown, TrendingUp } from "lucide-react";
+import { db } from "@/lib/db";
+import { parseList, formatDate, formatRM, formatPsf, labelize } from "@/lib/format";
+
+type PricePoint = { price: number; date: string };
+
+/**
+ * Price intelligence (streamed server component):
+ * 1. asking price history timeline
+ * 2. asking psf vs latest area median psf comparison
+ * 3. recent transactions in the area (sample-labelled)
+ */
+export async function PriceIntelligence({
+  areaId,
+  areaSlug,
+  areaName,
+  psf,
+  priceHistoryJson,
+}: {
+  areaId: string | null;
+  areaSlug?: string | null;
+  areaName?: string | null;
+  psf: number | null;
+  priceHistoryJson: string | null;
+}) {
+  const [areaStat, transactions] = await Promise.all([
+    areaSlug
+      ? db.marketStatistic.findFirst({
+          where: { scope: "AREA", scopeValue: areaSlug },
+          orderBy: { period: "desc" },
+        })
+      : Promise.resolve(null),
+    areaId
+      ? db.transaction.findMany({
+          where: { areaId },
+          orderBy: { date: "desc" },
+          take: 8,
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const history = parseList<PricePoint>(priceHistoryJson)
+    .filter((h) => h && typeof h.price === "number")
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const median = areaStat?.medianPsf ?? null;
+  const pct =
+    psf != null && median != null && median > 0 ? ((psf - median) / median) * 100 : null;
+  const barMax = psf != null && median != null ? Math.max(psf, median) : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        {history.length > 0 ? (
+          <div className="rounded-lg border bg-card p-4 shadow-sm sm:p-5">
+            <h3 className="text-sm font-semibold text-foreground">Asking price history</h3>
+            <ol className="mt-4 space-y-0">
+              {history.map((h, i) => {
+                const prev = history[i - 1];
+                const delta =
+                  prev && prev.price > 0 ? ((h.price - prev.price) / prev.price) * 100 : null;
+                return (
+                  <li key={`${h.date}-${h.price}`} className="relative flex gap-3 pb-5 last:pb-0">
+                    {i < history.length - 1 && (
+                      <span aria-hidden className="absolute left-[7px] top-4 h-full w-px bg-border" />
+                    )}
+                    <span
+                      aria-hidden
+                      className="relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-bronze bg-card"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-foreground">{formatRM(h.price)}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(h.date)}</p>
+                      {delta != null && delta !== 0 && (
+                        <p
+                          className={
+                            delta < 0
+                              ? "mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700"
+                              : "mt-1 inline-flex items-center gap-1 text-xs font-medium text-bronze-dark"
+                          }
+                        >
+                          {delta < 0 ? (
+                            <TrendingDown className="h-3 w-3" aria-hidden />
+                          ) : (
+                            <TrendingUp className="h-3 w-3" aria-hidden />
+                          )}
+                          {delta < 0 ? "" : "+"}
+                          {delta.toFixed(1)}% vs previous asking price
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ) : (
+          <div className="rounded-lg border bg-card p-4 shadow-sm sm:p-5">
+            <h3 className="text-sm font-semibold text-foreground">Asking price history</h3>
+            <p className="mt-3 text-sm text-muted-foreground">
+              No recorded price changes for this listing yet.
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-lg border bg-card p-4 shadow-sm sm:p-5">
+          <h3 className="text-sm font-semibold text-foreground">Asking price vs area median</h3>
+          {psf != null && median != null && barMax != null ? (
+            <div className="mt-4 space-y-4">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Asking psf</span>
+                  <span className="font-semibold text-foreground">{formatPsf(psf)}</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-bronze"
+                    style={{ width: `${Math.max(4, (psf / barMax) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">
+                    {areaName ?? "Area"} median psf · {areaStat?.source ?? "NAPIC (sample)"}, {areaStat?.period ?? ""}
+                  </span>
+                  <span className="font-semibold text-foreground">{formatPsf(median)}</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-charcoal"
+                    style={{ width: `${Math.max(4, (median / barMax) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              {pct != null && (
+                <p className="text-sm text-muted-foreground">
+                  Asking price is{" "}
+                  <span className={pct <= 0 ? "font-semibold text-emerald-700" : "font-semibold text-bronze-dark"}>
+                    {Math.abs(pct).toFixed(1)}% {pct <= 0 ? "below" : "above"}
+                  </span>{" "}
+                  the {areaName ?? "area"} median psf
+                  {pct <= 0 ? " — potentially good value for the neighbourhood." : "."}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Not enough data to compare this listing with the area median yet.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
+        <div className="border-b px-4 py-3.5 sm:px-5">
+          <h3 className="text-sm font-semibold text-foreground">
+            Recent transactions in {areaName ?? "this area"}
+          </h3>
+        </div>
+        {transactions.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">
+            No recorded transactions for this area yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-2.5 font-medium sm:px-5">Date</th>
+                  <th className="px-4 py-2.5 font-medium sm:px-5">Type</th>
+                  <th className="px-4 py-2.5 font-medium sm:px-5">Size</th>
+                  <th className="px-4 py-2.5 font-medium sm:px-5">PSF</th>
+                  <th className="px-4 py-2.5 text-right font-medium sm:px-5">Price</th>
+                  <th className="px-4 py-2.5 font-medium sm:px-5" />
+                </tr>
+              </thead>
+              <tbody>
+                {transactions.map((t) => (
+                  <tr key={t.id} className="border-b last:border-0">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:px-5">{formatDate(t.date)}</td>
+                    <td className="px-4 py-2.5 sm:px-5">{labelize(t.propertyType)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{Math.round(t.size).toLocaleString("en-MY")} sqft</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{formatRM(t.psf)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium sm:px-5">{formatRM(t.price)}</td>
+                    <td className="px-4 py-2.5 sm:px-5">
+                      {t.isSample && (
+                        <span className="rounded-full border border-bronze-100 bg-bronze-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bronze-dark">
+                          Sample
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+          Sample market data for demonstration — connect NAPIC/JPPH in Admin for live data.
+        </p>
+      </div>
+    </div>
+  );
+}

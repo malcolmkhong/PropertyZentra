@@ -1,0 +1,18 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+// GET /api/admin/ai-agents — list of registered agents with usage stats
+export async function GET() {
+  const { error } = await requireAdmin();
+  if (error) return error;
+  try {
+    const items = await db.aiAgent.findMany({ orderBy: { createdAt: "asc" } });
+    return NextResponse.json({ items, total: items.length, page: 1, pageSize: Math.max(items.length, 1) });
+  } catch (e) {
+    console.error("GET /api/admin/ai-agents", e);
+    return NextResponse.json({ error: "Failed to load AI agents" }, { status: 500 });
+  }
+}

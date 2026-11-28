@@ -1,0 +1,529 @@
+// RumahIQ - Malaysian Subsale Property Intelligence Platform
+// Prisma schema (SQLite)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ Users & Auth ============
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  password           String
+  name               String
+  phone              String?
+  role               String   @default("USER") // USER | AGENT | ADMIN
+  avatar             String?
+  bio                String?
+  agency             String?
+  license            String? // REN/REA registration no.
+  emailNotifications Boolean  @default(true)
+  priceAlertEmails   Boolean  @default(true)
+  newsletter         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  listings          Property[]      @relation("AgentProperties")
+  savedProperties   SavedProperty[]
+  savedAreas        SavedArea[]
+  savedSearches     SavedSearch[]
+  priceAlerts       PriceAlert[]
+  inquiries         Inquiry[]       @relation("UserInquiries")
+
+  @@index([role])
+}
+
+// ============ Areas ============
+
+model Area {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  state       String
+  city        String
+  district    String?
+  postcode    String?
+  description String
+  latitude    Float
+  longitude   Float
+  image       String?
+  medianPrice Float?
+  medianPsf   Float?
+  avgRentPsf  Float? // RM psf / month
+  rentalYield Float? // %
+  yoyGrowth   Float? // %
+  volume12m   Int? // transactions last 12 months
+  transit     String? // JSON [{type,name,distanceKm}]
+  education   String? // JSON [{name,distanceKm}]
+  shopping    String? // JSON [{name,distanceKm}]
+  healthcare  String? // JSON [{name,distanceKm}]
+  groceries   String? // JSON [{name,distanceKm}]
+  parks       String? // JSON [{name,distanceKm}]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projects     Project[]
+  properties   Property[]
+  transactions Transaction[]
+  savedBy      SavedArea[]
+  priceAlerts  PriceAlert[]
+
+  @@index([state, city])
+}
+
+// ============ Projects / Buildings ============
+
+model Project {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  name           String
+  developer      String
+  type           String // CONDOMINIUM | APARTMENT | SERVICED_RESIDENCE | TOWNHOUSE
+  tenure         String
+  address        String?
+  areaId         String?
+  area           Area?    @relation(fields: [areaId], references: [id])
+  completionYear Int?
+  totalUnits     Int?
+  blocks         Int?
+  floors         Int? // used by the 3D building visualizer
+  maintenanceFee Float? // RM psf / month
+  description    String
+  facilities     String? // JSON array
+  image          String?
+  images         String? // JSON array
+  latitude       Float?
+  longitude      Float?
+  medianPsf      Float?
+  priceFrom      Float?
+  status         String   @default("ACTIVE") // ACTIVE | PENDING | INACTIVE
+  verified       Boolean  @default(false)
+  source         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  properties   Property[]
+  transactions Transaction[]
+
+  @@index([status, type])
+  @@index([areaId])
+}
+
+// ============ Properties (subsale listings) ============
+
+model Property {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  title          String
+  description    String
+  listingType    String   @default("SALE") // SALE | RENT
+  propertyType   String // CONDOMINIUM | SERVICED_RESIDENCE | APARTMENT | TERRACE | SEMI_DETACHED | BUNGALOW | TOWNHOUSE
+  price          Float
+  originalPrice  Float? // previous asking price (price reduction tracking)
+  priceHistory   String? // JSON [{price,date}]
+  areaId         String?
+  area           Area?    @relation(fields: [areaId], references: [id])
+  projectId      String?
+  project        Project? @relation(fields: [projectId], references: [id])
+  address        String
+  postcode       String?
+  city           String?
+  state          String?
+  latitude       Float?
+  longitude      Float?
+  bedrooms       Int
+  bathrooms      Int
+  carParks       Int
+  builtUp        Float // sqft
+  landArea       Float? // sqft (landed)
+  floor          Int?
+  totalFloors    Int?
+  tenure         String // FREEHOLD | LEASEHOLD | MALAY_RESERVED
+  furnish        String? // FULLY_FURNISHED | PARTLY_FURNISHED | UNFURNISHED
+  condition      String? // RENOVATED | WELL_MAINTAINED | NEEDS_REFURBISHMENT | ORIGINAL
+  occupancy      String? // VACANT | OWNER_OCCUPIED | TENANT_OCCUPIED
+  facing         String?
+  maintenanceFee Float? // RM / month
+  facilities     String? // JSON array
+  images         String   @default("[]") // JSON array of URLs
+  videoUrl       String?
+  agentId        String?
+  agent          User?    @relation("AgentProperties", fields: [agentId], references: [id])
+  agentName      String?
+  agentPhone     String?
+  agentWhatsapp  String?
+  agentEmail     String?
+  agency         String?
+  status         String   @default("ACTIVE") // ACTIVE | PENDING | SOLD | RENTED | INACTIVE
+  verification   String   @default("UNVERIFIED") // VERIFIED | AGENT_SUBMITTED | UNVERIFIED
+  source         String? // ADMIN | AGENT_SUBMIT | IMPORT
+  featured       Boolean  @default(false)
+  viewCount      Int      @default(0)
+  postedAt       DateTime @default(now())
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  savedBy     SavedProperty[]
+  inquiries   Inquiry[]
+  priceAlerts PriceAlert[]
+
+  @@index([status, listingType])
+  @@index([propertyType, price])
+  @@index([areaId])
+  @@index([featured, postedAt])
+}
+
+// ============ Transactions ============
+
+model Transaction {
+  id           String   @id @default(cuid())
+  date         DateTime
+  price        Float
+  psf          Float
+  size         Float // sqft
+  propertyType String
+  tenure       String?
+  bedrooms     Int?
+  address      String?
+  projectName  String?
+  areaId       String?
+  area         Area?    @relation(fields: [areaId], references: [id])
+  projectId    String?
+  project      Project? @relation(fields: [projectId], references: [id])
+  state        String?
+  source       String   @default("NAPIC")
+  verified     Boolean  @default(false)
+  isSample     Boolean  @default(true) // honest labelling of seeded records
+  createdAt    DateTime @default(now())
+
+  @@index([areaId, date])
+  @@index([propertyType, date])
+}
+
+// ============ Market statistics ============
+
+model MarketStatistic {
+  id          String   @id @default(cuid())
+  period      String // "2025-01" | "2025-Q1" | "2025"
+  scope       String // NATIONAL | STATE | AREA | TYPE
+  scopeValue  String // e.g. "Malaysia", area slug, "CONDOMINIUM"
+  medianPrice Float
+  avgPrice    Float?
+  medianPsf   Float
+  volume      Int
+  yoyChange   Float? // %
+  source      String   @default("NAPIC")
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([period, scope, scopeValue])
+  @@index([scope, scopeValue, period])
+}
+
+// BNM policy rates for financing context
+model RateRecord {
+  id     String   @id @default(cuid())
+  date   DateTime
+  opr    Float?
+  sbr    Float?
+  note   String?
+  source String   @default("Bank Negara Malaysia")
+  @@index([date])
+}
+
+// ============ Content ============
+
+model BlogPost {
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  title           String
+  excerpt         String
+  content         String // markdown
+  cover           String?
+  category        String
+  tags            String? // JSON array
+  author          String
+  status          String    @default("DRAFT") // DRAFT | IN_REVIEW | APPROVED | SCHEDULED | PUBLISHED | ARCHIVED
+  scheduledAt     DateTime?
+  version         Int       @default(1)
+  seoTitle        String?
+  seoDescription  String?
+  readingMinutes  Int?
+  references      String? // JSON [{label,url}]
+  relatedAreas    String? // JSON [areaSlug]
+  relatedProjects String? // JSON [projectSlug]
+  views           Int       @default(0)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  versions ArticleVersion[]
+
+  @@index([status, category])
+}
+
+model ArticleVersion {
+  id        String   @id @default(cuid())
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  version   Int
+  title     String
+  content   String
+  editedBy  String?
+  createdAt DateTime @default(now())
+
+  @@index([postId])
+}
+
+model NewsArticle {
+  id                String    @id @default(cuid())
+  slug              String    @unique
+  title             String
+  summary           String
+  content           String?
+  publisher         String
+  sourceUrl         String
+  cover             String?
+  category          String // MARKET | POLICY | FINANCING | INFRASTRUCTURE | INDUSTRY | LEGAL
+  aiSummary         Boolean   @default(false)
+  relatedAreas      String? // JSON [areaSlug]
+  relatedCategories String? // JSON [propertyType]
+  status            String    @default("PUBLISHED") // PENDING | PUBLISHED | ARCHIVED
+  publishedAt       DateTime
+  verifiedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status, category, publishedAt])
+}
+
+// ============ User saves ============
+
+model SavedProperty {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, propertyId])
+}
+
+model SavedArea {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  areaId    String
+  area      Area     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, areaId])
+}
+
+model SavedSearch {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  query         String // JSON of search params
+  alertsEnabled Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PriceAlert {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId     String?
+  property       Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  areaId         String?
+  area           Area?     @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  targetPrice    Float
+  condition      String    @default("BELOW") // BELOW | ABOVE
+  active         Boolean   @default(true)
+  lastNotifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, active])
+}
+
+// ============ Inquiries ============
+
+model Inquiry {
+  id         String    @id @default(cuid())
+  type       String    @default("GENERAL") // GENERAL | VIEWING | REPORT | AGENT_CONTACT
+  name       String
+  email      String
+  phone      String?
+  message    String
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id])
+  userId     String?
+  user       User?     @relation("UserInquiries", fields: [userId], references: [id])
+  status     String    @default("NEW") // NEW | IN_PROGRESS | RESOLVED
+  createdAt  DateTime  @default(now())
+
+  @@index([status, type])
+}
+
+// ============ Banking ============
+
+model Bank {
+  id           String    @id @default(cuid())
+  name         String
+  code         String    @unique
+  website      String?
+  blr          Float? // Base Lending Rate %
+  benchmark    String? // e.g. "SBR + spread"
+  description  String?
+  lastVerified DateTime?
+  products     LoanProduct[]
+}
+
+model LoanProduct {
+  id            String    @id @default(cuid())
+  bankId        String
+  bank          Bank      @relation(fields: [bankId], references: [id])
+  name          String
+  type          String // CONVENTIONAL | ISLAMIC
+  rateFrom      Float // % p.a.
+  rateTo        Float?
+  margin        Float // financing margin %
+  maxTenure     Int // years
+  minLoanAmount Float?
+  maxLoanAmount Float?
+  lockInYears   Int?
+  fees          String? // JSON
+  eligibility   String?
+  features      String? // JSON
+  sourceUrl     String?
+  lastVerified  DateTime?
+  active        Boolean   @default(true)
+
+  @@index([bankId, type])
+}
+
+// ============ AI backend ============
+
+model AiAgent {
+  key          String    @id
+  name         String
+  type         String // RESEARCH | CONTENT | QUALITY | PUBLISHING | MONITORING | ORCHESTRATION
+  description  String
+  instructions String?
+  model        String    @default("glm-4.6")
+  status       String    @default("IDLE") // IDLE | RUNNING | PAUSED | ERROR
+  costLimitUsd Float     @default(10)
+  tokensUsed   Int       @default(0)
+  costUsd      Float     @default(0)
+  runCount     Int       @default(0)
+  successCount Int       @default(0)
+  failureCount Int       @default(0)
+  lastRunAt    DateTime?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model ResearchSource {
+  name             String    @id
+  type             String // GOVERNMENT | PORTAL | BANK | NEWS
+  url              String
+  method           String // RSS | API | CRAWL | MANUAL
+  accessLevel      String    @default("PUBLIC") // PUBLIC | LICENSED | RESTRICTED
+  status           String    @default("ACTIVE") // ACTIVE | INACTIVE | BLOCKED
+  notes            String?
+  reliability      Float     @default(95)
+  recordsCollected Int       @default(0)
+  lastCheckedAt    DateTime?
+  lastSyncAt       DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+model Workflow {
+  id              String       @id @default(cuid())
+  name            String
+  description     String?
+  trigger         String       @default("MANUAL") // MANUAL | SCHEDULE
+  intervalMinutes Int?
+  status          String       @default("ACTIVE") // ACTIVE | PAUSED
+  requireApproval Boolean      @default(true)
+  timeoutMinutes  Int          @default(10)
+  maxRetries      Int          @default(1)
+  steps           String // JSON [{agentKey, params}]
+  sourceNames     String? // JSON [source name]
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  runs            WorkflowRun[]
+
+  @@index([status, nextRunAt])
+}
+
+model WorkflowRun {
+  id           String    @id @default(cuid())
+  workflowId   String
+  workflow     Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  status       String    @default("RUNNING") // RUNNING | SUCCESS | FAILED | PARTIAL
+  trigger      String    @default("MANUAL") // MANUAL | SCHEDULE
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  durationMs   Int?
+  itemsCreated Int       @default(0)
+  summary      String?
+  error        String?
+  logs         String? // JSON [{ts, agentKey, level, message}]
+
+  @@index([workflowId, startedAt])
+}
+
+model Approval {
+  id          String    @id @default(cuid())
+  type        String // PROPERTY | PROJECT | BLOG | NEWS | TRANSACTION | MARKET_DATA
+  refId       String
+  title       String
+  summary     String?
+  payload     String? // JSON snapshot
+  submittedBy String // agent key or "admin"
+  source      String    @default("AI_AGENT") // AI_AGENT | ADMIN
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  notes       String?
+  requestedAt DateTime  @default(now())
+  resolvedAt  DateTime?
+  resolvedBy  String?
+
+  @@index([status, type])
+}
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  level     String // INFO | WARN | ERROR | AUDIT
+  source    String // agent key | api | scheduler | auth | admin
+  action    String?
+  message   String
+  meta      String? // JSON
+  createdAt DateTime @default(now())
+
+  @@index([level, createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  group     String   @default("general")
+  label     String?
+  updatedAt DateTime @updatedAt
+}

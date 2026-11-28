@@ -1,0 +1,184 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { SearchX } from "lucide-react";
+import { db } from "@/lib/db";
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/empty-state";
+import type { MapMarker } from "@/components/map/map-view";
+import { AreaSearchInput } from "./_components/area-search-input";
+import { AreasMap } from "./_components/areas-map";
+import { AreaCard } from "./_components/area-card";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = {
+  title: "Explore Residential Areas — Klang Valley area guides",
+  description:
+    "Browse Malaysian residential area guides with median psf, median transacted prices, rental yields, amenities and live subsale listing counts across Kuala Lumpur and Selangor.",
+  alternates: { canonical: "/areas" },
+};
+
+const STATE_FILTERS = ["Kuala Lumpur", "Selangor"] as const;
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function firstParam(sp: SearchParams, key: string): string {
+  const v = sp[key];
+  return typeof v === "string" ? v : "";
+}
+
+function buildAreaHref(q: string, state: string): string {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (state) params.set("state", state);
+  const qs = params.toString();
+  return qs ? `/areas?${qs}` : "/areas";
+}
+
+export default async function AreasPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const sp = await searchParams;
+  const q = firstParam(sp, "q").trim();
+  const state = firstParam(sp, "state");
+
+  const [areas, grouped] = await Promise.all([
+    db.area.findMany({ orderBy: { name: "asc" } }),
+    db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
+  ]);
+
+  const listingsByArea = new Map<string, number>();
+  for (const g of grouped) {
+    if (g.areaId) listingsByArea.set(g.areaId, g._count._all);
+  }
+
+  const needle = q.toLowerCase();
+  const filtered = areas.filter((a) => {
+    if (state && a.state !== state) return false;
+    if (needle) {
+      const hay = [a.name, a.city, a.state, a.district ?? ""].join(" ").toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+
+  const totalListings = filtered.reduce((sum, a) => sum + (listingsByArea.get(a.id) ?? 0), 0);
+
+  const markers: MapMarker[] = filtered.map((a) => ({
+    lat: a.latitude,
+    lng: a.longitude,
+    label: a.name,
+    href: `/areas/${a.slug}`,
+    kind: "area" as const,
+  }));
+
+  // keep the map centred on Klang Valley even with a single result
+  const center: [number, number] =
+    filtered.length > 0
+      ? [
+          filtered.reduce((s, a) => s + a.longitude, 0) / filtered.length,
+          filtered.reduce((s, a) => s + a.latitude, 0) / filtered.length,
+        ]
+      : [101.6869, 3.139];
+
+  return (
+    <>
+      <PageHeader
+        title="Explore Residential Areas"
+        description="Area guides for Kuala Lumpur and Selangor — median transacted prices, rental yields, amenities and the number of active subsale listings in each neighbourhood."
+        crumbs={[{ label: "Explore Areas" }]}
+      />
+
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 lg:px-8">
+        {/* filter row */}
+        <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+          <AreaSearchInput />
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by state">
+            <Link
+              href={buildAreaHref(q, "")}
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium transition-colors",
+                !state ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-foreground hover:bg-muted"
+              )}
+              aria-current={!state ? "true" : undefined}
+            >
+              All
+            </Link>
+            {STATE_FILTERS.map((s) => (
+              <Link
+                key={s}
+                href={buildAreaHref(q, s)}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium transition-colors",
+                  state === s ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-foreground hover:bg-muted"
+                )}
+                aria-current={state === s ? "true" : undefined}
+              >
+                {s}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* map of filtered areas */}
+        <section aria-label="Map of areas" className="mt-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight">Map view</h2>
+            <p className="text-xs text-muted-foreground">
+              {filtered.length} {filtered.length === 1 ? "area" : "areas"} · {totalListings} active{" "}
+              {totalListings === 1 ? "listing" : "listings"}
+            </p>
+          </div>
+          {filtered.length > 0 ? (
+            <AreasMap markers={markers} center={center} zoom={11} height={380} />
+          ) : (
+            <div className="flex h-[380px] items-center justify-center rounded-lg border border-dashed bg-card text-sm text-muted-foreground">
+              No areas to map
+            </div>
+          )}
+        </section>
+
+        {/* area cards */}
+        <section aria-label="Area guides" className="mt-8">
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={SearchX}
+              title="No areas match your search"
+              description={`We could not find an area matching "${q}"${state ? ` in ${state}` : ""}. Try a different spelling, or browse all areas.`}
+              action={
+                <Button asChild variant="outline">
+                  <Link href="/areas">Clear search and filters</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((a) => (
+                <AreaCard
+                  key={a.id}
+                  area={{
+                    id: a.id,
+                    slug: a.slug,
+                    name: a.name,
+                    state: a.state,
+                    city: a.city,
+                    image: a.image,
+                    medianPrice: a.medianPrice,
+                    medianPsf: a.medianPsf,
+                    rentalYield: a.rentalYield,
+                    yoyGrowth: a.yoyGrowth,
+                    volume12m: a.volume12m,
+                    listings: listingsByArea.get(a.id) ?? 0,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          <p className="mt-8 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
+            Area profiles are editorial research; verify all data independently. Median price and psf figures are derived from
+            sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
+          </p>
+        </section>
+      </div>
+    </>
+  );
+}

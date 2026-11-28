@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/session";
+import { runWorkflow } from "@/lib/automation/engine";
+
+export const maxDuration = 300;
+
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { user, error } = await requireAdmin();
+  if (error) return error;
+  const { id } = await params;
+  try {
+    const run = await runWorkflow(id, "MANUAL");
+    return NextResponse.json({ ok: true, run, startedBy: user.name });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Workflow execution failed" },
+      { status: 400 }
+    );
+  }
+}

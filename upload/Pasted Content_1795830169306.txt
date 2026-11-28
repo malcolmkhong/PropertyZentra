@@ -1,0 +1,1399 @@
+# **Subsale Property Platform — Complete Product & Development Specification**
+
+**Project Objective:** Build a production-ready, multi-page Malaysian Subsale Property Platform.
+
+This is not a New Development Property Sales Website. The platform focuses on existing residential properties, property discovery, market intelligence, financing tools, area research, property news and property ownership.
+
+The frontend must work as a complete interactive website without AI features. AI operates in the backend as a research, data-processing, content-management and automation system.
+
+## **1. Product Architecture**
+
+The website must have separate pages and independent routes. Do not build a single-page landing website.
+
+**Main product modules:**
+
+- Property Discovery
+- Property Listing
+- Property Details
+- Area Discovery
+- Market Intelligence
+- House Loan & Banking Tools
+- Property Knowledge Hub
+- Property News
+- Property Investment Tools
+- User Account & Watchlist
+- Agent & Property Management
+- Admin Dashboard
+- AI Research & Automation Backend
+- SEO / GEO / AEO Infrastructure
+
+## **2. Frontend — Website Pages & Routes**
+
+### **A. Homepage&#x20;**`/`
+
+[Modern Real Estate Website UI Design by M Rabbi Rezwan🔥 for Nodus Labs - Product on Dribbble](https://images.openai.com/static-rsc-4/tSEOYLUNrWUlkmtBCnKU-VixSijkYxQH5Z5-yfUv0v34JUNTGUW9MiJpBXLbgfXrk6IVbo_WWfQbLC3fE0mudLtMmPjWQrFkFNAisddJVZKI7Fje1GiC5DXh8FH6MmFJMv8idcckpNRurULdySub-fwBWuKHdD_4k3ai4Va7IKE?purpose=inline)
+
+[Haven Estate: Responsive Real Estate Website Template by Nico Greven — Framer Marketplace](https://images.openai.com/static-rsc-4/FsCOxD27axFqqH44cJ78ta1DWZxQf3HQ5F1fpR6lwOCE8AsqcotaxFRk5RbzhwFkFNXLoNsuwBXhjVjI9GoYDUV9KE5btLrnNGvRPYM6vwQqZDUYUTp3qWPkP0PfiFlLBYIhv4ftIcjdltA7cF_zBoEbhHwUukBICLVqZDvj9AQ?purpose=inline)
+
+[Dakimmo — Le CRM immobilier pensé pour le Maroc](https://images.openai.com/static-rsc-4/dkExGNKI92qTpoUd89NEcVjRcQNbsUHRVxWLU6QZ1MQHscWu-LBEXEZEZ4IkH9BOEHytliSIQ7_WcKmqxySVK8sK-Tr3MyNFHb3bAybzv1B6WWTaDLwLVkz3IeoDbyQeT2NO0daqEP-zuXucOX9PpQPxaaKjoPL1Z8gLCOxHzsM?purpose=inline)
+
+12
+
+- Premium property-focused visual design.
+- Large hero section with real property photography.
+- Main property search.
+- Search by location, condominium, postcode and property type.
+- Featured Subsale Properties.
+- Recently Added Properties.
+- Recently Reduced Prices.
+- Explore Popular Areas.
+- Market Intelligence Highlights.
+- Latest Property News.
+- Latest Property Articles.
+- House Loan Calculator entry.
+- Featured Condo / Residential Projects.
+- Market Reports.
+- Clear navigation to all main pages.
+
+### **B. Property Discovery&#x20;**`/properties`
+
+- Property listing directory.
+- Grid and list views.
+- Advanced search filters.
+- Search by:
+  - State
+  - City
+  - District
+  - Postcode
+  - Condominium
+  - Residential Project
+  - Property Type
+- Filter by:
+  - Asking Price
+  - Built-up Area
+  - Land Area
+  - Bedrooms
+  - Bathrooms
+  - Tenure
+  - Furnishing
+  - Parking
+  - Property Condition
+- Sort by newest, lowest price, highest price and price per sqft.
+- Recently added.
+- Price reduced.
+- Featured listings.
+- Save search.
+- Save properties.
+- Compare properties.
+- Pagination or efficient infinite loading.
+- SEO-friendly individual listing URLs.
+
+### **C. Property Details&#x20;**`/property/[slug]`
+
+[Luxury Real Estate Property Showcase by Jordan Philips on Dribbble](https://images.openai.com/static-rsc-4/cDWUWaiYwoQTjGP25ln8nqjf02uSpCvhd35vuUlqPrbs8xdKXD6Oe5yE2eMHqh_bgGZXWkZwGZeyyt8Olwr-NNPX8ckfgkK1VJwtrWsneR4puUmovmuw6UTbL9tKe-fcQDH1h7A9Fgw4Oq7mBrA7M2ZfzbCWcGLEJ1cK6w3og5w?purpose=inline)
+
+[Modern Real Estate Property Page UI – Zenvia by Gulam Kibria for Artiflow UI/UX Agency on Dribbble](https://images.openai.com/static-rsc-4/0s0uhg5-8W3pKOcUxDLxeACCg09XGAkG0JO0Jp4YQQztfS-Mow9WrHSyfizEEbVd3__8iy3UoUhk2uIVoIKl9my-i0Rv5nn0MywAZP7rAxRmNBt4VYKUf8gSxHwIhTxE8DRIzXu7gNBDe67-4Wdz7k3goNotlPfdsQfNeQnjkSE?purpose=inline)
+
+[Сайт девелопера Dominanta — Dprofile](https://images.openai.com/static-rsc-4/1iNIr48r6x1fT3OBU5CAD1CAMfkN5BWyw3acUZbtruBaMcdNchwZz8BAv1j7W0Qr7rmfHfhcGaO4RRU7fKT6959CeDlgByfBaM3cLvUTBzQdqquvsC6MsmxbIWpTU-TvBs4cROdf5LIFiuH8xkdGMu812cVvA9yZS-bC_Sjlz78?purpose=inline)
+
+14
+
+Every property must have its own dedicated page.
+
+- Property image gallery.
+- Property video.
+- Property description.
+- Asking price.
+- Property type.
+- Built-up area.
+- Land area.
+- Price per sqft.
+- Bedrooms / Bathrooms.
+- Tenure.
+- Furnishing status.
+- Maintenance fee.
+- Parking information.
+- Property facilities.
+- Building information.
+- Location information.
+- Interactive location map.
+- Nearby amenities.
+- Nearby transportation.
+- Historical transaction data.
+- Asking price vs nearby transacted price.
+- Similar properties.
+- Property sharing.
+- Agent profile.
+- WhatsApp contact.
+- Viewing appointment request.
+- Report listing.
+- Listing verification status.
+- Last updated date.
+
+Important: Separate verified property information, agent-submitted information and system-generated estimates.
+
+### **D. Area Discovery&#x20;**`/areas`
+
+[Accurate location data for multi-tenant properties - Beans.ai](https://images.openai.com/static-rsc-4/neEZb0W4ct8VhGcZJDxMaAiZb-Vg0VBs-0zdUxDl7YPqe30ssfOi7-ht-DrGnp6_qYFxFCdjrG6U15DMEir7oOznhcpcvmoRJI3jK_UpL9uF1ZBWw9feDTDOLacun41CL1eXfw5g_LY2tUDER6d32slchiN_kd5hVZYn6Vbnsyw?purpose=inline)
+
+[Pricing | Baato - Maps for Nepal](https://images.openai.com/static-rsc-4/0fPYotHd8UIhm_19p0HPXGsaU5-7-rd8DVO4GFnFkW98UwUxVxozXQ9bJwot-062J9vxGusBMUtpXoJcfJSHSa0dialEDkLsd-bbhHXn7SWENmZP88uEOJEZG_Bh6lHKsRHaqKi5tWlC-KGa7RAaELeI9kagvA_s4_4ChldIX2o?purpose=inline)
+
+[Isometric city map showing urban architecture and streets](https://images.openai.com/static-rsc-4/lsHwoDOoQ8yMWKjHZVSef44B7dItQx4PvIcwTg6_cQXW1qBhzXJFdkUc_lj5XWKRQESDrk_ks_sMTd9b6vgzBdt-yCDFd-zqM1q8Yz9abwKFSI1hgHtAlZMPO-yL9QFJe5dYStIqeYBGkahSYCQaBx7ifgF3kOkqQPRhKfwD9crrR5FQbZ5KZ5gHFnNLh4hs?purpose=inline)
+
+10
+
+This is a standalone section. Users must be able to explore an area without selecting a property first.
+
+- Explore by state, city and district.
+- Search residential neighbourhoods.
+- Search condominiums and residential developments.
+- Interactive map.
+- Nearby amenities.
+- MRT / LRT / Bus.
+- Schools and universities.
+- Shopping malls.
+- Hospitals and clinics.
+- Restaurants and supermarkets.
+- Parks and recreational facilities.
+- Distance calculation.
+- Walking and driving routes.
+- Area comparison.
+- Area profiles.
+- Area price trends.
+- Historical transaction data.
+- Available Subsale properties in the area.
+- Popular residential projects.
+- Save favourite areas.
+
+### **E. Market Intelligence&#x20;**`/market-intelligence`
+
+[Immobilien Entwickler & Bauträger | PriceHubble Anwender](https://images.openai.com/static-rsc-4/OcsWjr_ptA2Rh2gN9qAnYekXIgv1um4ZQjEUvOhbehr5mr2510dI0k-CJouNWqSYgIMXqxio_6s_oFS6AUGFVRgMpuSfzVfGtYe6D5uqndbacaqjxqLqRdTvqPH5p9TGie8fvJCelCgNN0DHoMXiPTY--a4z6tNuWR5KkkIBtjI?purpose=inline)
+
+[Plot65 | Singapore Property Analytics](https://images.openai.com/static-rsc-4/4s8ClCiyR1ANL8tsWVQ9wbuEDWrM-1GcoRl-GMTmd--PmuRPddKcfzp5C-vUSEh3zty_IOyW6Ks9tvYAo1z9LjE50gXail5WcmqA-o2d6rvq9uVyVgYrhnXo4_MmfSS2kbZLRx3-IVr_4WMI_yBdBe5w9kcRi_WVJmj81KCQJkI?purpose=inline)
+
+[Black And White UI designs, themes, templates and downloadable graphic elements on Dribbble](https://images.openai.com/static-rsc-4/TcQmUHHmEB1e3h--3WFCeSPE0c97vFooIkvZPmgh9tPG6rBNdfe39bRx3eQ0KYbTxt0sneDB4V7bBfk6YRrhYffzXpNBmJ2BuD-NkL5DenCyz1615epTP9r0TwLA_Fs8EV3zfWk29SE-pAIL6otApkH5DVDgo_YHZVtbYsk0IYc?purpose=inline)
+
+14
+
+- Malaysia property market overview.
+- State-level market analysis.
+- City-level market analysis.
+- District-level market analysis.
+- Condominium-level analysis.
+- Historical transaction records.
+- Median transacted price.
+- Average transacted price.
+- Median price per sqft.
+- Transaction volume.
+- Transaction price trends.
+- Historical price comparison.
+- Asking price vs transacted price.
+- Property type comparison.
+- Tenure comparison.
+- Area comparison.
+- Condominium comparison.
+- Rental market data where available.
+- Rental yield estimates.
+- Market appreciation analysis.
+- Transaction history charts.
+- Downloadable market reports.
+- Data source and reporting period.
+- Data update timestamps.
+
+**Data source priority:**
+
+- NAPIC / JPPH official data.
+- NAPIC e-Data.
+- Brickz.
+- Other verified and legally accessible Malaysian property data sources.
+
+Do not fabricate transaction records or display asking prices as actual transaction prices.
+
+### **F. House Loan & Banking&#x20;**`/home-loan`
+
+[Mortgage calculator – Daily UI #004 by Valery Yakovchik on Dribbble](https://images.openai.com/static-rsc-4/XW6AEzr-rjbPSo-iGIgN2SQI6Do-VsJNfuz61o0PKgiXbOGaLHyu92Ss9k189w7FzqXWTUTSKn_jfCQNnHkvb6g0KmCdrNdqhSgY6alK1S8YoayxsYUlMVaQAN7ITc9gHuj1LgpfmxwcWyxPL6tEHMJhrAY1s7JHdFAGZ9sm-sE?purpose=inline)
+
+[dribbble.com](https://dribbble.com/shots/25976299-Mortgage-calculator-Daily-UI-004?utm_source=chatgpt.com)
+
+This must be a dedicated section, not just one calculator embedded in the homepage.
+
+**1. House Loan Calculator**
+
+- Property purchase price.
+- Down payment.
+- Loan amount.
+- Loan margin (70%, 80%, 90%).
+- Interest / profit rate.
+- Loan tenure.
+- Monthly instalment.
+- Total interest / profit.
+- Total repayment.
+- Amortisation schedule.
+
+**2. Banking Loan Comparison**
+
+- Compare available Malaysian bank home loan products.
+- Bank name.
+- Indicative interest / profit rate.
+- Financing margin.
+- Loan tenure.
+- Eligibility conditions.
+- Lock-in period.
+- Fees and charges.
+- Islamic financing options.
+- Conventional financing options.
+- Last verified date.
+- Official bank source link.
+
+**3. Loan Eligibility**
+
+- Monthly gross income.
+- Net income.
+- Existing monthly commitments.
+- DSR calculation.
+- Estimated borrowing capacity.
+- Estimated monthly instalment.
+- Affordability assessment.
+
+**4. Financing Guides**
+
+- How Malaysian home loans work.
+- Fixed vs floating rates.
+- SBR and OPR.
+- Conventional vs Islamic financing.
+- MRTA vs MLTA.
+- Refinancing.
+- First-time homebuyer financing.
+- Loan rejection reasons.
+- Bank application process.
+
+**5. Loan Comparison Tools**
+
+- Compare two or more loan scenarios.
+- Compare different banks.
+- Compare different interest rates.
+- Compare different loan tenures.
+- Compare monthly repayment.
+- Compare total financing costs.
+
+Bank rates must come from verified bank sources. Do not display invented rates or claim that a user qualifies for a loan based only on an online calculator.
+
+### **G. Property Investment&#x20;**`/investment`
+
+- Property investment guides.
+- Rental yield calculator.
+- Gross rental yield.
+- Net rental yield.
+- ROI calculator.
+- Cash flow calculator.
+- Monthly ownership expenses.
+- Rental income estimator.
+- Vacancy rate assumptions.
+- Capital appreciation calculator.
+- Buy-to-rent analysis.
+- Buy vs rent comparison.
+- Property investment comparison.
+- Historical investment performance.
+- Investment risk explanations.
+
+### **H. Blog & Knowledge Hub&#x20;**`/blog`
+
+[Real Estate Website Blog Grid by Yawson Koffie on Dribbble](https://images.openai.com/static-rsc-4/iiLqd1zHGEyK-TczvZlMpYqCeIXAyiMkNdDx45m02qPKIYHZMLdBpRJfL_AzLGRno03mf4BLoE-RZCbHFRskwLssHrMC0xnJIt9fdKUovCZQKHrmsP18VhCxF27of0NLen8c2q6wNJKW1rFD6A5RIp02WECVpiYdOqaf7XsEylk?purpose=inline)
+
+[Realest: Free Marketing Website Template by Amar KZR — Framer Marketplace](https://images.openai.com/static-rsc-4/MI0E6eYqb1VeCe7YNfgjTj8NfxHKbn7ibOcK92PNo0malCCrdn3e_fHyFAhhhlXv4wDa3Z_WhCMiOac2z9ao4AenGTUVDJ9GoxV0gOGRK0yVTzwuWevDqGpJo06eMA2WEfLxyA__tm2AYF_90aTLgaBLM1XuWxQyRxgrZKpwRNE?purpose=inline)
+
+[Purenest – Framerpanda](https://images.openai.com/static-rsc-4/h8DpHJveCjVLeda2d09kfBp6jhqPRgzeQoiSB9CoN5hkPkKBEl_YvsLkOOGJtzZZxx7mWfoQJn-Sxo7voBgJcKVK2ehec8K99QRvartsMqpri4MriyM2B4weHWfsL8pGrpxINYqh5i0TaSjn-UqEnJccSiO5_woRQUfqqJDkLxc?purpose=inline)
+
+15
+
+Independent blog page with individual article pages.
+
+**Categories:**
+
+- Malaysia Property Market.
+- Subsale Buying Guides.
+- Selling Property Guides.
+- Home Loan & Banking.
+- Property Investment.
+- Legal & Property Ownership.
+- Condominium Reviews.
+- Area & Location Guides.
+- Home Renovation.
+- Property Management.
+- First-Time Homebuyers.
+
+**Article page requirements:**
+
+- Article title.
+- Cover image.
+- Author / Editorial Team.
+- Published date.
+- Updated date.
+- Reading time.
+- Table of contents.
+- Article body.
+- References and source links.
+- Related articles.
+- Related properties.
+- Related areas.
+- Related market reports.
+- Social sharing.
+- Breadcrumb navigation.
+
+**Content management:**
+
+- Draft.
+- Review.
+- Approve.
+- Publish.
+- Schedule.
+- Update existing articles.
+- Archive.
+- Version history.
+- SEO metadata.
+- Internal linking.
+- Image management.
+
+### **I. Property News&#x20;**`/news`
+
+Separate from the Blog.
+
+- Malaysian property news.
+- Property market announcements.
+- Government housing policies.
+- Bank financing announcements.
+- OPR / SBR updates.
+- NAPIC market reports.
+- New infrastructure and transportation developments.
+- Residential market trends.
+- Property industry news.
+- Legal and regulatory updates.
+
+Each news entry must include:
+
+- Original publisher.
+- Original article link.
+- Publication date.
+- Source attribution.
+- AI-generated summary label where applicable.
+- Last verified date.
+- Related areas.
+- Related property categories.
+
+Do not copy entire articles. Use original reporting links and permitted summaries.
+
+### **J. Property Projects&#x20;**`/projects`
+
+This section is for existing residential buildings, not new development marketing.
+
+- Condominium directory.
+- Apartment directory.
+- Serviced residence directory.
+- Landed residential developments.
+- Building profiles.
+- Developer and completion information where verified.
+- Building facilities.
+- Tenure.
+- Maintenance fees where verified.
+- Number of units where available.
+- Historical transaction records.
+- Available Subsale listings.
+- Price trends.
+- Nearby amenities.
+- User reviews.
+- Similar buildings.
+
+Each building should have its own permanent page:
+
+`/projects/[project-slug]`
+
+### **K. Property Comparison&#x20;**`/compare`
+
+- Compare multiple properties.
+- Compare asking prices.
+- Compare price per sqft.
+- Compare built-up area.
+- Compare bedrooms and bathrooms.
+- Compare tenure.
+- Compare maintenance fees.
+- Compare building facilities.
+- Compare nearby amenities.
+- Compare historical transactions.
+- Compare estimated monthly loan repayments.
+
+### **L. User Account&#x20;**`/account`
+
+- User registration.
+- Login.
+- User profile.
+- Saved properties.
+- Saved projects.
+- Saved areas.
+- Saved searches.
+- Property comparison history.
+- Price alerts.
+- New listing alerts.
+- Personal notes.
+- Recently viewed.
+- Email notification settings.
+- Account management.
+
+Allow public browsing without registration. Require registration only for personal features.
+
+## **3. Visual Design & Interactive Experience**
+
+This is an important part of the brief. The website must not look like a generic property template.
+
+### **A. Design Language**
+
+**Visual Direction**
+
+**Light Grey**
+
+\#F3F4F4 — Main background
+
+**White**
+
+\#FFFFFF — Cards and content
+
+**Charcoal**
+
+\#252B30 — Main text
+
+**Muted Bronze**
+
+\#A88B63 — Accent
+
+**Design requirements**
+
+- Grey and white primary interface.
+- Premium editorial typography.
+- Clean spacing and clear hierarchy.
+- Large property photography.
+- Subtle borders and shadows.
+- Consistent icon system.
+- Responsive desktop, tablet and mobile.
+- Avoid excessive gradients.
+- Avoid excessive rounded cards.
+- Avoid unnecessary animations.
+
+### **B. Interactive Map Design**
+
+[Groepspraktijk "bachlaan", huisarts in Bunschoten-spakenburg](https://images.openai.com/static-rsc-4/pTo4MBxE3eLGbybo-NVm2d3G5Kp4s4gziTQPXsavq2q37FyIT4qnFKZZTS5F8j2MmWxahVKJhdKT_MGikZGWgeqJc46mg-zIN9h7twIQ1exp8imwds7IK1bdU2GvXootaSMDafhACc5ewRSaRxxNFXKdffSmlXpPspIvfy9bNTk?purpose=inline)
+
+[doctoreve.com](https://doctoreve.com/nl/klinieken/groepspraktijk-bachlaan-bunschoten-spakenburg-71005370?utm_source=chatgpt.com)
+
+**Mandatory map appearance:**
+
+- Light grey and white vector map.
+- No satellite imagery as the default.
+- No aerial photography as the default.
+- Clear roads and street names.
+- White or grey building footprints.
+- Distinctive property markers.
+- Different icons for amenities.
+- Category filters.
+- Search radius controls.
+- Map/list split-screen.
+- Zoom and pan.
+- Marker clustering.
+- Property detail popovers.
+- Route and travel-time calculations.
+
+### **C. 3D Building & Architecture Visualization**
+
+[Paper page - Hunyuan3D 2.1: From Images to High-Fidelity 3D Assets with   Production-Ready PBR Material](https://images.openai.com/static-rsc-4/rN4YPBNjPCrYnprIl02yDU-s3jEihrECm4TjQW1lymypTOg0Ss1WE37XsFApgibyM2FjRNHJF2X3kbGswfGa6usVIaQvifm-RV-z5xCS2bXeAGpv-qbqGW0kqWEO2q3AToIIGKFFM5z91wlCr1y7MtCXhg5m22Gc1NJesUo2TU4?purpose=inline)
+
+[剖面透視圖 - YIH SHENG奕昇](https://images.openai.com/static-rsc-4/qh6rEsEFZTH0ekIuZhJYCYRjYp_x6BEC0Y8FrjQBYAw1Zaya5bzEH54k2xCizu0qBME4Dx7ErOi_H0tD4fAQWzBuEr4X8kNMfArJPufl4977ikFA8rPIYCZGztOU1lzivGKh71B9J0HoBBLIrnwcjLaMrMf7Rv994ptAHJhW7V4?purpose=inline)
+
+[Boligvælger - Birken](https://images.openai.com/static-rsc-4/-450ThdCozEkQlYbnC0S7KHH5Gg_j2QKwbLnJt6cdTwSrfzBKpQigZ5E92aDF_VGYtHhLlIpl9ZlvmcCFDNCnC5XoRhZNQ8Xa_S6V9RN9luLP_oTxYvF4JANe_Assqt3YC2rmGWZsXhRnOyMEOm-ke3lOWWcL0PjjZKLxegXzf0?purpose=inline)
+
+18
+
+I want actual 3D architectural visualization, not just flat 2D icons.
+
+**3D features:**
+
+- 3D condominium buildings.
+- 3D residential architecture.
+- Isometric building views.
+- Building floor visualization.
+- Interactive building rotation.
+- Zoom and pan.
+- Building exterior exploration.
+- Building height and structure.
+- Surrounding urban environment.
+- Nearby building visualization.
+- Interactive floor selection where data exists.
+- Building-to-map transition.
+
+**Interaction examples:**
+
+- User selects a condominium on the map.
+- The website displays its 3D building model.
+- User rotates the building.
+- User selects a floor.
+- User views available property listings for that building.
+- User opens a specific property detail page.
+
+Important: Use actual building geometry or clearly labelled illustrative models. Do not present AI-generated architectural imagery as an accurate representation of an existing building.
+
+### **D. Interactive Website Requirements**
+
+- Functional navigation.
+- Search autocomplete.
+- Interactive charts.
+- Interactive maps.
+- Interactive calculators.
+- Property comparison.
+- Dynamic filtering.
+- Sort and pagination.
+- Modal and drawer interactions.
+- User dashboard.
+- Saved search state.
+- Responsive navigation.
+- Loading and error states.
+- Empty states.
+- Form validation.
+- Accessible keyboard navigation.
+
+No decorative buttons that do nothing.
+
+## **4. SEO / GEO / AEO Infrastructure**
+
+This must be part of the architecture from the beginning, not added at the end.
+
+### **A. SEO — Search Engine Optimization**
+
+- Dynamic page titles.
+- Dynamic meta descriptions.
+- Canonical URLs.
+- XML sitemap.
+- Robots.txt.
+- Structured internal linking.
+- Breadcrumbs.
+- Image alt text.
+- Optimized images.
+- WebP / AVIF.
+- Core Web Vitals.
+- Mobile optimization.
+- Server-side rendering.
+- Indexable property pages.
+- Indexable area pages.
+- Indexable project pages.
+- Indexable blog articles.
+- Duplicate content control.
+- Pagination SEO.
+- 404 and redirect management.
+- Google Search Console integration.
+- Google Analytics integration.
+
+### **B. GEO — Generative Engine Optimization**
+
+Optimize content so AI-powered search systems can understand and reference the website.
+
+- Clearly structured factual content.
+- Consistent property terminology.
+- Reliable source references.
+- Authoritative area profiles.
+- Well-structured market reports.
+- Updated data timestamps.
+- Clear authorship.
+- Organization information.
+- Consistent entity information.
+- Publicly accessible useful information.
+- Source attribution.
+- Accurate citations.
+
+### **C. AEO — Answer Engine Optimization**
+
+- FAQ pages.
+- Direct question-and-answer content.
+- Structured headings.
+- Concise factual answers.
+- FAQ schema where eligible.
+- Article schema.
+- Breadcrumb schema.
+- Organization schema.
+- RealEstateListing schema where appropriate and supported.
+- Financial calculator explanations.
+- Internal links to supporting information.
+
+### **D. Search Content Strategy**
+
+Build searchable landing pages such as:
+
+- `/properties/kuala-lumpur`
+- `/properties/selangor`
+- `/areas/mont-kiara`
+- `/areas/bangsar`
+- `/projects/condominium-name`
+- `/market-intelligence/kuala-lumpur`
+- `/home-loan/malaysia`
+- `/blog/subsale-buying-guide`
+
+Generate pages only when there is sufficient real information. Do not generate thousands of empty SEO pages.
+
+## **5. Backend — AI Agent Research & Automation System**
+
+Core backend requirement
+
+The frontend does not need an AI chatbot or AI assistant.
+
+AI operates behind the scenes. It collects information, performs research, processes data, updates content and runs scheduled workflows.
+
+[ImpireX | AI Agents](https://images.openai.com/static-rsc-4/4DZ2TbL0Nn3ReiRFbSrgtWaKNb79E-Wtea_l_IbA98h_YjKhlfy1O5fRKZ0MwTqrWc0Ssb4OT2RTyUullg7rpaqSLtMyFKGS6r5OE-BRGpKpjzEjY-oKw75P4smxDa53l7Ntvakkw70gk-XUeSS5vh0q7EP1AW94YqG4xI5PKf0?purpose=inline)
+
+[impirex.com](https://www.impirex.com/services/ai-agents?utm_source=chatgpt.com)
+
+### **A. AI Agent Architecture**
+
+Use a multi-agent architecture with a central Orchestrator and specialised agents.
+
+| Agent                 | Responsibility                           |
+| --------------------- | ---------------------------------------- |
+| Research Agent        | Research Malaysian property information  |
+| Property Data Agent   | Collect and normalize property data      |
+| News Research Agent   | Monitor Malaysian property news          |
+| Market Research Agent | Analyse transaction and market data      |
+| Blog Writer Agent     | Research and draft articles              |
+| SEO Agent             | Optimize SEO metadata and internal links |
+| GEO / AEO Agent       | Improve content structure for AI search  |
+| Fact-checking Agent   | Verify claims, sources and dates         |
+| Content Editor Agent  | Review and improve articles              |
+| Publishing Agent      | Publish approved content                 |
+| Monitoring Agent      | Monitor data sources and failures        |
+
+**Orchestrator responsibilities:**
+
+- Assign tasks to agents.
+- Manage agent execution.
+- Control task dependencies.
+- Maintain execution history.
+- Retry failed tasks.
+- Prevent duplicate updates.
+- Manage approval requirements.
+- Record agent actions.
+- Send notifications.
+- Generate task reports.
+
+### **B. Automated Research Sources**
+
+The system should support multiple external information sources.
+
+**1. Property Portals**
+
+- [iProperty Malaysia](https://www.iproperty.com.my/?utm_source=chatgpt.com)
+- [PropertyGuru Malaysia](https://www.propertyguru.com.my/?utm_source=chatgpt.com)
+- Other Malaysian property portals.
+- Agency websites.
+- Publicly accessible property listings.
+
+Research targets:
+
+- New Subsale listings.
+- Asking price changes.
+- Property descriptions.
+- Property categories.
+- Location information.
+- Building information.
+- Market listing trends.
+
+**2. Government & Official Sources**
+
+- NAPIC / JPPH.
+- Department of Statistics Malaysia.
+- Bank Negara Malaysia.
+- Ministry of Housing and Local Government.
+- Local authorities.
+- Government housing policy announcements.
+- Official infrastructure announcements.
+
+**3. Banking Sources**
+
+- Maybank.
+- CIMB.
+- Public Bank.
+- RHB.
+- Hong Leong Bank.
+- AmBank.
+- Alliance Bank.
+- Bank Islam.
+- Other Malaysian financial institutions.
+
+Research targets:
+
+- Home loan products.
+- Financing rates.
+- SBR / OPR updates.
+- Loan eligibility conditions.
+- Banking announcements.
+- Financing promotions.
+- Islamic financing products.
+
+**4. Malaysian Property News**
+
+- The Edge Malaysia.
+- Bernama.
+- NST.
+- The Star.
+- Malay Mail.
+- Property industry publications.
+- Official press releases.
+
+**Source access requirements:**
+
+- Prefer official APIs and licensed data feeds.
+- Use RSS feeds where available.
+- Use public websites only where their terms permit automated access.
+- Obtain permission or a data agreement for restricted property portal data.
+- Do not bypass login, CAPTCHA, access controls or anti-bot protections.
+- Store source URLs, retrieval dates and source attribution.
+- Do not copy copyrighted articles or listing photographs without permission.
+
+iProperty and PropertyGuru are research targets, not guaranteed unrestricted data feeds.
+
+### **C. Automated Property Data Pipeline**
+
+The backend should collect, process and update information continuously.
+
+**External Data Sources**
+
+Property portals · Government · Banks · News
+
+**Data Collection**
+
+API · RSS · Approved crawling · File imports
+
+**AI Research & Processing**
+
+Extraction · Classification · Deduplication · Verification
+
+**Validation & Approval**
+
+Source checks · Confidence · Human review where required
+
+**Platform Database**
+
+Property · Market Data · News · Blog · Areas
+
+**Frontend Automatically Updated**
+
+Listings · Reports · Articles · Area Pages
+
+### **D. Automated Blog Publishing**
+
+The AI backend must have the ability to research, write, update and publish blog content.
+
+**Workflow:**
+
+1. Monitor selected research sources.
+2. Detect new property-related information.
+3. Identify relevant topics.
+4. Research multiple sources.
+5. Collect supporting facts and references.
+6. Generate an article draft.
+7. Check facts and source quality.
+8. Check for duplicate content.
+9. Generate title and SEO metadata.
+10. Generate relevant internal links.
+11. Generate article images using permitted sources or original generation.
+12. Run content quality checks.
+13. Submit for human approval where required.
+14. Publish or schedule publication.
+15. Monitor outdated information.
+16. Update existing articles when facts change.
+17. Keep article version history.
+18. Revalidate article references.
+
+**Content update modes:**
+
+- Fully automatic: low-risk factual updates using verified sources.
+- Approval required: market opinions, financial guidance, legal interpretations and major articles.
+- Manual only: sensitive claims, disputed information and high-impact policy changes.
+
+Do not let AI silently change published financial or legal claims.
+
+### **E. Automation Workflow Builder**
+
+The backend must support configurable workflows. Do not hardcode all research operations into one script.
+
+**Required capabilities:**
+
+- Create workflow.
+- Edit workflow.
+- Delete workflow.
+- Enable / disable workflow.
+- Set execution schedule.
+- Manual trigger.
+- Event-based trigger.
+- Set execution frequency.
+- Select research sources.
+- Assign agents.
+- Define processing steps.
+- Set approval requirements.
+- Retry failed tasks.
+- Set timeout limits.
+- View execution logs.
+- View workflow history.
+- Receive failure notifications.
+- Prevent duplicate execution.
+- Pause and resume workflows.
+
+**Example workflows:**
+
+| Workflow                           | Schedule                                   |
+| ---------------------------------- | ------------------------------------------ |
+| Malaysian Property News Research   | Every 2 hours                              |
+| Banking Rate Monitoring            | Daily                                      |
+| Property Portal Listing Monitoring | Every 6 hours, subject to permitted access |
+| NAPIC Data Update                  | When new data is released                  |
+| Property Market Research           | Weekly                                     |
+| Blog Research                      | Daily                                      |
+| Blog Article Review                | After draft creation                       |
+| Outdated Article Detection         | Weekly                                     |
+| SEO Health Check                   | Weekly                                     |
+| Broken Link Detection              | Daily                                      |
+
+These are configurable starting schedules, not guarantees that the source publishes new data at those intervals.
+
+### **F. AI Backend Administration**
+
+Admin must be able to control the AI system.
+
+- View all AI agents.
+- View agent status.
+- Start / stop agents.
+- Configure agent instructions.
+- Configure model providers.
+- Configure API keys securely.
+- Set model selection per task.
+- Set token and cost limits.
+- Configure research sources.
+- Configure automation workflows.
+- Review research results.
+- Review article drafts.
+- Approve or reject publication.
+- View execution logs.
+- View errors.
+- Retry failed jobs.
+- View API usage.
+- View AI cost.
+- View data update history.
+- Manage approval policies.
+
+### **G. Backend Content Management**
+
+Admin must be able to update the website without modifying source code.
+
+**Property Management**
+
+- Create property.
+- Edit property.
+- Delete or archive property.
+- Update asking price.
+- Update property description.
+- Upload property photos.
+- Manage property videos.
+- Update location.
+- Update building information.
+- Set property status.
+- Set listing expiration.
+- Assign agent.
+- Verify property details.
+- Manage featured listings.
+
+**Other Management**
+
+- Blog management.
+- News management.
+- Project / building management.
+- Area management.
+- Amenity management.
+- Market data management.
+- Banking information management.
+- User management.
+- Agent management.
+- SEO management.
+- Media management.
+
+### **H. Backend Dashboard Pages**
+
+Separate administrative routes:
+
+- `/admin/dashboard`
+- `/admin/properties`
+- `/admin/projects`
+- `/admin/areas`
+- `/admin/transactions`
+- `/admin/market-data`
+- `/admin/news`
+- `/admin/blog`
+- `/admin/media`
+- `/admin/agents`
+- `/admin/users`
+- `/admin/ai-agents`
+- `/admin/research`
+- `/admin/workflows`
+- `/admin/sources`
+- `/admin/approvals`
+- `/admin/logs`
+- `/admin/analytics`
+- `/admin/settings`
+
+## **6. Technology Stack & Engineering Requirements**
+
+The implementation must include a clear technology stack document. Do not choose libraries only because they are popular. Select technologies that support long-term maintenance, performance and production operation.
+
+### **A. Recommended Stack**
+
+| Layer            | Technology                                                          |
+| ---------------- | ------------------------------------------------------------------- |
+| Frontend         | Next.js + React + TypeScript                                        |
+| Styling          | Tailwind CSS                                                        |
+| UI Components    | shadcn/ui                                                           |
+| Animation        | Framer Motion                                                       |
+| 3D Rendering     | Three.js / React Three Fiber                                        |
+| Maps             | MapLibre GL JS                                                      |
+| Map Data         | OpenStreetMap / licensed providers                                  |
+| Charts           | Apache ECharts                                                      |
+| Backend API      | Next.js API / dedicated Node.js service                             |
+| Database         | PostgreSQL                                                          |
+| ORM              | Drizzle ORM                                                         |
+| Cache            | Redis                                                               |
+| Background Jobs  | BullMQ                                                              |
+| AI Orchestration | Dedicated agent orchestration layer                                 |
+| File Storage     | S3-compatible object storage                                        |
+| Authentication   | Auth.js or equivalent                                               |
+| Search           | PostgreSQL full-text initially; dedicated search engine when needed |
+| Validation       | Zod                                                                 |
+| Testing          | Vitest + Playwright                                                 |
+| Deployment       | Docker + Vercel or suitable cloud infrastructure                    |
+| Monitoring       | Sentry + structured logs                                            |
+
+**Additional requirements:**
+
+- Server-side rendering.
+- Server components where appropriate.
+- Strong TypeScript types.
+- Modular backend architecture.
+- Reusable UI components.
+- Reusable business logic.
+- Centralized error handling.
+- API versioning.
+- Database migrations.
+- Background job processing.
+- Rate limiting.
+- Secure authentication.
+- Role-based access control.
+- Audit logging.
+- Automated testing.
+- CI/CD.
+- Database backups.
+- Monitoring and alerts.
+
+### **B. Reusable Component Architecture**
+
+Do not create separate duplicated components for every page.
+
+Create a shared component library.
+
+**Property components**
+
+- PropertyCard.
+- PropertyGrid.
+- PropertyGallery.
+- PropertyPrice.
+- PropertyFacts.
+- PropertyFilters.
+- PropertySearch.
+- PropertyCompare.
+- PropertyStatus.
+- AgentCard.
+
+**Map components**
+
+- InteractiveMap.
+- MapMarker.
+- PropertyMarker.
+- AmenityMarker.
+- MapFilters.
+- MapSearch.
+- MapPopup.
+- MapLegend.
+
+**Market components**
+
+- PriceTrendChart.
+- TransactionTable.
+- PricePerSqft.
+- MarketSummary.
+- AreaComparison.
+- ProjectComparison.
+
+**Finance components**
+
+- LoanCalculator.
+- LoanComparison.
+- DSRCalculator.
+- StampDutyCalculator.
+- RentalYieldCalculator.
+- ROI calculator.
+
+**Content components**
+
+- ArticleCard.
+- NewsCard.
+- ArticleHeader.
+- TableOfContents.
+- RelatedContent.
+- SourceReferences.
+
+**Shared components**
+
+- Header.
+- Footer.
+- Breadcrumbs.
+- Pagination.
+- SearchBar.
+- FilterPanel.
+- Modal.
+- Drawer.
+- DataTable.
+- ChartContainer.
+- LoadingState.
+- ErrorState.
+- EmptyState.
+
+All components must support reusable props, consistent data types and predictable behaviour.
+
+### **C. Database Architecture**
+
+Use PostgreSQL as the primary source of truth.
+
+Suggested database modules:
+
+- `users`
+- `user_profiles`
+- `agents`
+- `agencies`
+- `properties`
+- `property_images`
+- `property_videos`
+- `property_features`
+- `projects`
+- `buildings`
+- `areas`
+- `amenities`
+- `transactions`
+- `market_statistics`
+- `bank_products`
+- `loan_rates`
+- `articles`
+- `article_versions`
+- `news`
+- `research_sources`
+- `research_records`
+- `ai_agents`
+- `ai_tasks`
+- `workflows`
+- `workflow_runs`
+- `approvals`
+- `saved_properties`
+- `saved_areas`
+- `saved_searches`
+- `price_alerts`
+- `property_comparisons`
+- `audit_logs`
+
+Requirements:
+
+- Define relationships and foreign keys.
+- Add appropriate indexes.
+- Prevent duplicate records.
+- Record data source and timestamps.
+- Support historical price changes.
+- Maintain article version history.
+- Separate raw imported data from verified records.
+- Support soft deletion where appropriate.
+- Use database migrations.
+- Include backup and recovery procedures.
+
+## **7. Production-Ready Requirements**
+
+Mandatory — No Demo / No Mock Implementation
+
+The project must be a functioning production application.
+
+**A. No Demo Content**
+
+- No fake property listings.
+- No fabricated transaction records.
+- No fake banking rates.
+- No invented agent profiles.
+- No placeholder market statistics.
+- No simulated AI research results.
+- No fake automation execution.
+- No buttons that only display sample results.
+- No hardcoded frontend data presented as live data.
+
+If a data source is not connected, show a clear unavailable state. Do not invent data to fill the page.
+
+**B. Environment Configuration**
+
+Provide a complete `.env.example` file.
+
+Include all required environment variables, grouped by service.
+
+Example categories:
+
+```
+# Application
+NODE_ENV=
+APP_URL=
+NEXT_PUBLIC_APP_URL=
+
+# Database
+DATABASE_URL=
+
+# Redis
+REDIS_URL=
+
+# Authentication
+AUTH_SECRET=
+AUTH_URL=
+
+# AI Providers
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GOOGLE_AI_API_KEY=
+
+# Maps
+NEXT_PUBLIC_MAP_PROVIDER=
+MAP_API_KEY=
+
+# Object Storage
+STORAGE_ENDPOINT=
+STORAGE_BUCKET=
+STORAGE_ACCESS_KEY=
+STORAGE_SECRET_KEY=
+
+# Email
+EMAIL_PROVIDER=
+EMAIL_API_KEY=
+
+# Monitoring
+SENTRY_DSN=
+```
+
+Requirements:
+
+- Document every variable.
+- Mark required and optional variables.
+- Never expose secret keys to frontend code.
+- Include environment validation.
+- Fail clearly when mandatory configuration is missing.
+- Never commit real API keys.
+- Provide local development setup instructions.
+
+**C. Documentation**
+
+Create these files:
+
+- `README.md` — project setup and overview.
+- `TECH_STACK.md` — complete technology choices and reasons.
+- `ARCHITECTURE.md` — system architecture.
+- `DATABASE.md` — database structure and relationships.
+- `API.md` — API endpoints and contracts.
+- `AI_AGENTS.md` — agent roles and responsibilities.
+- `AUTOMATION.md` — workflow architecture.
+- `DATA_SOURCES.md` — research sources and access conditions.
+- `SEO_GEO_AEO.md` — search optimization strategy.
+- `DEPLOYMENT.md` — production deployment.
+- `SECURITY.md` — security and permissions.
+- `TESTING.md` — test instructions.
+
+**D. Security**
+
+- Authentication.
+- Role-based permissions.
+- Admin-only operations.
+- API rate limiting.
+- Input validation.
+- SQL injection protection.
+- XSS protection.
+- CSRF protection where applicable.
+- Secure file uploads.
+- Secret management.
+- Audit logs.
+- Backup and restore.
+- Data privacy controls.
+- PDPA compliance considerations.
+
+**E. Performance**
+
+- Server-side rendering.
+- Image optimization.
+- Lazy loading.
+- Database query optimization.
+- Cache frequently accessed data.
+- Background processing for research.
+- Pagination for large datasets.
+- Efficient map marker loading.
+- 3D model lazy loading.
+- CDN for static assets.
+- Avoid loading unnecessary JavaScript.
+
+## **8. Testing & Completion Criteria**
+
+Do not mark a module complete because its page looks finished.
+
+Every feature must work.
+
+| Module              | Required verification                 |
+| ------------------- | ------------------------------------- |
+| Homepage            | Navigation and real data              |
+| Property Discovery  | Search, filter, sort, pagination      |
+| Property Details    | Real property data and agent contact  |
+| Area Discovery      | Map, markers, amenity filters         |
+| 3D Visualization    | Real interactive 3D rendering         |
+| Market Intelligence | Actual transaction data               |
+| Loan Calculator     | Correct financial calculations        |
+| Banking Comparison  | Verified bank information             |
+| Blog                | Create, edit, publish, update         |
+| News                | Source links and update history       |
+| User Account        | Login and saved information           |
+| Admin               | CRUD and permission checks            |
+| AI Agents           | Actual research execution             |
+| Automation          | Scheduled and manual execution        |
+| SEO                 | Metadata, sitemap and structured data |
+| Database            | Migrations, integrity and recovery    |
+| Security            | Authentication and access tests       |
+
+**Required testing:**
+
+- Unit tests.
+- Integration tests.
+- API tests.
+- End-to-end browser tests.
+- Database tests.
+- Authentication tests.
+- Permission tests.
+- Workflow failure tests.
+- Duplicate data tests.
+- Mobile responsive tests.
+- Performance tests.
+- Production build tests.
+
+No critical or high-severity unresolved defects before production release.
+
+## **9. Suggested Project Structure**
+
+```
+property-platform/
+│
+├── apps/
+│   ├── web/
+│   │   ├── app/
+│   │   │   ├── properties/
+│   │   │   ├── property/
+│   │   │   ├── areas/
+│   │   │   ├── market-intelligence/
+│   │   │   ├── home-loan/
+│   │   │   ├── investment/
+│   │   │   ├── projects/
+│   │   │   ├── compare/
+│   │   │   ├── blog/
+│   │   │   ├── news/
+│   │   │   ├── account/
+│   │   │   └── admin/
+│   │   ├── components/
+│   │   └── public/
+│   │
+│   ├── api/
+│   │   ├── modules/
+│   │   ├── services/
+│   │   └── routes/
+│   │
+│   └── workers/
+│       ├── research/
+│       ├── property-data/
+│       ├── market-data/
+│       ├── news/
+│       ├── blog/
+│       └── automation/
+│
+├── packages/
+│   ├── ui/
+│   ├── database/
+│   ├── types/
+│   ├── validation/
+│   ├── shared/
+│   └── config/
+│
+├── docs/
+│
+├── tests/
+│
+├── docker/
+│
+├── .env.example
+├── TECH_STACK.md
+├── ARCHITECTURE.md
+├── DATABASE.md
+├── README.md
+└── package.json
+```
+
+This is a suggested modular monorepo structure. The implementation can adjust it if there is a clear technical reason.
+
+## **10. Implementation Phases**
+
+The project is large. Build it in controlled phases, but design the architecture for the complete system from the beginning.
+
+| Phase | Scope                                            | Completion target             |
+| ----- | ------------------------------------------------ | ----------------------------- |
+| P0    | Architecture, tech stack, database design        | Approved technical foundation |
+| P1    | Frontend foundation, design system, navigation   | Complete multi-page shell     |
+| P2    | Property Discovery, Details, Admin Property CRUD | Working property system       |
+| P3    | Maps, Area Discovery, 3D                         | Working area experience       |
+| P4    | NAPIC data, Market Intelligence                  | Real transaction analytics    |
+| P5    | House Loan, Banking, Investment Tools            | Working financial tools       |
+| P6    | Blog, News, SEO / GEO / AEO                      | Complete content system       |
+| P7    | AI Agents, Research Pipeline                     | Actual automated research     |
+| P8    | Workflow Builder, Auto Publishing                | Working automation            |
+| P9    | Accounts, Watchlist, Alerts                      | User retention system         |
+| P10   | Security, Performance, Testing, Deployment       | Production release            |
+
+Each phase must have working code, tests and documentation before it is marked complete. Do not replace an unfinished feature with a mock screen.
+
+# **11. Final Product Definition**
+
+The platform has four main business engines.
+
+## **01 — Property Marketplace**
+
+Property discovery, listing management, agent connections and property comparison.
+
+## **02 — Property Intelligence**
+
+Transaction data, market analytics, area discovery and property valuation research.
+
+## **03 — Property Knowledge & Finance**
+
+House loans, banking comparisons, calculators, investment tools, blog and news.
+
+## **04 — AI Research & Automation Infrastructure**
+
+Research agents, data pipelines, content updates, publishing workflows and backend administration.
+
+**Product principle:**
+
+- Frontend: Fast, interactive, data-rich and user-friendly.
+- Backend: Automated, research-driven and manageable.
+- Database: Centralized, structured and traceable.
+- AI: Works behind the scenes. It does not control the frontend experience.
+- Content: Continuously updated with verified sources.
+- Business: Build recurring traffic and long-term user engagement, not only property enquiries.
+
+**The final result must be a real, deployable Malaysian Subsale Property Platform, not a visual prototype or a collection of disconnected pages.**

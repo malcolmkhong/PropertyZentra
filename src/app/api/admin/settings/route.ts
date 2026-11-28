@@ -1,0 +1,87 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+// GET /api/admin/settings — all settings grouped
+export async function GET() {
+  const { error } = await requireAdmin();
+  if (error) return error;
+  try {
+    const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
+    const groups: Record<string, { key: string; value: string; label: string | null; updatedAt: string }[]> = {};
+    for (const row of rows) {
+      (groups[row.group] ??= []).push({
+        key: row.key,
+        value: row.value,
+        label: row.label,
+        updatedAt: row.updatedAt.toISOString(),
+      });
+    }
+    return NextResponse.json({ groups, total: rows.length, items: rows });
+  } catch (e) {
+    console.error("GET /api/admin/settings", e);
+    return NextResponse.json({ error: "Failed to load settings" }, { status: 500 });
+  }
+}
+
+// PUT /api/admin/settings — { settings: [{ key, value }] } — validate keys exist, upsert each
+export async function PUT(req: NextRequest) {
+  const { user, error } = await requireAdmin();
+  if (error) return error;
+  try {
+    const body = (await req.json()) as { settings?: { key?: unknown; value?: unknown }[] };
+    const list = Array.isArray(body.settings) ? body.settings : [];
+    if (list.length === 0) {
+      return NextResponse.json({ error: "settings must be a non-empty array of { key, value }" }, { status: 400 });
+    }
+
+    // Validate: every key must exist
+    const known = await db.setting.findMany({ select: { key: true } });
+    const knownSet = new Set(known.map((s) => s.key));
+    const requested = list
+      .map((s) => ({ key: String(s.key ?? "").trim(), value: s.value === undefined || s.value === null ? "" : String(s.value) }))
+      .filter((s) => s.key);
+    const invalid = requested.filter((s) => !knownSet.has(s.key)).map((s) => s.key);
+    if (invalid.length > 0) {
+      return NextResponse.json({ error: `Unknown settings keys: ${invalid.join(", ")}` }, { status: 400 });
+    }
+
+    // Upsert each (update value; create branch kept defensively with a generic group)
+    for (const item of requested) {
+      await db.setting.upsert({
+        where: { key: item.key },
+        update: { value: item.value },
+        create: { key: item.key, value: item.value, group: "general", label: item.key },
+      });
+    }
+
+    const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
+
+    await db.systemLog.create({
+      data: {
+        level: "AUDIT", source: "admin", action: "settings_update",
+        message: `Settings updated: ${requested.map((s) => s.key).join(", ")}`,
+        meta: JSON.stringify({
+          keys: requested.map((s) => s.key),
+          values: Object.fromEntries(requested.map((s) => [s.key, s.value])),
+          by: user.name,
+        }),
+      },
+    });
+
+    const items = rows.map((s) => ({
+      key: s.key,
+      value: s.value,
+      group: s.group,
+      label: s.label,
+      updatedAt: s.updatedAt.toISOString(),
+    }));
+
+    return NextResponse.json({ ok: true, items });
+  } catch (e) {
+    console.error("PUT /api/admin/settings", e);
+    return NextResponse.json({ error: "Failed to save settings" }, { status: 500 });
+  }
+}

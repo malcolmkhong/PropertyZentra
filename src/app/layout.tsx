@@ -1,0 +1,57 @@
+import type { Metadata } from "next";
+import { Geist, Source_Serif_4 } from "next/font/google";
+import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider } from "@/components/layout/auth-provider";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
+
+const sourceSerif = Source_Serif_4({
+  variable: "--font-serif",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  title: {
+    default: "RumahIQ — Malaysian Subsale Property Intelligence",
+    template: "%s | RumahIQ",
+  },
+  description:
+    "Discover subsale properties across Malaysia with transacted-price intelligence, area guides, home loan tools and market analytics.",
+  keywords: [
+    "subsale property Malaysia",
+    "Klang Valley property",
+    "property market Malaysia",
+    "NAPIC transactions",
+    "home loan Malaysia",
+    "condominium subsale",
+  ],
+  authors: [{ name: "RumahIQ" }],
+  openGraph: {
+    title: "RumahIQ — Malaysian Subsale Property Intelligence",
+    description: "Subsale listings, area guides, market analytics and financing tools for Malaysian property buyers.",
+    type: "website",
+    siteName: "RumahIQ",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className={`${geistSans.variable} ${sourceSerif.variable} antialiased bg-background text-foreground`}
+      >
+        <AuthProvider>{children}</AuthProvider>
+        <Toaster position="top-right" richColors />
+      </body>
+    </html>
+  );
+}
