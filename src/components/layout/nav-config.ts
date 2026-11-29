@@ -12,6 +12,7 @@ import {
   Scale,
   Search,
   TrendingUp,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ export const MAIN_NAV: NavItem[] = [
   { label: "Blog", href: "/blog" },
   { label: "About Us", href: "/about-us" },
   { label: "Contact Us", href: "/contact-us" },
+  { label: "Find Agents", href: "/agents" },
 ];
 
 export const POPULAR_AREA_LINKS: NavItem[] = [
@@ -40,6 +42,19 @@ export const POPULAR_AREA_LINKS: NavItem[] = [
   { label: "Petaling Jaya", href: "/areas/petaling-jaya" },
   { label: "Subang Jaya", href: "/areas/subang-jaya" },
   { label: "Cyberjaya", href: "/areas/cyberjaya" },
+];
+
+/**
+ * Flat top-level links rendered AFTER all groups (after "Company") in the
+ * compact header. Kept separate from NAV_GROUPS because they are single
+ * destinations — no dropdown needed.
+ */
+export const NAV_FLAT_LINKS: (NavItem & { icon: LucideIcon })[] = [
+  {
+    label: "Find Agents",
+    href: "/agents",
+    icon: UsersRound,
+  },
 ];
 
 export type NavLink = NavItem & {

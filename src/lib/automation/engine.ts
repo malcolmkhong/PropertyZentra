@@ -57,10 +57,11 @@ async function trackAgent(key: string, ok: boolean, tokens: number, costUsd: num
 
 /**
  * One structured LLM call through the central provider runtime. Returns the
- * parsed JSON payload plus the recorded usage so agent runs can accumulate
- * real token/cost numbers.
+ * parsed JSON payload (both flattened for direct field access and under
+ * `parsed`) plus the recorded usage so agent runs can accumulate real
+ * token/cost numbers.
  */
-async function llmJson<T>(system: string, user: string, operation: string): Promise<{ parsed: T; usage: AiCompletionUsage; costUsd: number | null }> {
+async function llmJson<T extends object>(system: string, user: string, operation: string): Promise<T & { parsed: T; usage: AiCompletionUsage; costUsd: number | null }> {
   const result = await runAiCompletion({ system, prompt: user, operation, temperature: 0.3 });
   const raw = result.text;
   // extract first JSON object/array from the response
@@ -73,8 +74,10 @@ async function llmJson<T>(system: string, user: string, operation: string): Prom
     const candidate = slice.slice(0, end).trim();
     if (!candidate.endsWith("}") && !candidate.endsWith("]")) continue;
     try {
+      const parsed = JSON.parse(candidate) as T;
       return {
-        parsed: JSON.parse(candidate) as T,
+        ...parsed,
+        parsed,
         usage: { promptTokens: result.usage.promptTokens, completionTokens: result.usage.completionTokens, estimated: result.usage.estimated },
         costUsd: result.costUsd,
       };

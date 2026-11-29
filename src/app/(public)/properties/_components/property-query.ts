@@ -41,6 +41,7 @@ function num(v: string | undefined): number | undefined {
 export type PropertyFilters = {
   q?: string;
   area?: string;
+  agent?: string;
   state?: string;
   type?: string;
   listingType?: string;
@@ -78,6 +79,7 @@ export function parsePropertyFilters(sp: RawSearchParams): PropertyFilters {
   return {
     q: firstParam(sp.q)?.trim() || undefined,
     area: firstParam(sp.area) || undefined,
+    agent: firstParam(sp.agent) || undefined,
     state: firstParam(sp.state) || undefined,
     type: firstParam(sp.type) || undefined,
     listingType: listingType === "SALE" || listingType === "RENT" ? listingType : undefined,
@@ -147,6 +149,9 @@ export async function queryProperties(
   if (filters.area) areaWhere.slug = filters.area;
   if (filters.state) areaWhere.state = filters.state;
   if (Object.keys(areaWhere).length > 0) where.area = areaWhere;
+
+  // Deep-link from the agent directory (/agents → "View listings")
+  if (filters.agent) where.agentId = filters.agent;
 
   if (filters.type) where.propertyType = filters.type;
   if (filters.listingType) where.listingType = filters.listingType;

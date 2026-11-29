@@ -53,7 +53,7 @@ export async function PUT(req: NextRequest) {
     // Per-key validators: keep map + AI settings inside the curated registries
     const perKeyValidators: Record<string, (v: string) => string | null> = {
       mapProvider: (v) =>
-        MAP_PROVIDER_IDS.includes(v)
+        (MAP_PROVIDER_IDS as readonly string[]).includes(v)
           ? null
           : `Invalid mapProvider "${v}". Allowed values: ${MAP_PROVIDER_IDS.join(", ")}`,
       mapProviderApiKey: (v) => (v.length <= 200 ? null : "mapProviderApiKey must be at most 200 characters"),
@@ -62,7 +62,7 @@ export async function PUT(req: NextRequest) {
           ? null
           : "mapCustomStyleUrl must be empty or a https URL to a MapLibre style JSON (max 500 characters)",
       aiProvider: (v) =>
-        AI_PROVIDER_IDS.includes(v)
+        (AI_PROVIDER_IDS as readonly string[]).includes(v)
           ? null
           : `Invalid aiProvider "${v}". Allowed values: ${AI_PROVIDER_IDS.join(", ")}`,
       aiApiKey: (v) => (v.length <= 500 ? null : "aiApiKey must be at most 500 characters"),

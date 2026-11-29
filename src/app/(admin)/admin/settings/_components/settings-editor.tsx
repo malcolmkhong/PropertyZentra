@@ -55,7 +55,7 @@ type SectionDef = {
   description: string;
   icon: ComponentType<{ className?: string }>;
   keys: string[];
-  custom: "ai" | "maps" | null;
+  custom: "ai" | "maps" | "hero" | null;
   defaultOpen: boolean;
 };
 

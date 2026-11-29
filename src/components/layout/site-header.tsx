@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { NAV_GROUPS, type NavGroup } from "./nav-config";
+import { NAV_GROUPS, NAV_FLAT_LINKS, type NavGroup } from "./nav-config";
 import { Logo } from "./logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -289,6 +289,18 @@ export function SiteHeader() {
                 <GroupPanel group={group} />
               </NavigationMenuItem>
             ))}
+
+            {/* flat single-destination links (after "Company") */}
+            {NAV_FLAT_LINKS.map((link) => (
+              <NavigationMenuItem key={link.href}>
+                <NavigationMenuLink
+                  asChild
+                  className={cn(navLinkCls, isActive(link.href) && navLinkActiveCls)}
+                >
+                  <Link href={link.href}>{link.label}</Link>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
+            ))}
           </NavigationMenuList>
         </NavigationMenu>
 
@@ -408,7 +420,25 @@ export function SiteHeader() {
                       )}
                     </div>
                   ))}
-                </nav>
+
+              {/* flat single-destination links (after "Company") */}
+              {NAV_FLAT_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium",
+                    isActive(link.href)
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground/80 hover:bg-muted"
+                  )}
+                >
+                  <link.icon className="size-4 text-bronze" aria-hidden="true" />
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
                 <div className="mt-auto border-t p-4">
                   {user ? (
                     <div className="space-y-2">

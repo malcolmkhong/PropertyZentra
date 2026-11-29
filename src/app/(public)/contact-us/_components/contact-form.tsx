@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  BadgeCheck,
   CheckCircle2,
   Loader2,
   Mail,
@@ -35,12 +36,15 @@ type Topic = (typeof TOPICS)[number];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MESSAGE_MAX = 2000;
 
-export function ContactForm() {
+export function ContactForm({ agentName }: { agentName?: string }) {
+  const agentPrefill = agentName
+    ? `Hi ${agentName}, I found your agent profile on RumahIQ and would like to get in touch about `
+    : "";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [topic, setTopic] = useState<Topic>("General enquiry");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(agentPrefill);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -113,6 +117,14 @@ export function ContactForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {agentName && (
+        <div className="flex items-center gap-2 rounded-lg border border-bronze/30 bg-bronze-50 px-3 py-2.5 text-[13px] text-bronze-dark">
+          <BadgeCheck className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            Contacting agent <strong className="font-semibold">{agentName}</strong> — your enquiry is routed through the RumahIQ team.
+          </span>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="contact-name">

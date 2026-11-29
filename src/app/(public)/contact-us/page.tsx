@@ -77,7 +77,13 @@ const FAQS = [
   },
 ];
 
-export default function ContactPage() {
+type SP = Record<string, string | string[] | undefined>;
+
+export default async function ContactPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const agentParam = Array.isArray(sp.agent) ? sp.agent[0] : sp.agent;
+  const agentName = agentParam?.trim() || undefined;
+
   return (
     <>
       <PageHeader
@@ -146,7 +152,7 @@ export default function ContactPage() {
                 Fields marked with <span className="text-destructive">*</span> are required.
               </p>
               <div className="mt-5">
-                <ContactForm />
+                <ContactForm agentName={agentName} />
               </div>
             </div>
           </div>
