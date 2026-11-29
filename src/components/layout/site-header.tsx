@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSignOutToHome } from "@/lib/use-signout";
+import { LOGIN_METHODS } from "@/lib/permissions";
 
 /* ------------------------------------------------------------------ */
 /* Hover-open dropdown hook (grace period so pointer can travel)      */
@@ -253,6 +254,63 @@ function AccountMenu({
 }
 
 /* ------------------------------------------------------------------ */
+/* Guest login-method dropdown (User / Agent / Admin)                  */
+/* ------------------------------------------------------------------ */
+const LOGIN_ICONS = { user: UserIcon, agent: Building2, admin: LayoutDashboard } as const;
+
+function LoginMethodsMenu() {
+  const { open, setOpen, enter, leave } = useHoverDropdown();
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <div className="flex" onMouseEnter={enter} onMouseLeave={leave}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 gap-1 px-3 text-[13px]"
+            aria-label="Sign in — choose a portal"
+          >
+            Sign in
+            <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+      </div>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-72 p-1.5"
+        onMouseEnter={enter}
+        onMouseLeave={leave}
+      >
+        <DropdownMenuLabel className="px-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+          Choose login method
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {LOGIN_METHODS.map((m) => {
+          const Icon = LOGIN_ICONS[m.key];
+          return (
+            <DropdownMenuItem asChild key={m.key} className="cursor-pointer rounded-md p-2.5">
+              <Link href={`/login?portal=${m.key}`} className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
+                  <Icon className="h-4 w-4 text-bronze" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-sm font-medium">{m.label}</span>
+                  <span className="block truncate text-xs font-normal text-muted-foreground">
+                    {m.description}
+                  </span>
+                </span>
+              </Link>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Header                                                              */
 /* ------------------------------------------------------------------ */
 export function SiteHeader() {
@@ -340,14 +398,9 @@ export function SiteHeader() {
             </div>
           ) : (
             <>
-              <Button
-                asChild
-                variant="ghost"
-                size="sm"
-                className="hidden h-9 px-3 text-[13px] md:inline-flex"
-              >
-                <Link href="/login">Sign in</Link>
-              </Button>
+              <div className="hidden md:block">
+                <LoginMethodsMenu />
+              </div>
               <Button
                 asChild
                 size="sm"
@@ -482,13 +535,35 @@ export function SiteHeader() {
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button asChild variant="outline" onClick={() => setMobileOpen(false)}>
-                        <Link href="/login">Sign in</Link>
-                      </Button>
-                      <Button asChild className="bg-bronze hover:bg-bronze-dark" onClick={() => setMobileOpen(false)}>
-                        <Link href="/register">Register</Link>
-                      </Button>
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button asChild variant="outline" onClick={() => setMobileOpen(false)}>
+                          <Link href="/login">Sign in</Link>
+                        </Button>
+                        <Button asChild className="bg-bronze hover:bg-bronze-dark" onClick={() => setMobileOpen(false)}>
+                          <Link href="/register">Register</Link>
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {LOGIN_METHODS.map((m) => {
+                          const Icon = LOGIN_ICONS[m.key];
+                          return (
+                            <Button
+                              asChild
+                              key={m.key}
+                              variant="outline"
+                              size="sm"
+                              className="flex-col gap-0.5 px-1 text-[11px] text-muted-foreground"
+                              onClick={() => setMobileOpen(false)}
+                            >
+                              <Link href={`/login?portal=${m.key}`}>
+                                <Icon className="size-3.5 text-bronze" aria-hidden="true" />
+                                {m.label.replace(" Login", "")}
+                              </Link>
+                            </Button>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -131,3 +131,35 @@ export const ROLE_LABEL: Record<Role, string> = {
   AGENT: "Agent Portal",
   ADMIN: "Admin Console",
 };
+
+/**
+ * The three login methods offered on the sign-in screen and in the site
+ * header. `roles` lists which account roles may pass through each method —
+ * it mirrors the backend route guards exactly:
+ *   /account → USER + AGENT,  /agent → APPROVED AGENT,  /admin → ADMIN.
+ */
+export const LOGIN_METHODS = [
+  {
+    key: "user",
+    label: "User Login",
+    portal: "User Portal",
+    description: "Browse, save and track properties",
+    roles: ["USER", "AGENT"],
+  },
+  {
+    key: "agent",
+    label: "Agent Login",
+    portal: "Agent Portal",
+    description: "Manage listings, enquiries and viewings",
+    roles: ["AGENT"],
+  },
+  {
+    key: "admin",
+    label: "Admin Login",
+    portal: "Admin Console",
+    description: "Platform administration console",
+    roles: ["ADMIN"],
+  },
+] as const;
+
+export type LoginMethodKey = (typeof LOGIN_METHODS)[number]["key"];
