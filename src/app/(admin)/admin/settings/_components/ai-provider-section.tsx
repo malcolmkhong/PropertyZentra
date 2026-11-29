@@ -35,6 +35,7 @@ import {
   resolveAiBaseUrl,
 } from "@/lib/ai-providers";
 import { cn } from "@/lib/utils";
+import { ProviderLogo } from "@/components/ai/provider-logo";
 
 type UsagePayload = {
   totals: { requests: number; success: number; errors: number; promptTokens: number; completionTokens: number; costUsd: number; pricedRequests: number };
@@ -180,11 +181,7 @@ export function AiProviderSection({
             {AI_PROVIDER_PRESETS.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 <span className="flex items-center gap-2">
-                  <span className="flex items-center gap-0.5" aria-hidden>
-                    {p.swatch.map((c, i) => (
-                      <span key={i} className="h-2.5 w-2.5 rounded-full border border-black/10" style={{ backgroundColor: c }} />
-                    ))}
-                  </span>
+                  <ProviderLogo id={p.id} size="sm" />
                   <span className="font-medium">{p.vendor}</span>
                   <span className="text-muted-foreground">— {p.label}</span>
                   {p.isBuiltin && <span className="ml-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">default</span>}
@@ -198,7 +195,8 @@ export function AiProviderSection({
 
       {/* Selected provider summary + capabilities */}
       <div className="rounded-lg border bg-muted/30 p-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <ProviderLogo id={preset.id} size="md" />
           <p className="text-sm font-semibold">{preset.vendor} · {preset.label}</p>
           {preset.isBuiltin && <Badge variant="secondary" className="text-[10px]">zero config</Badge>}
         </div>

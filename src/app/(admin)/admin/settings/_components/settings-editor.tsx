@@ -31,7 +31,9 @@ import {
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AI_SETTING_KEYS } from "@/lib/ai-providers";
+import { MAP_SETTING_KEYS } from "@/lib/map-providers";
 import { AiProviderSection } from "./ai-provider-section";
+import { HeroImageField } from "./hero-image-field";
 import { MapProviderField } from "./map-provider-field";
 
 export type SettingRow = {
@@ -44,6 +46,8 @@ export type SettingRow = {
 
 const SWITCH_KEYS = new Set(["aiAutoPublish"]);
 const NUMBER_KEYS = new Set(["listingExpiryDays", "featuredSlots"]);
+/** rows rendered by the hero upload cards, never as generic inputs */
+const HERO_KEYS = new Set(["heroImage", "heroImageSecondary"]);
 
 type SectionDef = {
   id: string;
@@ -78,10 +82,10 @@ const SECTION_DEFS: SectionDef[] = [
   {
     id: "general",
     title: "General",
-    description: "Site identity, contact details and footer content",
+    description: "Hero images, site identity, contact details and footer content",
     icon: Building2,
-    keys: ["siteName", "tagline", "contactEmail", "contactPhone", "officeAddress", "currency", "footerNote", "heroImage", "heroImageAlt"],
-    custom: null,
+    keys: ["siteName", "tagline", "contactEmail", "contactPhone", "officeAddress", "currency", "footerNote", "heroImage", "heroImageSecondary"],
+    custom: "hero",
     defaultOpen: false,
   },
   {
@@ -98,7 +102,7 @@ const SECTION_DEFS: SectionDef[] = [
     title: "Data & maps",
     description: "Data sourcing disclosures and the map tiles provider",
     icon: Database,
-    keys: ["dataDisclaimer"],
+    keys: ["dataDisclaimer", ...MAP_SETTING_KEYS],
     custom: "maps",
     defaultOpen: false,
   },
@@ -159,7 +163,7 @@ function SettingField({
         id={`set-${row.key}`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(row.key.startsWith("heroImage") || row.key === "dataDisclaimer" ? "font-mono text-xs" : "")}
+        className={cn(row.key === "dataDisclaimer" ? "font-mono text-xs" : "")}
       />
       <p className="font-mono text-[11px] text-muted-foreground">{row.key}</p>
     </div>
@@ -346,11 +350,37 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
                   syncValue={syncValue}
                   dirty={sectionDirty.length > 0}
                 />
+              ) : def.custom === "hero" ? (
+                <div className="flex flex-col gap-4">
+                  <HeroImageField
+                    kind="primary"
+                    title="Homepage hero image"
+                    slot="Top of the homepage — background behind the search bar"
+                    dimensions="1920 × 1080 px (16:9)"
+                    value={values["heroImage"] ?? ""}
+                    onChange={(v) => setValue("heroImage", v)}
+                  />
+                  <HeroImageField
+                    kind="secondary"
+                    title="Secondary hero image"
+                    slot="Bottom of the homepage — CTA band background"
+                    dimensions="1920 × 640 px (3:1)"
+                    value={values["heroImageSecondary"] ?? ""}
+                    onChange={(v) => setValue("heroImageSecondary", v)}
+                  />
+                  {rows
+                    .filter((row) => !HERO_KEYS.has(row.key))
+                    .map((row) => (
+                      <SettingField key={row.key} row={row} value={values[row.key] ?? ""} onChange={(v) => setValue(row.key, v)} />
+                    ))}
+                </div>
               ) : def.custom === "maps" ? (
                 <div className="flex flex-col gap-4">
-                  {rows.map((row) => (
-                    <SettingField key={row.key} row={row} value={values[row.key] ?? ""} onChange={(v) => setValue(row.key, v)} />
-                  ))}
+                  {rows
+                    .filter((row) => !MAP_SETTING_KEYS.includes(row.key as (typeof MAP_SETTING_KEYS)[number]))
+                    .map((row) => (
+                      <SettingField key={row.key} row={row} value={values[row.key] ?? ""} onChange={(v) => setValue(row.key, v)} />
+                    ))}
                   <MapProviderField values={values} setValue={setValue} />
                 </div>
               ) : (

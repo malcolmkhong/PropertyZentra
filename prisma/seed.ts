@@ -649,7 +649,7 @@ async function main() {
     ["officeAddress", "Level 20, Menara Ativo, Jalan Kia Peng, 50450 Kuala Lumpur", "general", "Office address"],
     ["currency", "MYR", "general", "Currency"],
     ["heroImage", IMG("hero", 0) || "", "general", "Homepage hero image"],
-    ["heroImageAlt", IMG("hero", 1) || "", "general", "Secondary hero image"],
+    ["heroImageSecondary", IMG("hero", 1) || "", "general", "Secondary hero image"],
     ["aiAutoPublish", "false", "ai", "Auto-publish AI content without approval"],
     ["approvalPolicy", "ALL_AI_CONTENT", "ai", "Approval policy"],
     ["aiProvider", "builtin-zai", "ai", "AI provider"],

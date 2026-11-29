@@ -59,7 +59,6 @@ export type AiProviderPreset = {
     cost: AiCostMode;
   };
   knownModels: AiModelInfo[];
-  swatch: [string, string, string];
 };
 
 export const DEFAULT_AI_PROVIDER: AiProviderId = "builtin-zai";
@@ -86,7 +85,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "unknown",
     },
     knownModels: [{ id: BUILTIN_DEFAULT_MODEL, label: "GLM-4.6" }],
-    swatch: ["#7A5C3E", "#A88B63", "#D9C7AE"],
   },
   {
     id: "openai-compatible",
@@ -108,7 +106,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "unknown",
     },
     knownModels: [],
-    swatch: ["#8896AB", "#B8C4D4", "#3C454D"],
   },
   {
     id: "anthropic-compatible",
@@ -129,7 +126,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "unknown",
     },
     knownModels: [],
-    swatch: ["#8C6E4C", "#C09A6B", "#5C4630"],
   },
   {
     id: "openrouter",
@@ -156,7 +152,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       { id: "anthropic/claude-sonnet-4.5", promptPrice: 3, completionPrice: 15 },
       { id: "deepseek/deepseek-chat-v3.1", promptPrice: 0.27, completionPrice: 1.1 },
     ],
-    swatch: ["#6B7A8F", "#A9B4C2", "#2F3B49"],
   },
   {
     id: "anthropic",
@@ -183,7 +178,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       { id: "claude-haiku-4-5", promptPrice: 1, completionPrice: 5 },
       { id: "claude-opus-4-1", promptPrice: 15, completionPrice: 75 },
     ],
-    swatch: ["#B4633A", "#E0A183", "#5C2E1A"],
   },
   {
     id: "chatgpt",
@@ -211,7 +205,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       { id: "gpt-4.1-mini", promptPrice: 0.4, completionPrice: 1.6 },
       { id: "gpt-4.1", promptPrice: 2, completionPrice: 8 },
     ],
-    swatch: ["#10A37F", "#7FD8BC", "#0B5E4A"],
   },
   {
     id: "minimax",
@@ -237,7 +230,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       { id: "MiniMax-M2", promptPrice: 0.3, completionPrice: 1.2 },
       { id: "MiniMax-Text-01", promptPrice: 0.3, completionPrice: 1.2 },
     ],
-    swatch: ["#C0392B", "#E8A49C", "#7B241C"],
   },
   {
     id: "deepseek",
@@ -263,7 +255,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       { id: "deepseek-chat", promptPrice: 0.27, completionPrice: 1.1 },
       { id: "deepseek-reasoner", promptPrice: 0.55, completionPrice: 2.19 },
     ],
-    swatch: ["#4D6BFE", "#91A0FF", "#1E2C7A"],
   },
   {
     id: "custom",
@@ -285,7 +276,6 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "unknown",
     },
     knownModels: [],
-    swatch: ["#5D7B5A", "#9DBA98", "#2E452C"],
   },
 ];
 

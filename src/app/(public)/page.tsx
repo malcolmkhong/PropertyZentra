@@ -139,8 +139,9 @@ const POPULAR_AREA_SLUGS = ["klcc", "mont-kiara", "bangsar", "petaling-jaya", "s
 // ---------- page ----------
 
 export default async function HomePage() {
-  const [heroImage, activeListings, areaCount, txCount, searchAreas] = await Promise.all([
+  const [heroImage, heroImageSecondary, activeListings, areaCount, txCount, searchAreas] = await Promise.all([
     db.setting.findUnique({ where: { key: "heroImage" } }),
+    db.setting.findUnique({ where: { key: "heroImageSecondary" } }),
     db.property.count({ where: { status: "ACTIVE" } }),
     db.area.count(),
     db.transaction.count(),
@@ -148,6 +149,7 @@ export default async function HomePage() {
   ]);
 
   const heroUrl = heroImage?.value || "";
+  const heroSecondaryUrl = heroImageSecondary?.value || "";
   const heroStats = [
     { label: "Active listings", value: activeListings },
     { label: "Areas covered", value: areaCount },
@@ -250,7 +252,7 @@ export default async function HomePage() {
       </Suspense>
 
       {/* 9. CTA band */}
-      <CtaBand />
+      <CtaBand image={heroSecondaryUrl} />
     </div>
   );
 }
@@ -929,9 +931,21 @@ function NewsFallback() {
 
 // ---------- section: CTA band ----------
 
-function CtaBand() {
+function CtaBand({ image }: { image?: string }) {
   return (
-    <section className="bg-charcoal">
+    <section className="relative isolate overflow-hidden bg-charcoal">
+      <div aria-hidden="true" className="absolute inset-0 -z-10">
+        {image ? (
+          <Image
+            src={image}
+            alt=""
+            fill
+            sizes="100vw"
+            className="object-cover"
+          />
+        ) : null}
+        <div className="absolute inset-0 bg-gradient-to-r from-charcoal/95 via-charcoal/85 to-charcoal/55" />
+      </div>
       <div className="mx-auto flex w-full max-w-7xl flex-col items-start gap-6 px-4 py-12 lg:flex-row lg:items-center lg:justify-between lg:px-8">
         <div className="max-w-xl">
           <h2 className="text-2xl font-semibold text-white sm:text-3xl">Ready to run the numbers?</h2>
