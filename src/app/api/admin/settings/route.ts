@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { MAP_PROVIDER_IDS } from "@/lib/map-providers";
+import { AI_PROVIDER_IDS } from "@/lib/ai-providers";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: `Unknown settings keys: ${invalid.join(", ")}` }, { status: 400 });
     }
 
-    // Per-key validators: keep map settings inside the curated provider registry
+    // Per-key validators: keep map + AI settings inside the curated registries
     const perKeyValidators: Record<string, (v: string) => string | null> = {
       mapProvider: (v) =>
         MAP_PROVIDER_IDS.includes(v)
@@ -60,6 +61,28 @@ export async function PUT(req: NextRequest) {
         (v === "" || (/^https:\/\/\S+$/i.test(v) && v.length <= 500))
           ? null
           : "mapCustomStyleUrl must be empty or a https URL to a MapLibre style JSON (max 500 characters)",
+      aiProvider: (v) =>
+        AI_PROVIDER_IDS.includes(v)
+          ? null
+          : `Invalid aiProvider "${v}". Allowed values: ${AI_PROVIDER_IDS.join(", ")}`,
+      aiApiKey: (v) => (v.length <= 500 ? null : "aiApiKey must be at most 500 characters"),
+      aiBaseUrl: (v) =>
+        (v === "" || (/^https:\/\/\S+$/i.test(v) && v.length <= 500))
+          ? null
+          : "aiBaseUrl must be empty or a https URL (max 500 characters)",
+      aiModel: (v) => (v.length <= 200 ? null : "aiModel must be at most 200 characters"),
+      aiNetworkAccess: (v) => (["true", "false"].includes(v) ? null : "aiNetworkAccess must be true or false"),
+      aiCustomFlavor: (v) => (["openai", "anthropic"].includes(v) ? null : "aiCustomFlavor must be openai or anthropic"),
+      aiModelsCache: (v) => {
+        if (v.length > 100_000) return "aiModelsCache exceeds 100k characters";
+        try {
+          const parsed = JSON.parse(v || "{}") as { models?: unknown };
+          if (!Array.isArray(parsed.models ?? [])) return "aiModelsCache must be JSON with a models array";
+          return null;
+        } catch {
+          return "aiModelsCache must be valid JSON";
+        }
+      },
     };
     for (const item of requested) {
       const violation = perKeyValidators[item.key]?.(item.value);

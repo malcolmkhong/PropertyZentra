@@ -1,32 +1,30 @@
 /**
- * RumahIQ AI automation engine — REAL execution via z-ai-web-dev-sdk.
+ * RumahIQ AI automation engine — REAL execution via the central AI provider
+ * runtime.
  *
  * Agents perform genuine research (web search + LLM analysis) and produce
  * reviewable output (news drafts, blog drafts, research digests) that lands in
  * the Approval Center. Nothing is published silently unless the
  * `aiAutoPublish` setting is explicitly enabled.
+ *
+ * All LLM calls go through runAiCompletion() (src/lib/ai/runtime.ts) which
+ * resolves the admin-configured provider, records usage/tokens/cost in the
+ * AiUsageLog ledger and isolates provider differences in adapters.
  */
-import ZAI from "z-ai-web-dev-sdk";
 import { db } from "@/lib/db";
 import { parseList } from "@/lib/format";
+import { getZAI, runAiCompletion } from "@/lib/ai/runtime";
+import type { AiCompletionUsage } from "@/lib/ai/runtime";
 
 export type RunLog = { ts: string; agentKey: string; level: "INFO" | "WARN" | "ERROR"; message: string };
 
-type ZAIInstance = Awaited<ReturnType<typeof ZAI.create>>;
+const ZERO_USAGE: AiCompletionUsage = { promptTokens: 0, completionTokens: 0, estimated: false };
 
-const g = globalThis as unknown as {
-  __rumahiqZai?: ZAIInstance;
-  __rumahiqRunning?: Set<string>;
-};
+const g = globalThis as unknown as { __rumahiqRunning?: Set<string> };
 
 function runningSet(): Set<string> {
   if (!g.__rumahiqRunning) g.__rumahiqRunning = new Set();
   return g.__rumahiqRunning;
-}
-
-export async function getZAI(): Promise<ZAIInstance> {
-  if (!g.__rumahiqZai) g.__rumahiqZai = await ZAI.create();
-  return g.__rumahiqZai;
 }
 
 function slugify(s: string): string {
@@ -37,7 +35,7 @@ function estTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-async function trackAgent(key: string, ok: boolean, tokens: number, error?: string) {
+async function trackAgent(key: string, ok: boolean, tokens: number, costUsd: number, error?: string) {
   try {
     await db.aiAgent.update({
       where: { key },
@@ -46,7 +44,7 @@ async function trackAgent(key: string, ok: boolean, tokens: number, error?: stri
         successCount: ok ? { increment: 1 } : undefined,
         failureCount: ok ? undefined : { increment: 1 },
         tokensUsed: { increment: tokens },
-        costUsd: { increment: Math.round(tokens * 0.000002 * 1000) / 1000 },
+        costUsd: { increment: Math.round(costUsd * 1000000) / 1000000 },
         lastRunAt: new Date(),
         status: ok ? "IDLE" : "ERROR",
         lastError: ok ? null : (error ?? "Run failed").slice(0, 400),
@@ -57,15 +55,14 @@ async function trackAgent(key: string, ok: boolean, tokens: number, error?: stri
   }
 }
 
-async function llmJson<T>(zai: ZAIInstance, system: string, user: string): Promise<T> {
-  const completion = await zai.chat.completions.create({
-    messages: [
-      { role: "assistant", content: system },
-      { role: "user", content: user },
-    ],
-    thinking: { type: "disabled" },
-  });
-  const raw = completion.choices[0]?.message?.content ?? "";
+/**
+ * One structured LLM call through the central provider runtime. Returns the
+ * parsed JSON payload plus the recorded usage so agent runs can accumulate
+ * real token/cost numbers.
+ */
+async function llmJson<T>(system: string, user: string, operation: string): Promise<{ parsed: T; usage: AiCompletionUsage; costUsd: number | null }> {
+  const result = await runAiCompletion({ system, prompt: user, operation, temperature: 0.3 });
+  const raw = result.text;
   // extract first JSON object/array from the response
   const start = raw.indexOf("{");
   const startArr = raw.indexOf("[");
@@ -76,7 +73,11 @@ async function llmJson<T>(zai: ZAIInstance, system: string, user: string): Promi
     const candidate = slice.slice(0, end).trim();
     if (!candidate.endsWith("}") && !candidate.endsWith("]")) continue;
     try {
-      return JSON.parse(candidate) as T;
+      return {
+        parsed: JSON.parse(candidate) as T,
+        usage: { promptTokens: result.usage.promptTokens, completionTokens: result.usage.completionTokens, estimated: result.usage.estimated },
+        costUsd: result.costUsd,
+      };
     } catch {
       continue;
     }
@@ -86,7 +87,7 @@ async function llmJson<T>(zai: ZAIInstance, system: string, user: string): Promi
 
 type SearchResult = { url: string; name: string; snippet: string; host_name?: string; date?: string };
 
-async function webSearch(zai: ZAIInstance, query: string, num: number): Promise<SearchResult[]> {
+async function webSearch(zai: Awaited<ReturnType<typeof getZAI>>, query: string, num: number): Promise<SearchResult[]> {
   const res = (await zai.functions.invoke("web_search", { query, num })) as unknown;
   if (Array.isArray(res)) return res as SearchResult[];
   if (res && typeof res === "object" && Array.isArray((res as { results?: unknown[] }).results)) {
@@ -145,6 +146,11 @@ export async function runAgent(
 
   let items = 0;
   let tokens = 0;
+  let costUsd = 0;
+  const addUsage = (usage: AiCompletionUsage | typeof ZERO_USAGE, cost: number | null) => {
+    tokens += usage.promptTokens + usage.completionTokens;
+    if (cost !== null) costUsd += cost;
+  };
   try {
     const zai = await getZAI();
 
@@ -161,11 +167,11 @@ export async function runAgent(
           if (dupe) { push("INFO", key, `Duplicate source skipped: ${r.host_name ?? r.url}`); continue; }
           try {
             const draft = await llmJson<{ title: string; summary: string; category: string }>(
-              zai,
               'You are the News Research Agent of RumahIQ, a Malaysian property platform. Summarise the given search result into a neutral, factual news entry. Respond with JSON only: {"title": string (<=120 chars), "summary": string (<=280 chars, factual, no speculation), "category": one of MARKET|POLICY|FINANCING|INFRASTRUCTURE|INDUSTRY|LEGAL}. Never invent figures not present in the snippet.',
-              JSON.stringify(r)
+              JSON.stringify(r),
+              `agent:${key}:news`
             );
-            tokens += estTokens(r.name + r.snippet + JSON.stringify(draft));
+            addUsage(draft.usage, draft.costUsd);
             const category = NEWS_CATEGORIES.includes(draft.category) ? draft.category : "MARKET";
             const created = await db.newsArticle.create({
               data: {
@@ -207,11 +213,11 @@ export async function runAgent(
         const facts = await webSearch(zai, `${topic} Malaysia`, 5);
         tokens += estTokens(JSON.stringify(facts));
         const draft = await llmJson<{ title: string; excerpt: string; content: string; tags: string[]; references: { label: string; url: string }[] }>(
-          zai,
           'You are the Blog Writer Agent of RumahIQ, a Malaysian subsale property platform. Write a practical, factual guide article for Malaysian home buyers. Use markdown with 3-5 "## " section headings, at most one table, and honest general guidance (no invented statistics). Respond with JSON only: {"title": string, "excerpt": string (<=200 chars), "content": string (markdown, 450-700 words), "tags": string[3], "references": [{"label": string, "url": string}] using ONLY the provided source URLs when possible}.',
-          JSON.stringify({ topic, facts: facts.slice(0, 5) })
+          JSON.stringify({ topic, facts: facts.slice(0, 5) }),
+          `agent:${key}:blog`
         );
-        tokens += estTokens(JSON.stringify(draft));
+        addUsage(draft.usage, draft.costUsd);
         const created = await db.blogPost.create({
           data: {
             slug: await uniqueSlug(draft.title, "blogPost"),
@@ -248,11 +254,11 @@ export async function runAgent(
         push("INFO", key, `Researching: ${q}`);
         const results = await webSearch(zai, q, 6);
         const digest = await llmJson<{ headline: string; findings: string[]; sources: { label: string; url: string }[] }>(
-          zai,
           'You are the Market Research Agent of RumahIQ. Produce a short research digest from the provided search results. Only state what the sources state; mark uncertain items as "unverified". Respond with JSON only: {"headline": string (<=140 chars), "findings": string[2-4] (each <=200 chars), "sources": [{"label": string, "url": string}] (only real URLs from the input)}.',
-          JSON.stringify({ query: q, results: results.slice(0, 6) })
+          JSON.stringify({ query: q, results: results.slice(0, 6) }),
+          `agent:${key}:digest`
         );
-        tokens += estTokens(JSON.stringify(digest));
+        addUsage(digest.usage, digest.costUsd);
         await db.approval.create({
           data: {
             type: "MARKET_DATA", refId: `digest-${Date.now()}`,
@@ -282,11 +288,11 @@ export async function runAgent(
         let issues = 0;
         for (const p of draftPosts) {
           const verdict = await llmJson<{ ok: boolean; issues: string[] }>(
-            zai,
             'You are the Fact-Checking Agent of RumahIQ. Review the article draft for unsupported factual claims, invented statistics, or outdated figures. Respond with JSON only: {"ok": boolean, "issues": string[] (empty if fine, each <=160 chars)}.',
-            JSON.stringify({ title: p.title, content: p.content.slice(0, 4000) })
+            JSON.stringify({ title: p.title, content: p.content.slice(0, 4000) }),
+            `agent:${key}:factcheck`
           );
-          tokens += estTokens(p.content.slice(0, 4000) + JSON.stringify(verdict));
+          addUsage(verdict.usage, verdict.costUsd);
           if (!verdict.ok || (verdict.issues ?? []).length) {
             issues += (verdict.issues ?? []).length || 1;
             const approval = await db.approval.findFirst({ where: { refId: p.id, type: "BLOG", status: "PENDING" } });
@@ -315,11 +321,11 @@ export async function runAgent(
         });
         for (const p of posts) {
           const meta = await llmJson<{ seoTitle: string; seoDescription: string }>(
-            zai,
             'You are the SEO Agent of RumahIQ. Generate search metadata. Respond with JSON only: {"seoTitle": string (<=60 chars), "seoDescription": string (<=155 chars)}.',
-            JSON.stringify({ title: p.title, excerpt: p.excerpt })
+            JSON.stringify({ title: p.title, excerpt: p.excerpt }),
+            `agent:${key}:seo`
           );
-          tokens += estTokens(JSON.stringify(meta));
+          addUsage(meta.usage, meta.costUsd);
           await db.blogPost.update({ where: { id: p.id }, data: { seoTitle: meta.seoTitle.slice(0, 60), seoDescription: meta.seoDescription.slice(0, 155) } });
           items++;
           push("INFO", key, `SEO metadata updated: ${p.title}`);
@@ -332,11 +338,11 @@ export async function runAgent(
         const post = await db.blogPost.findFirst({ where: { status: "IN_REVIEW" }, orderBy: { updatedAt: "desc" } });
         if (!post) { push("INFO", key, "No drafts awaiting editorial review"); break; }
         const revised = await llmJson<{ content: string; editNote: string }>(
-          zai,
           'You are the Content Editor Agent of RumahIQ. Improve the draft for clarity and structure WITHOUT changing facts, figures or adding new claims. Keep markdown headings. Respond with JSON only: {"content": string (full revised markdown), "editNote": string (<=140 chars)}.',
-          JSON.stringify({ title: post.title, content: post.content.slice(0, 5000) })
+          JSON.stringify({ title: post.title, content: post.content.slice(0, 5000) }),
+          `agent:${key}:edit`
         );
-        tokens += estTokens(post.content.slice(0, 5000) + JSON.stringify(revised).slice(0, 6000));
+        addUsage(revised.usage, revised.costUsd);
         await db.articleVersion.create({ data: { postId: post.id, version: post.version, title: post.title, content: post.content, editedBy: "content_editor" } });
         await db.blogPost.update({ where: { id: post.id }, data: { content: revised.content, version: { increment: 1 } } });
         items++;
@@ -382,11 +388,11 @@ export async function runAgent(
         const posts = await db.blogPost.findMany({ where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, take: 3 });
         for (const p of posts) {
           const audit = await llmJson<{ score: number; advice: string }>(
-            zai,
             'You are the GEO/AEO Agent of RumahIQ. Audit the article for answer-engine readiness: clear question-style headings, concise factual answers, citations. Respond with JSON only: {"score": number 0-100, "advice": string (<=200 chars)}.',
-            JSON.stringify({ title: p.title, headings: p.content.split("\n").filter((l) => l.startsWith("## ")).slice(0, 10) })
+            JSON.stringify({ title: p.title, headings: p.content.split("\n").filter((l) => l.startsWith("## ")).slice(0, 10) }),
+            `agent:${key}:aeo`
           );
-          tokens += estTokens(JSON.stringify(audit));
+          addUsage(audit.usage, audit.costUsd);
           push("INFO", key, `AEO audit "${p.title}": score ${audit.score}/100 — ${audit.advice}`);
           items++;
         }
@@ -413,12 +419,12 @@ export async function runAgent(
     }
 
     push("INFO", key, `Agent finished: ${items} item(s) produced`);
-    await trackAgent(key, true, tokens);
+    await trackAgent(key, true, tokens, costUsd);
     return items;
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     push("ERROR", key, message);
-    await trackAgent(key, false, tokens, message);
+    await trackAgent(key, false, tokens, costUsd, message);
     throw e;
   }
 }

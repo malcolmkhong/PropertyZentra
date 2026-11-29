@@ -520,6 +520,33 @@ model SystemLog {
   @@index([level, createdAt])
 }
 
+// Per-call AI usage ledger: every completion (or failed call) through the
+// central provider runtime is recorded here for usage / token / cost tracking.
+model AiUsageLog {
+  id              String   @id @default(cuid())
+  providerId      String // preset id (builtin-zai, openrouter, ...)
+  providerLabel   String
+  flavor          String // openai | anthropic | builtin
+  model           String
+  operation       String // test-connection | model-sync-check | agent:<key> | ...
+  status          String   @default("SUCCESS") // SUCCESS | ERROR
+  promptTokens    Int?
+  completionTokens Int?
+  totalTokens     Int?
+  tokensEstimated Boolean  @default(false)
+  costUsd         Float?
+  pricingKnown    Boolean  @default(false)
+  networkEnabled  Boolean  @default(false)
+  durationMs      Int?
+  errorMessage    String?
+  meta            String? // JSON
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([providerId, createdAt])
+  @@index([status, createdAt])
+}
+
 model Setting {
   key       String   @id
   value     String

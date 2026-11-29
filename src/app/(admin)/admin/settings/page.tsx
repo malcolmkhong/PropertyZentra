@@ -4,7 +4,7 @@ import { SettingsEditor } from "./_components/settings-editor";
 
 export const metadata: Metadata = {
   title: "Settings",
-  description: "Platform-wide settings: identity, AI approvals, listing rules and data disclosures.",
+  description: "Platform-wide settings: AI provider, automation, identity, listing rules, data and maps.",
 };
 export const dynamic = "force-dynamic";
 
