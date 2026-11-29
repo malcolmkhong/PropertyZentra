@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { MAP_PROVIDER_IDS } from "@/lib/map-providers";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,25 @@ export async function PUT(req: NextRequest) {
     const invalid = requested.filter((s) => !knownSet.has(s.key)).map((s) => s.key);
     if (invalid.length > 0) {
       return NextResponse.json({ error: `Unknown settings keys: ${invalid.join(", ")}` }, { status: 400 });
+    }
+
+    // Per-key validators: keep map settings inside the curated provider registry
+    const perKeyValidators: Record<string, (v: string) => string | null> = {
+      mapProvider: (v) =>
+        MAP_PROVIDER_IDS.includes(v)
+          ? null
+          : `Invalid mapProvider "${v}". Allowed values: ${MAP_PROVIDER_IDS.join(", ")}`,
+      mapProviderApiKey: (v) => (v.length <= 200 ? null : "mapProviderApiKey must be at most 200 characters"),
+      mapCustomStyleUrl: (v) =>
+        (v === "" || (/^https:\/\/\S+$/i.test(v) && v.length <= 500))
+          ? null
+          : "mapCustomStyleUrl must be empty or a https URL to a MapLibre style JSON (max 500 characters)",
+    };
+    for (const item of requested) {
+      const violation = perKeyValidators[item.key]?.(item.value);
+      if (violation) {
+        return NextResponse.json({ error: violation }, { status: 400 });
+      }
     }
 
     // Upsert each (update value; create branch kept defensively with a generic group)

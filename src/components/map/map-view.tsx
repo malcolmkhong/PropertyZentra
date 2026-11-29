@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useMapStyle } from "@/components/map/map-style-context";
 
 export type MapMarker = {
   lat: number;
@@ -48,8 +49,9 @@ function circlePolygon(lng: number, lat: number, radiusKm: number, points = 64):
 }
 
 /**
- * Grey & white vector map (OpenFreeMap positron style via MapLibre GL).
- * Never shows satellite imagery. Renders inside client components only.
+ * Vector/raster map via MapLibre GL. The basemap style comes from the platform
+ * setting `mapProvider` (Admin → Settings → Maps), resolved server-side and
+ * supplied through MapStyleProvider. Falls back to OpenFreeMap Positron.
  */
 export default function MapView({
   markers = [],
@@ -64,6 +66,8 @@ export default function MapView({
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const markersKey = JSON.stringify(markers);
+  const mapStyle = useMapStyle();
+  const styleKey = JSON.stringify(mapStyle.style);
 
   useEffect(() => {
     let map: import("maplibre-gl").Map | null = null;
@@ -78,10 +82,13 @@ export default function MapView({
       const parsed: MapMarker[] = JSON.parse(markersKey);
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: "https://tiles.openfreemap.org/styles/positron",
+        style: mapStyle.style as import("maplibre-gl").StyleSpecification,
         center: center ?? (parsed[0] ? [parsed[0].lng, parsed[0].lat] : [101.6869, 3.139]),
         zoom,
         attributionControl: false,
+      });
+      map.on("error", (e) => {
+        console.warn("[MapView] tile/style error:", e?.error?.message ?? e);
       });
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
       map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
@@ -152,7 +159,7 @@ export default function MapView({
       cancelled = true;
       if (map) map.remove();
     };
-  }, [markersKey]);
+  }, [markersKey, styleKey]);
 
   return (
     <div

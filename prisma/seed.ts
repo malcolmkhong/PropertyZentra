@@ -655,7 +655,9 @@ async function main() {
     ["listingExpiryDays", "90", "listings", "Listing expiry (days)"],
     ["featuredSlots", "8", "listings", "Featured listing slots"],
     ["dataDisclaimer", "Transaction records and market statistics shown are seeded sample data for demonstration. Connect NAPIC/JPPH sources in Admin to work with live data.", "data", "Data disclaimer"],
-    ["mapProvider", "openfreemap", "maps", "Map tiles provider"],
+    ["mapProvider", "openfreemap-positron", "maps", "Map tiles provider"],
+    ["mapProviderApiKey", "", "maps", "Map provider API key"],
+    ["mapCustomStyleUrl", "", "maps", "Custom MapLibre style URL"],
     ["footerNote", "RumahIQ is an independent property intelligence platform. Verify all listing particulars with agents and official sources.", "general", "Footer note"],
   ];
   for (const [key, value, group, label] of settings) {
