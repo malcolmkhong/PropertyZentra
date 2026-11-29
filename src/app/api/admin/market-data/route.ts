@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 const ALLOWED_SCOPES = ["NATIONAL", "STATE", "AREA", "TYPE"];
 
@@ -88,7 +88,7 @@ function parseStatBody(body: Record<string, unknown>): { data?: StatData; error?
 
 /** GET /api/admin/market-data?scope=&scopeValue=&period=&page=&pageSize= */
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {
@@ -127,7 +127,7 @@ export async function GET(req: NextRequest) {
  * With ?upsert=1, an existing (period, scope, scopeValue) record is overwritten instead of failing.
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

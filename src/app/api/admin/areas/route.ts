@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
@@ -59,7 +59,7 @@ function amenityList(v: unknown): { name: string; distanceKm: number | null; typ
 
 /** GET /api/admin/areas?q=&state=&page=&pageSize= */
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {
@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /api/admin/areas — create an area. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

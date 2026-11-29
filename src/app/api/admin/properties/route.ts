@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 const ALLOWED_LISTING_TYPE = ["SALE", "RENT"];
 const ALLOWED_PROPERTY_TYPES = [
@@ -62,7 +62,7 @@ async function audit(action: string, message: string, meta: Record<string, unkno
 
 /** GET /api/admin/properties?q=&status=&type=&listingType=&page=&pageSize= */
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {
@@ -101,7 +101,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /api/admin/properties — create a listing. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

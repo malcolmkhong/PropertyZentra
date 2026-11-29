@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 import { MAP_PROVIDER_IDS } from "@/lib/map-providers";
 import { AI_PROVIDER_IDS } from "@/lib/ai-providers";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/admin/settings — all settings grouped
 export async function GET() {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
@@ -30,7 +30,7 @@ export async function GET() {
 
 // PUT /api/admin/settings — { settings: [{ key, value }] } — validate keys exist, upsert each
 export async function PUT(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   try {
     const body = (await req.json()) as { settings?: { key?: unknown; value?: unknown }[] };

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 /** GET /api/admin/dashboard — aggregate KPIs for the admin dashboard (refresh endpoint). */
 export async function GET() {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {

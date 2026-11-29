@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 import { readAiConfig, syncAiModels } from "@/lib/ai/runtime";
 import { parseAiModelsCache, cacheForProvider } from "@/lib/ai-providers";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // GET /api/admin/ai/models — current discovery mode + cached/known model list
 export async function GET() {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const cfg = await readAiConfig();
@@ -32,7 +32,7 @@ export async function GET() {
 
 // POST /api/admin/ai/models — discover & synchronise the model list
 export async function POST() {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   try {
     const result = await syncAiModels();

@@ -19,6 +19,10 @@ import {
   MapPinned,
   ArrowRight,
   Sparkles,
+  Inbox,
+  CalendarClock,
+  UserRoundPlus,
+  Clock3,
 } from "lucide-react";
 import { ProfileForm } from "./_components/profile-form";
 
@@ -88,7 +92,7 @@ export default async function AccountPage({
     );
   }
 
-  const [savedProperties, savedAreas, savedSearches, alerts, activeAlerts, recentSaved] = await Promise.all([
+  const [savedProperties, savedAreas, savedSearches, alerts, activeAlerts, recentSaved, myEnquiries, openEnquiries, myViewings, upcomingViewings] = await Promise.all([
     db.savedProperty.count({ where: { userId: user.id } }),
     db.savedArea.count({ where: { userId: user.id } }),
     db.savedSearch.count({ where: { userId: user.id } }),
@@ -100,6 +104,10 @@ export default async function AccountPage({
       orderBy: { createdAt: "desc" },
       take: 3,
     }),
+    db.inquiry.count({ where: { userId: user.id } }),
+    db.inquiry.count({ where: { userId: user.id, status: { not: "RESOLVED" } } }),
+    db.appointment.count({ where: { userId: user.id } }),
+    db.appointment.count({ where: { userId: user.id, status: { in: ["REQUESTED", "SCHEDULED"] } } }),
   ]);
 
   const checklist = [
@@ -170,12 +178,37 @@ export default async function AccountPage({
               </div>
             )}
           </div>
+          {user.agentStatus === "PENDING" && (
+            <div className="mt-4 flex items-center gap-2 rounded-md border border-bronze/30 bg-bronze-50 px-3 py-2.5 text-sm text-bronze-dark">
+              <Clock3 className="h-4 w-4 shrink-0" />
+              Your agent application is being reviewed by our team — we will notify you once it is approved.
+            </div>
+          )}
+          {user.agentStatus === "REJECTED" && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+              <span>Your agent application was not approved{user.agentReviewNote ? `: ${user.agentReviewNote}` : "."}</span>
+              <Link href="/account/agent-application" className="font-medium underline underline-offset-4">
+                Review and reapply
+              </Link>
+            </div>
+          )}
+          {user.role === "USER" && user.agentStatus === "NONE" && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-sm">
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
+                <UserRoundPlus className="h-4 w-4 text-bronze" />
+                Are you a property agent? Apply for an agent account to list properties on RumahIQ.
+              </span>
+              <Link href="/account/agent-application" className="font-medium text-bronze-dark hover:underline">
+                Become an agent
+              </Link>
+            </div>
+          )}
         </section>
 
         {/* Stats row */}
         <section aria-label="Account statistics">
           <AccountSectionHeading title="Your activity" />
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
             <Link href="/account/saved-properties" className="block rounded-lg transition-shadow hover:shadow-md">
               <StatCard label="Saved properties" value={savedProperties} icon={Heart} className="h-full" />
             </Link>
@@ -193,6 +226,12 @@ export default async function AccountPage({
                 icon={MapPinned}
                 className="h-full"
               />
+            </Link>
+            <Link href="/account/enquiries" className="block rounded-lg transition-shadow hover:shadow-md">
+              <StatCard label="Enquiries" value={myEnquiries} sub={`${openEnquiries} open`} icon={Inbox} className="h-full" />
+            </Link>
+            <Link href="/account/viewings" className="block rounded-lg transition-shadow hover:shadow-md">
+              <StatCard label="Viewing requests" value={myViewings} sub={`${upcomingViewings} upcoming`} icon={CalendarClock} className="h-full" />
             </Link>
           </div>
         </section>

@@ -62,7 +62,8 @@ export function LoginForm() {
         // Non-blocking: fall back to the account area.
       }
       toast.success("Signed in", { description: "Welcome back to RumahIQ." });
-      router.push(callbackUrl || (role === "ADMIN" ? "/admin" : "/account"));
+      const portalHome = role === "ADMIN" ? "/admin" : role === "AGENT" ? "/agent" : "/account";
+      router.push(callbackUrl || portalHome);
       router.refresh();
     } catch {
       const message = "Something went wrong. Please try again.";

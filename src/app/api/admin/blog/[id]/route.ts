@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 // PATCH /api/admin/blog/[id] — fields + status transitions + auto versioning
 export async function PATCH(req: NextRequest, ctx: RouteContext) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   try {
     const { id } = await ctx.params;
@@ -153,7 +153,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
 // DELETE /api/admin/blog/[id] — removes the post and cascades its versions
 export async function DELETE(_req: NextRequest, ctx: RouteContext) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   try {
     const { id } = await ctx.params;

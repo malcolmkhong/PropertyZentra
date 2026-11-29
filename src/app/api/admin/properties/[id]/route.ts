@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
+import { notifyUser } from "@/lib/notify";
 
 const ALLOWED_LISTING_TYPE = ["SALE", "RENT"];
 const ALLOWED_PROPERTY_TYPES = [
@@ -14,7 +15,7 @@ const ALLOWED_PROPERTY_TYPES = [
   "TOWNHOUSE",
 ];
 const ALLOWED_TENURE = ["FREEHOLD", "LEASEHOLD", "MALAY_RESERVED"];
-const ALLOWED_STATUS = ["ACTIVE", "PENDING", "SOLD", "RENTED", "INACTIVE"];
+const ALLOWED_STATUS = ["ACTIVE", "PENDING", "SOLD", "RENTED", "INACTIVE", "REJECTED"];
 const ALLOWED_VERIFICATION = ["VERIFIED", "AGENT_SUBMITTED", "UNVERIFIED"];
 
 const PROPERTY_INCLUDE = {
@@ -42,9 +43,9 @@ async function audit(action: string, message: string, meta: Record<string, unkno
   });
 }
 
-/** PATCH /api/admin/properties/[id] — partial update. */
+/** PATCH /api/admin/properties/[id] — partial update + moderation. */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   const { id } = await params;
 
@@ -52,7 +53,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
 
-    const existing = await db.property.findUnique({ where: { id }, select: { id: true } });
+    const existing = await db.property.findUnique({
+      where: { id },
+      select: { id: true, status: true, agentId: true, title: true, verification: true },
+    });
     if (!existing) return NextResponse.json({ error: "Property not found" }, { status: 404 });
 
     const data: Prisma.PropertyUpdateInput = {};
@@ -90,7 +94,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if ("status" in body) {
       const v = str(body.status);
       if (!v || !ALLOWED_STATUS.includes(v)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+      // Moderation rules: rejecting requires a reason; approving an agent
+      // submission marks it VERIFIED (admin reviewed the content).
+      if (v === "REJECTED" && !str(body.reviewNote)) {
+        return NextResponse.json({ error: "A review note (rejection reason) is required." }, { status: 400 });
+      }
       data.status = v;
+      if (v === "ACTIVE" && existing.verification === "AGENT_SUBMITTED") {
+        data.verification = "VERIFIED";
+      }
+    }
+    if ("reviewNote" in body) {
+      data.reviewNote = str(body.reviewNote);
     }
     if ("verification" in body) {
       const v = str(body.verification);
@@ -185,7 +200,36 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const updated = await db.property.update({ where: { id }, data, include: PROPERTY_INCLUDE });
-    await audit("update", `Property updated by ${user.name}`, { id, title: updated.title });
+
+    // Moderation notifications: agent is told about approval / rejection /
+    // takedown of their listing so the workflow stays closed-loop.
+    if (data.status && data.status !== existing.status && existing.agentId) {
+      const s = data.status as string;
+      if (s === "ACTIVE") {
+        await notifyUser(existing.agentId, {
+          type: "LISTING",
+          title: "Listing approved",
+          body: `"${existing.title}" is now live on the platform.`,
+          link: `/agent/listings`,
+        });
+      } else if (s === "REJECTED") {
+        await notifyUser(existing.agentId, {
+          type: "LISTING",
+          title: "Listing rejected",
+          body: `"${existing.title}" was not approved. ${String(data.reviewNote ?? "")}`.trim(),
+          link: `/agent/listings`,
+        });
+      } else if (s === "INACTIVE") {
+        await notifyUser(existing.agentId, {
+          type: "LISTING",
+          title: "Listing deactivated",
+          body: `"${existing.title}" was deactivated by an administrator.`,
+          link: `/agent/listings`,
+        });
+      }
+    }
+
+    await audit("update", `Property updated by ${user.name}`, { id, title: updated.title, status: updated.status });
     return NextResponse.json({ item: updated });
   } catch (err) {
     return NextResponse.json(
@@ -197,7 +241,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
 /** DELETE /api/admin/properties/[id] — blocked when users have saved the listing. */
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   const { id } = await params;
 

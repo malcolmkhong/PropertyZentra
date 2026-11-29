@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAnyUser } from "@/lib/session";
+import { requireActiveUser } from "@/lib/session";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -15,7 +15,7 @@ async function resolveUser(idOrEmail: { id: string; email: string }) {
  * GET /api/saved-searches -> { items } (newest first)
  */
 export async function GET() {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -39,7 +39,7 @@ export async function GET() {
  * query: JSON string of the search params object. 201 -> created item
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
  * Ownership enforced — 404 when the row is missing or not owned by the caller.
  */
 export async function PATCH(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -126,7 +126,7 @@ export async function PATCH(req: NextRequest) {
  * DELETE /api/saved-searches?id=... -> 200 { ok: true } (ownership enforced)
  */
 export async function DELETE(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ const LEVELS = ["INFO", "WARN", "ERROR", "AUDIT"];
 
 // GET /api/admin/logs?level=&source=&q=&page=&pageSize=
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const sp = req.nextUrl.searchParams;

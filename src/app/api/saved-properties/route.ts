@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAnyUser } from "@/lib/session";
+import { requireActiveUser } from "@/lib/session";
 
 async function resolveUser(idOrEmail: { id: string; email: string }) {
   return (
@@ -14,7 +14,7 @@ async function resolveUser(idOrEmail: { id: string; email: string }) {
  * GET /api/saved-properties -> { items } (newest first)
  */
 export async function GET() {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -59,7 +59,7 @@ export async function GET() {
  * 201 -> { id, propertyId } | 409 -> { error: "Already saved" }
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
  * DELETE /api/saved-properties?propertyId=... -> 200 { ok: true }
  */
 export async function DELETE(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {

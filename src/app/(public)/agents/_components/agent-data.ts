@@ -34,7 +34,7 @@ export type AgentDirectoryStats = {
 };
 
 /**
- * Loads every AGENT user and aggregates their ACTIVE listings into a
+ * Loads every APPROVED agent and aggregates their ACTIVE listings into a
  * directory profile. No personal contact details (phone/email) are exposed —
  * contacting happens through the site's inquiry flow.
  */
@@ -44,7 +44,7 @@ export async function loadAgentDirectory(): Promise<{
   states: string[];
 }> {
   const agents = await db.user.findMany({
-    where: { role: "AGENT" },
+    where: { role: "AGENT", agentStatus: "APPROVED" },
     orderBy: { name: "asc" },
     select: {
       id: true,

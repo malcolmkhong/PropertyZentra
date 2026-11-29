@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/admin/ai-agents — list of registered agents with usage stats
 export async function GET() {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const items = await db.aiAgent.findMany({ orderBy: { createdAt: "asc" } });

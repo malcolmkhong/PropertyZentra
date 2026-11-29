@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 const ALLOWED_PROPERTY_TYPES = [
   "CONDOMINIUM",
@@ -40,7 +40,7 @@ const TX_INCLUDE = {
 
 /** GET /api/admin/transactions?area=&type=&from=&to=&page=&pageSize= */
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /api/admin/transactions — record a transaction (psf computed from price / size). */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

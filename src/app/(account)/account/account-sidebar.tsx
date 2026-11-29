@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSignOutToHome } from "@/lib/use-signout";
-import { User, Heart, BookmarkCheck, Bell, LogOut, LayoutDashboard } from "lucide-react";
+import { User, Heart, BookmarkCheck, Bell, LogOut, LayoutDashboard, Inbox, CalendarClock, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { label: "Account Overview", href: "/account", icon: User },
+  { label: "Account Overview", href: "/account", icon: User, exact: true },
   { label: "Saved Properties", href: "/account/saved-properties", icon: Heart },
   { label: "Saved Searches", href: "/account/saved-searches", icon: BookmarkCheck },
   { label: "Price Alerts", href: "/account/alerts", icon: Bell },
+  { label: "My Enquiries", href: "/account/enquiries", icon: Inbox },
+  { label: "Viewing Requests", href: "/account/viewings", icon: CalendarClock },
+  { label: "Notifications", href: "/account/notifications", icon: Bell },
 ];
 
-export function AccountSidebar({ name, email, role }: { name: string; email: string; role: string }) {
+export function AccountSidebar({ name, email, role, agentStatus }: { name: string; email: string; role: string; agentStatus?: string }) {
   const pathname = usePathname();
   const signOutHome = useSignOutToHome();
   return (
@@ -27,7 +30,7 @@ export function AccountSidebar({ name, email, role }: { name: string; email: str
       </div>
       <nav aria-label="Account navigation" className="flex flex-col p-2 lg:sticky lg:top-32">
         {LINKS.map((l) => {
-          const active = pathname === l.href;
+          const active = l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + "/");
           return (
             <Link
               key={l.href}
@@ -43,7 +46,12 @@ export function AccountSidebar({ name, email, role }: { name: string; email: str
         })}
         {role === "ADMIN" && (
           <Link href="/admin" className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-bronze-dark hover:bg-bronze-50">
-            <LayoutDashboard className="h-4 w-4" /> Admin Dashboard
+            <LayoutDashboard className="h-4 w-4" /> Admin Console
+          </Link>
+        )}
+        {role === "AGENT" && agentStatus === "APPROVED" && (
+          <Link href="/agent" className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-bronze-dark hover:bg-bronze-50">
+            <Building2 className="h-4 w-4" /> Agent Hub
           </Link>
         )}
         <button

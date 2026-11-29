@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 const ALLOWED_TYPES = ["CONDOMINIUM", "APARTMENT", "SERVICED_RESIDENCE", "TOWNHOUSE"];
 const ALLOWED_TENURE = ["FREEHOLD", "LEASEHOLD", "MALAY_RESERVED"];
@@ -51,7 +51,7 @@ async function audit(action: string, message: string, meta: Record<string, unkno
 
 /** GET /api/admin/projects?q=&status=&type=&page=&pageSize= */
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
 
   try {
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /api/admin/projects — create a project. */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

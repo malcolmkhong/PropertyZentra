@@ -24,6 +24,8 @@ export const authOptions: NextAuthOptions = {
         if (!user) return null;
         const ok = bcrypt.compareSync(credentials.password, user.password);
         if (!ok) return null;
+        // Account-level suspension blocks sign-in entirely (RBAC boundary).
+        if (user.status !== "ACTIVE") return null;
         return {
           id: user.id,
           email: user.email,
@@ -41,8 +43,17 @@ export const authOptions: NextAuthOptions = {
         token.role = (user as { role?: string }).role ?? "USER";
       }
       if (trigger === "update" && token.email) {
-        const fresh = await db.user.findUnique({ where: { email: token.email } });
-        if (fresh) token.name = fresh.name;
+        // Re-sync claims that admins may have changed (role, suspension).
+        const fresh = await db.user.findUnique({
+          where: { email: token.email as string },
+          select: { id: true, name: true, role: true, status: true, agentStatus: true },
+        });
+        if (fresh) {
+          token.name = fresh.name;
+          token.role = fresh.role;
+          token.status = fresh.status;
+          token.agentStatus = fresh.agentStatus;
+        }
       }
       return token;
     },

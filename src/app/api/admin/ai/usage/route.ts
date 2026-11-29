@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/admin/ai/usage — aggregate + recent entries from the usage ledger
 export async function GET() {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const rows = await db.aiUsageLog.findMany({ orderBy: { createdAt: "desc" }, take: 300 });

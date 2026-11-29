@@ -50,6 +50,12 @@ const monthsAgo = (m: number, day = 15) => {
 };
 const daysAgo = (d: number) => new Date(Date.now() - d * 86400000);
 const daysAhead = (d: number) => new Date(Date.now() + d * 86400000);
+// days offset with a specific hour of day (local server time), for viewing slots
+const daysFromNow = (d: number, hour: number) => {
+  const dt = new Date(Date.now() + d * 86400000);
+  dt.setHours(hour, 0, 0, 0);
+  return dt;
+};
 
 async function main() {
   console.log("Seeding RumahIQ ...");
@@ -72,12 +78,21 @@ async function main() {
     data: { email: "admin@rumahiq.my", password: hash("Admin123!"), name: "Aisyah Rahman", role: "ADMIN", phone: "+603-2711 8888", bio: "Platform administrator", avatar: IMG("team", 0) },
   });
   const agents = await Promise.all([
-    { email: "sarah.lim@rumahiq.my", name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1) },
-    { email: "farid.aziz@rumahiq.my", name: "Farid Aziz", phone: "+6019-772 4103", agency: "Nusa Property Partners", license: "REA 1187", bio: "Landed homes in PJ, Damansara and Shah Alam. Negotiation-first approach.", avatar: IMG("team", 2) },
-    { email: "wei.jin@rumahiq.my", name: "Tan Wei Jin", phone: "+6013-448 9065", agency: "Metro Home Consultancy", license: "REN 31792", bio: "Focus on KLCC and Mont Kiara high-rise subsales and rentals.", avatar: IMG("team", 0) },
+    { email: "sarah.lim@rumahiq.my", name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: "farid.aziz@rumahiq.my", name: "Farid Aziz", phone: "+6019-772 4103", agency: "Nusa Property Partners", license: "REA 1187", bio: "Landed homes in PJ, Damansara and Shah Alam. Negotiation-first approach.", avatar: IMG("team", 2), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: "wei.jin@rumahiq.my", name: "Tan Wei Jin", phone: "+6013-448 9065", agency: "Metro Home Consultancy", license: "REN 31792", bio: "Focus on KLCC and Mont Kiara high-rise subsales and rentals.", avatar: IMG("team", 0), agentStatus: "APPROVED", agentReviewedAt: new Date() },
   ].map((a) => db.user.create({ data: { ...a, password: hash("Agent123!"), role: "AGENT" } })));
   const demoUser = await db.user.create({
     data: { email: "user@rumahiq.my", password: hash("User123!"), name: "Nurul Huda", role: "USER", phone: "+6017-601 2250", newsletter: true },
+  });
+  // pending agent application — exercises the admin verification queue
+  await db.user.create({
+    data: {
+      email: "hafiz.rahman@propnasional.my", password: hash("Agent123!"), name: "Hafiz Rahman", role: "USER",
+      phone: "+6011-2334 9980", agency: "Propnasional Realty", license: "REN 45110",
+      bio: "New agent covering Kajang and Bangi landed homes.",
+      agentStatus: "PENDING", agentAppliedAt: daysAgo(1),
+    },
   });
 
   // ================= AREAS =================
@@ -269,7 +284,7 @@ async function main() {
     if (p.type === "TOWNHOUSE") return imgList(["terrace", "facilities", "bedroom"], i, 4);
     return imgList(["condo_ext", "condo_int", "bedroom", "facilities"], i, 5);
   };
-  const propIds: Record<number, { id: string; price: number; areaId: string | null; sale: boolean }> = {};
+  const propIds: Record<number, { id: string; price: number; areaId: string | null; sale: boolean; agentId: string }> = {};
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
     const a = areas.find((x) => x.slug === p.area)!;
@@ -300,7 +315,7 @@ async function main() {
         createdAt: daysAgo(p.days), updatedAt: daysAgo(Math.max(0, p.days - 2)),
       },
     });
-    propIds[i] = { id: row.id, price: p.price, areaId: areaRows[p.area].id, sale: p.sale };
+    propIds[i] = { id: row.id, price: p.price, areaId: areaRows[p.area].id, sale: p.sale, agentId: agent.id };
   }
 
   // ================= TRANSACTIONS (sample) =================
@@ -694,11 +709,59 @@ async function main() {
   });
 
   // contact/viewing inquiries
-  await db.inquiry.createMany({
+  // property→agent mapping is needed to route enquiries to agent inboxes
+  const propAgentId = new Map(
+    Object.values(propIds).map((p) => [p.id, p.agentId] as const)
+  );
+  const inquiryRows = [
+    { type: "VIEWING", name: "Chong Mei Ling", email: "meiling.chong@example.com", phone: "+6012-555 0193", message: "Interested to view the Velocity Two unit this weekend. Available Saturday morning?", propertyId: propIds[21].id, status: "NEW", createdAt: daysAgo(2) },
+    { type: "GENERAL", name: "Ravi Kumar", email: "ravi.kumar@example.com", phone: "+6019-333 7721", message: "What are the total acquisition costs for a RM850,000 condo including stamp duty and legal fees?", status: "NEW", createdAt: daysAgo(5) },
+    { type: "AGENT_CONTACT", name: "Lim Chee Keong", email: "ck.lim@example.com", message: "Seller enquiry — I have a Bangsar terrace to list. Please arrange agent contact.", status: "IN_PROGRESS", createdAt: daysAgo(9) },
+  ];
+  const createdInquiries = await Promise.all(
+    inquiryRows.map((row) =>
+      db.inquiry.create({
+        data: {
+          ...row,
+          agentId: row.propertyId ? (propAgentId.get(row.propertyId) ?? null) : null,
+          messages: {
+            create: { authorRole: "GUEST", authorName: row.name, body: row.message, createdAt: row.createdAt },
+          },
+        },
+      })
+    )
+  );
+
+  // agent reply on the routed viewing inquiry (communication record)
+  const routedViewing = createdInquiries[0];
+  if (routedViewing.agentId) {
+    const agentUser = agents.find((a) => a.id === routedViewing.agentId);
+    if (agentUser) {
+      await db.inquiryMessage.create({
+        data: { inquiryId: routedViewing.id, authorId: agentUser.id, authorRole: "AGENT", authorName: agentUser.name, body: "Saturday 10am works. Meet at the lobby — I will bring the floor plan and recent transaction comparables.", createdAt: daysAgo(1) },
+      });
+      await db.inquiry.update({ where: { id: routedViewing.id }, data: { status: "IN_PROGRESS" } });
+    }
+  }
+
+  // viewing appointments on agent listings
+  await db.appointment.createMany({
     data: [
-      { type: "VIEWING", name: "Chong Mei Ling", email: "meiling.chong@example.com", phone: "+6012-555 0193", message: "Interested to view the Velocity Two unit this weekend. Available Saturday morning?", propertyId: propIds[21].id, status: "NEW", createdAt: daysAgo(2) },
-      { type: "GENERAL", name: "Ravi Kumar", email: "ravi.kumar@example.com", phone: "+6019-333 7721", message: "What are the total acquisition costs for a RM850,000 condo including stamp duty and legal fees?", status: "NEW", createdAt: daysAgo(5) },
-      { type: "AGENT_CONTACT", name: "Lim Chee Keong", email: "ck.lim@example.com", message: "Seller enquiry — I have a Bangsar terrace to list. Please arrange agent contact.", status: "IN_PROGRESS", createdAt: daysAgo(9) },
+      { propertyId: propIds[21].id, agentId: propAgentId.get(propIds[21].id)!, userId: demoUser.id, name: demoUser.name, email: demoUser.email, phone: demoUser.phone, preferredAt: daysFromNow(3, 10), note: "Preferring a morning slot before work.", status: "SCHEDULED", responseNote: "Confirmed — meet at the condo lobby.", respondedAt: daysAgo(1), createdAt: daysAgo(2) },
+      { propertyId: propIds[24].id, agentId: propAgentId.get(propIds[24].id)!, name: "Devika Ananth", email: "devika.ananth@example.com", phone: "+6016-448 2210", preferredAt: daysFromNow(5, 15), note: "Second viewing, comparing with a unit in the same area.", status: "REQUESTED", createdAt: daysAgo(1) },
+      { propertyId: propIds[4].id, agentId: propAgentId.get(propIds[4].id)!, userId: demoUser.id, name: demoUser.name, email: demoUser.email, phone: demoUser.phone, preferredAt: daysFromNow(-2, 11), status: "COMPLETED", responseNote: "Viewed the unit — client considering offer.", respondedAt: daysAgo(2), createdAt: daysAgo(4) },
+    ],
+  });
+
+  // in-portal notifications
+  await db.notification.createMany({
+    data: [
+      { userId: agents[0].id, type: "ENQUIRY", title: "New enquiry received", body: "Chong Mei Ling: Interested to view the Velocity Two unit this weekend…", link: "/agent/enquiries", createdAt: daysAgo(2) },
+      { userId: agents[0].id, type: "APPOINTMENT", title: "New viewing request", body: `${demoUser.name} requested a viewing.`, link: "/agent/appointments", createdAt: daysAgo(2) },
+      { userId: demoUser.id, type: "APPOINTMENT", title: "Viewing confirmed", body: "Confirmed — meet at the condo lobby.", link: "/account/viewings", createdAt: daysAgo(1) },
+      { userId: demoUser.id, type: "ENQUIRY", title: "Reply to your enquiry", body: "The agent replied to your viewing enquiry.", link: "/account/enquiries", createdAt: daysAgo(1) },
+      { userId: admin.id, type: "ACCOUNT", title: "New agent application", body: "Hafiz Rahman (Propnasional Realty) applied for an agent account.", link: "/admin/agents", createdAt: daysAgo(1) },
+      { userId: admin.id, type: "LISTING", title: "Listings awaiting review", body: "Agent-submitted listings are pending moderation.", link: "/admin/properties", createdAt: daysAgo(1) },
     ],
   });
 

@@ -21,6 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
   ArrowRight,
+  Building2,
   ChevronDown,
   Heart,
   LayoutDashboard,
@@ -165,10 +166,12 @@ function AccountMenu({
   name,
   email,
   isAdmin,
+  isAgent,
 }: {
   name?: string | null;
   email?: string | null;
   isAdmin: boolean;
+  isAgent: boolean;
 }) {
   const { open, setOpen, enter, leave } = useHoverDropdown();
   const signOutHome = useSignOutToHome();
@@ -225,7 +228,17 @@ function AccountMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link href="/admin" className="font-medium text-bronze-dark">
-                <LayoutDashboard className="mr-2 h-4 w-4" /> Admin Dashboard
+                <LayoutDashboard className="mr-2 h-4 w-4" /> Admin Console
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
+        {isAgent && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/agent" className="font-medium text-bronze-dark">
+                <Building2 className="mr-2 h-4 w-4" /> Agent Hub
               </Link>
             </DropdownMenuItem>
           </>
@@ -249,6 +262,7 @@ export function SiteHeader() {
   const signOutHome = useSignOutToHome();
   const user = session?.user;
   const isAdmin = user?.role === "ADMIN";
+  const isAgent = user?.role === "AGENT";
 
   const isActive = (prefix: string) =>
     prefix === "/" ? pathname === "/" : pathname === prefix || pathname.startsWith(prefix + "/");
@@ -322,7 +336,7 @@ export function SiteHeader() {
             <div className="hidden h-9 w-9 animate-pulse rounded-md bg-muted md:block" aria-hidden="true" />
           ) : user ? (
             <div className="hidden md:block">
-              <AccountMenu name={user.name} email={user.email} isAdmin={isAdmin} />
+              <AccountMenu name={user.name} email={user.email} isAdmin={isAdmin} isAgent={isAgent} />
             </div>
           ) : (
             <>
@@ -450,6 +464,11 @@ export function SiteHeader() {
                         {isAdmin && (
                           <Button asChild size="sm" className="bg-charcoal" onClick={() => setMobileOpen(false)}>
                             <Link href="/admin">Admin</Link>
+                          </Button>
+                        )}
+                        {isAgent && (
+                          <Button asChild size="sm" className="bg-charcoal" onClick={() => setMobileOpen(false)}>
+                            <Link href="/agent">Agent Hub</Link>
                           </Button>
                         )}
                         <Button

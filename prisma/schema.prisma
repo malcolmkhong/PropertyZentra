@@ -18,7 +18,16 @@ model User {
   password           String
   name               String
   phone              String?
-  role               String   @default("USER") // USER | AGENT | ADMIN
+  role               String   @default("USER") // USER | AGENT | ADMIN — single source of truth for portal access
+  // Account-level suspension: SUSPENDED users cannot sign in at all.
+  status             String   @default("ACTIVE") // ACTIVE | SUSPENDED
+  // Agent lifecycle (independent of role): an application must be APPROVED by
+  // an admin before role becomes AGENT. SUSPENDED revokes portal access while
+  // keeping the AGENT role so listings/history survive re-instatement.
+  agentStatus        String   @default("NONE") // NONE | PENDING | APPROVED | REJECTED | SUSPENDED
+  agentAppliedAt     DateTime?
+  agentReviewedAt    DateTime?
+  agentReviewNote    String? // admin feedback for REJECTED applications
   avatar             String?
   bio                String?
   agency             String?
@@ -29,14 +38,21 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  listings          Property[]      @relation("AgentProperties")
-  savedProperties   SavedProperty[]
-  savedAreas        SavedArea[]
-  savedSearches     SavedSearch[]
-  priceAlerts       PriceAlert[]
-  inquiries         Inquiry[]       @relation("UserInquiries")
+  listings            Property[]      @relation("AgentProperties")
+  savedProperties     SavedProperty[]
+  savedAreas          SavedArea[]
+  savedSearches       SavedSearch[]
+  priceAlerts         PriceAlert[]
+  inquiries           Inquiry[]       @relation("UserInquiries")
+  inquiriesAsAgent    Inquiry[]       @relation("AgentInquiries")
+  inquiryMessages     InquiryMessage[]
+  appointmentsAsAgent Appointment[]   @relation("AgentAppointments")
+  appointmentsAsGuest Appointment[]   @relation("RequesterAppointments")
+  notifications       Notification[]
 
   @@index([role])
+  @@index([agentStatus])
+  @@index([status])
 }
 
 // ============ Areas ============
@@ -160,8 +176,9 @@ model Property {
   agentWhatsapp  String?
   agentEmail     String?
   agency         String?
-  status         String   @default("ACTIVE") // ACTIVE | PENDING | SOLD | RENTED | INACTIVE
+  status         String   @default("ACTIVE") // ACTIVE | PENDING | SOLD | RENTED | INACTIVE | REJECTED
   verification   String   @default("UNVERIFIED") // VERIFIED | AGENT_SUBMITTED | UNVERIFIED
+  reviewNote     String?  // moderation feedback (why approved/rejected, set by admins)
   source         String? // ADMIN | AGENT_SUBMIT | IMPORT
   featured       Boolean  @default(false)
   viewCount      Int      @default(0)
@@ -170,9 +187,10 @@ model Property {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  savedBy     SavedProperty[]
-  inquiries   Inquiry[]
-  priceAlerts PriceAlert[]
+  savedBy       SavedProperty[]
+  inquiries     Inquiry[]
+  appointments  Appointment[]
+  priceAlerts   PriceAlert[]
 
   @@index([status, listingType])
   @@index([propertyType, price])
@@ -372,10 +390,80 @@ model Inquiry {
   property   Property? @relation(fields: [propertyId], references: [id])
   userId     String?
   user       User?     @relation("UserInquiries", fields: [userId], references: [id])
+  // Agent the enquiry is directed to — derived at creation time from the
+  // listing's agentId (or the directory contact flow). Ownership boundary
+  // for the Agent Portal inbox.
+  agentId    String?
+  agent      User?     @relation("AgentInquiries", fields: [agentId], references: [id])
   status     String    @default("NEW") // NEW | IN_PROGRESS | RESOLVED
   createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+
+  messages InquiryMessage[]
 
   @@index([status, type])
+  @@index([agentId, status])
+  @@index([userId])
+}
+
+// Threaded replies on an inquiry — communication record for both sides.
+model InquiryMessage {
+  id         String   @id @default(cuid())
+  inquiryId  String
+  inquiry    Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?    @relation(fields: [authorId], references: [id])
+  authorRole String   @default("GUEST") // USER | AGENT | ADMIN | GUEST
+  authorName String
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([inquiryId, createdAt])
+}
+
+// ============ Viewing appointments ============
+
+// A viewing request always targets a listing and is owned by the listing's
+// agent. Requester may be a registered user (userId) or a public guest.
+model Appointment {
+  id           String    @id @default(cuid())
+  propertyId   String
+  property     Property  @relation(fields: [propertyId], references: [id])
+  agentId      String
+  agent        User      @relation("AgentAppointments", fields: [agentId], references: [id])
+  userId       String?
+  user         User?     @relation("RequesterAppointments", fields: [userId], references: [id])
+  name         String
+  email        String
+  phone        String?
+  preferredAt  DateTime
+  note         String?
+  status       String    @default("REQUESTED") // REQUESTED | SCHEDULED | COMPLETED | CANCELLED | DECLINED
+  responseNote String? // agent note when scheduling / declining / completing
+  respondedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([agentId, status])
+  @@index([userId, status])
+  @@index([propertyId])
+}
+
+// ============ Notifications (in-portal) ============
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // ENQUIRY | APPOINTMENT | LISTING | ACCOUNT | SYSTEM
+  title     String
+  body      String?
+  link      String?
+  read      Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, read, createdAt])
 }
 
 // ============ Banking ============

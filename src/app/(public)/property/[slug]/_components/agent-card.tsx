@@ -86,7 +86,8 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
   const [vEmail, setVEmail] = useState("");
   const [vPhone, setVPhone] = useState("");
   const [vDate, setVDate] = useState("");
-  const [vMessage, setVMessage] = useState(`Hi, I would like to arrange a viewing for "${info.propertyTitle}".`);
+  const [vTime, setVTime] = useState("10:00");
+  const [vMessage, setVMessage] = useState("");
 
   // Report form
   const [rName, setRName] = useState("");
@@ -95,28 +96,39 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
 
   const submitViewing = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vName.trim() || !vEmail.trim() || !vMessage.trim()) {
-      toast.error("Please fill in your name, email and message");
+    if (!vName.trim() || !vEmail.trim() || !vDate) {
+      toast.error("Please fill in your name, email and preferred date");
       return;
     }
     setSending(true);
     try {
-      await postInquiry({
-        type: "VIEWING",
-        propertyId: info.propertyId,
-        name: vName.trim(),
-        email: vEmail.trim(),
-        phone: vPhone.trim() || undefined,
-        message: vDate ? `${vMessage.trim()}\n\nPreferred date: ${vDate}` : vMessage.trim(),
+      // creates a real viewing appointment owned by the listing's agent
+      const res = await fetch("/api/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          propertyId: info.propertyId,
+          name: vName.trim(),
+          email: vEmail.trim(),
+          phone: vPhone.trim() || undefined,
+          preferredAt: new Date(`${vDate}T${vTime || "10:00"}:00`).toISOString(),
+          note: vMessage.trim() || undefined,
+        }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(data?.error || "Please try again shortly.");
+      }
       toast.success("Viewing request sent", {
-        description: `${info.name} will get back to you shortly.`,
+        description: `${info.name} will confirm your slot shortly.`,
       });
       setViewingOpen(false);
       setVName("");
       setVEmail("");
       setVPhone("");
       setVDate("");
+      setVTime("10:00");
+      setVMessage("");
     } catch (err) {
       toast.error("Could not send your request", {
         description: err instanceof Error ? err.message : "Please try again or call the agent directly.",
@@ -288,13 +300,19 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
               <Label htmlFor="v-email">Email *</Label>
               <Input id="v-email" type="email" value={vEmail} onChange={(e) => setVEmail(e.target.value)} required placeholder="you@example.com" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="v-date">Preferred date</Label>
-              <Input id="v-date" type="date" value={vDate} onChange={(e) => setVDate(e.target.value)} min={new Date().toISOString().slice(0, 10)} />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="v-date">Preferred date *</Label>
+                <Input id="v-date" type="date" value={vDate} onChange={(e) => setVDate(e.target.value)} required min={new Date().toISOString().slice(0, 10)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="v-time">Preferred time</Label>
+                <Input id="v-time" type="time" value={vTime} onChange={(e) => setVTime(e.target.value)} min="07:00" max="21:00" />
+              </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="v-message">Message *</Label>
-              <Textarea id="v-message" rows={4} value={vMessage} onChange={(e) => setVMessage(e.target.value)} required />
+              <Label htmlFor="v-message">Message</Label>
+              <Textarea id="v-message" rows={3} value={vMessage} onChange={(e) => setVMessage(e.target.value)} placeholder="Anything the agent should know? (optional)" />
             </div>
             <Button type="submit" className="w-full bg-bronze text-white hover:bg-bronze-dark" disabled={sending}>
               {sending ? (

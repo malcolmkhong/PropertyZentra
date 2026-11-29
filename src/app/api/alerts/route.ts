@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAnyUser } from "@/lib/session";
+import { requireActiveUser } from "@/lib/session";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -15,7 +15,7 @@ async function resolveUser(idOrEmail: { id: string; email: string }) {
  * GET /api/alerts -> { items } with property { slug,title,price } / area { name,slug } includes.
  */
 export async function GET() {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -44,7 +44,7 @@ export async function GET() {
  * 201 -> created alert (with target includes)
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -118,7 +118,7 @@ export async function POST(req: NextRequest) {
  * PATCH /api/alerts  body: { id, active?, targetPrice? } — ownership enforced.
  */
 export async function PATCH(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -170,7 +170,7 @@ export async function PATCH(req: NextRequest) {
  * DELETE /api/alerts?id=... -> 200 { ok: true } (ownership enforced)
  */
 export async function DELETE(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {

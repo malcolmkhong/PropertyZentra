@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ function isWebp(bytes: Uint8Array): boolean {
 
 // POST /api/admin/uploads/hero — multipart { file: webp, kind: primary|secondary }
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   try {

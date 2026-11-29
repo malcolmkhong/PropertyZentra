@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAnyUser } from "@/lib/session";
+import { requireActiveUser } from "@/lib/session";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -59,7 +59,7 @@ const publicUser = (u: {
  * GET /api/account -> profile + save counts
  */
 export async function GET() {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {
@@ -82,7 +82,7 @@ export async function GET() {
  * 200 -> updated profile
  */
 export async function PATCH(req: NextRequest) {
-  const { user, error } = await requireAnyUser();
+  const { user, error } = await requireActiveUser();
   if (error) return error;
 
   try {

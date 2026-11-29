@@ -3,16 +3,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useTheme } from "next-themes";
-import {
-  LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
-  Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
-} from "lucide-react";
+import { useSignOutToHome } from "@/lib/use-signout";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
+import {
+  LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
+  Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
+  ChevronDown, Users, UserCheck, Inbox,
+} from "lucide-react";
 
-const NAV_SECTIONS: { title: string; links: { label: string; href: string; icon: typeof LayoutDashboard; exact?: boolean }[] }[] = [
+type AdminBadges = {
+  pendingListings: number;
+  pendingAgents: number;
+  newEnquiries: number;
+};
+const NAV_SECTIONS: {
+  title: string;
+  links: { label: string; href: string; icon: typeof LayoutDashboard; badge?: keyof AdminBadges; exact?: boolean }[];
+}[] = [
   {
     title: "Overview",
     links: [{ label: "Dashboard", href: "/admin", icon: LayoutDashboard, exact: true }],
@@ -20,7 +29,7 @@ const NAV_SECTIONS: { title: string; links: { label: string; href: string; icon:
   {
     title: "Listings",
     links: [
-      { label: "Properties", href: "/admin/properties", icon: Building2 },
+      { label: "Properties", href: "/admin/properties", icon: Building2, badge: "pendingListings" },
       { label: "Projects", href: "/admin/projects", icon: Landmark },
       { label: "Areas", href: "/admin/areas", icon: MapPin },
     ],
@@ -31,6 +40,17 @@ const NAV_SECTIONS: { title: string; links: { label: string; href: string; icon:
       { label: "Transactions", href: "/admin/transactions", icon: ReceiptText },
       { label: "Market Data", href: "/admin/market-data", icon: BarChart3 },
     ],
+  },
+  {
+    title: "People",
+    links: [
+      { label: "Users", href: "/admin/users", icon: Users },
+      { label: "Agents", href: "/admin/agents", icon: UserCheck, badge: "pendingAgents" },
+    ],
+  },
+  {
+    title: "Inbox",
+    links: [{ label: "Enquiries", href: "/admin/enquiries", icon: Inbox, badge: "newEnquiries" }],
   },
   {
     title: "Content",
@@ -57,43 +77,86 @@ const NAV_SECTIONS: { title: string; links: { label: string; href: string; icon:
   },
 ];
 
-function SidebarNav({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function AdminNav({
+  pathname,
+  badges,
+  onNavigate,
+}: {
+  pathname: string;
+  badges: AdminBadges;
+  onNavigate?: () => void;
+}) {
   return (
-    <nav aria-label="Admin navigation" className="flex flex-col gap-4 p-3">
-      {NAV_SECTIONS.map((s) => (
-        <div key={s.title}>
-          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{s.title}</p>
-          <div className="flex flex-col gap-0.5">
-            {s.links.map((l) => {
-              const active = l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + "/");
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  onClick={onNavigate}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
-                    active ? "bg-charcoal text-white" : "text-foreground/75 hover:bg-muted"
-                  )}
-                >
-                  <l.icon className={cn("h-4 w-4", active && "text-bronze-light")} /> {l.label}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+    <nav aria-label="Admin navigation" className="flex flex-col gap-1 p-3">
+      {NAV_SECTIONS.map((s) => {
+        const sectionActive = s.links.some((l) =>
+          l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + "/")
+        );
+        return (
+          <details key={s.title} open className="group">
+            <summary
+              className={cn(
+                "flex cursor-pointer list-none items-center justify-between rounded-md px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider transition-colors",
+                sectionActive ? "text-bronze-dark" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {s.title}
+              <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="flex flex-col gap-0.5 pt-1">
+              {s.links.map((l) => {
+                const active = l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + "/");
+                const count = l.badge ? badges[l.badge] : 0;
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    onClick={onNavigate}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                      active ? "bg-charcoal text-white" : "text-foreground/75 hover:bg-muted"
+                    )}
+                  >
+                    <l.icon className={cn("h-4 w-4", active && "text-bronze-light")} />
+                    <span className="flex-1 truncate">{l.label}</span>
+                    {count > 0 && (
+                      <span
+                        className={cn(
+                          "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                          active ? "bg-bronze text-charcoal" : "bg-bronze-100 text-bronze-dark"
+                        )}
+                      >
+                        {count > 99 ? "99+" : count}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </details>
+        );
+      })}
     </nav>
   );
 }
 
-export function AdminShell({ user, children }: { user: { name: string; email: string }; children: React.ReactNode }) {
+export function AdminShell({
+  user,
+  badges,
+  children,
+}: {
+  user: { name: string; email: string };
+  badges: AdminBadges;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const signOutHome = useSignOutToHome();
 
   const activeLabel =
-    NAV_SECTIONS.flatMap((s) => s.links).find((l) => (l.exact ? pathname === l.href : pathname.startsWith(l.href)))?.label ?? "Admin";
+    NAV_SECTIONS.flatMap((s) => s.links).find((l) => (l.exact ? pathname === l.href : pathname === l.href || pathname.startsWith(l.href + "/")))
+      ?.label ?? "Admin";
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -116,10 +179,37 @@ export function AdminShell({ user, children }: { user: { name: string; email: st
           </Button>
         </div>
         <div className="flex-1 overflow-y-auto scrollbar-thin">
-          <SidebarNav pathname={pathname} />
+          {collapsed ? (
+            <nav aria-label="Admin navigation" className="flex flex-col gap-0.5 p-2">
+              {NAV_SECTIONS.flatMap((s) => s.links).map((l) => {
+                const active = pathname === l.href || pathname.startsWith(l.href + "/");
+                const count = l.badge ? badges[l.badge] : 0;
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    title={l.label}
+                    className={cn(
+                      "relative flex items-center justify-center rounded-md p-2.5 transition-colors",
+                      active ? "bg-charcoal text-white" : "text-foreground/70 hover:bg-muted"
+                    )}
+                  >
+                    <l.icon className="h-4 w-4" />
+                    {count > 0 && (
+                      <span className="absolute right-1 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-bronze px-1 text-[9px] font-bold text-white">
+                        {count > 9 ? "9+" : count}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : (
+            <AdminNav pathname={pathname} badges={badges} />
+          )}
         </div>
         <div className="border-t p-3">
-          <Link href="/" className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-foreground/70 hover:bg-muted">
+          <Link href="/" className={cn("flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-foreground/70 hover:bg-muted", collapsed && "justify-center px-0")}>
             <ExternalLink className="h-4 w-4" /> {!collapsed && "View site"}
           </Link>
         </div>
@@ -127,36 +217,49 @@ export function AdminShell({ user, children }: { user: { name: string; email: st
 
       {/* mobile sidebar */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetTrigger asChild className="lg:hidden">
-          <Button variant="outline" size="icon" className="m-2 lg:hidden" aria-label="Open admin menu">
-            <Menu className="h-5 w-5" />
-          </Button>
-        </SheetTrigger>
         <SheetContent side="left" className="w-72 overflow-y-auto p-0">
           <SheetTitle className="border-b px-4 py-3 font-serif text-base">RumahIQ Admin</SheetTitle>
-          <SidebarNav pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+          <AdminNav pathname={pathname} badges={badges} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* topbar */}
         <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur">
-          <div className="flex items-center gap-3">
-            <span className="lg:hidden"><Menu className="hidden" /></span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open admin menu" onClick={() => setMobileOpen(true)}>
+              <Menu className="h-5 w-5" />
+            </Button>
             <h1 className="font-serif text-lg font-semibold">{activeLabel}</h1>
           </div>
           <div className="flex items-center gap-3 text-sm">
             <Link href="/" className="hidden items-center gap-1.5 text-muted-foreground hover:text-foreground sm:flex">
               <ExternalLink className="h-3.5 w-3.5" /> View site
             </Link>
+            <Link
+              href="/admin/enquiries"
+              className="relative rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Open enquiry inbox"
+            >
+              <Inbox className="h-4 w-4" />
+              {badges.newEnquiries > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-bronze px-1 text-[9px] font-bold text-white">
+                  {badges.newEnquiries > 9 ? "9+" : badges.newEnquiries}
+                </span>
+              )}
+            </Link>
             <div className="hidden h-6 w-px bg-border sm:block" />
-            <div className="text-right leading-tight">
+            <div className="hidden text-right leading-tight sm:block">
               <p className="text-xs font-medium">{user.name}</p>
               <p className="text-[10px] text-muted-foreground">{user.email}</p>
             </div>
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-bronze-50 font-serif text-sm font-semibold text-bronze-dark">
-              {user.name.charAt(0)}
-            </span>
+            <button
+              onClick={signOutHome}
+              className="rounded-md px-2 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5"
+              aria-label="Sign out"
+            >
+              Sign out
+            </button>
           </div>
         </header>
         <main className="flex-1 p-4 lg:p-6">{children}</main>

@@ -6,11 +6,13 @@ import {
   Building2,
   ClipboardCheck,
   FileText,
+  Inbox,
   Landmark,
   MapPin,
   Newspaper,
   Plus,
   ReceiptText,
+  UserCheck,
   Workflow as WorkflowIcon,
 } from "lucide-react";
 import { db } from "@/lib/db";
@@ -78,6 +80,10 @@ export default async function AdminDashboardPage() {
     latestListings,
     recentInquiries,
     createdSince,
+    pendingListings,
+    pendingAgents,
+    newEnquiries,
+    openComplaints,
   ] = await Promise.all([
     db.property.count({ where: { status: "ACTIVE" } }),
     db.property.count(),
@@ -118,6 +124,10 @@ export default async function AdminDashboardPage() {
       where: { createdAt: { gte: new Date(now.getFullYear(), now.getMonth() - 11, 1) } },
       select: { createdAt: true },
     }),
+    db.property.count({ where: { status: { in: ["PENDING", "REJECTED"] } } }),
+    db.user.count({ where: { agentStatus: "PENDING" } }),
+    db.inquiry.count({ where: { status: "NEW" } }),
+    db.inquiry.count({ where: { type: "REPORT", status: { not: "RESOLVED" } } }),
   ]);
 
   const agentCounts: Record<string, number> = { IDLE: 0, RUNNING: 0, PAUSED: 0, ERROR: 0 };
@@ -149,6 +159,33 @@ export default async function AdminDashboardPage() {
       {/* KPI grid */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Active listings" value={activeListings} sub={`${totalListings} total listings`} icon={Building2} />
+        <Link href="/admin/properties" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <StatCard
+            label="Listings to moderate"
+            value={pendingListings}
+            sub="Pending or rejected submissions"
+            icon={ClipboardCheck}
+            className={pendingListings > 0 ? "border-bronze bg-bronze-50 transition-colors hover:border-bronze-dark" : undefined}
+          />
+        </Link>
+        <Link href="/admin/agents" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <StatCard
+            label="Agent applications"
+            value={pendingAgents}
+            sub="Awaiting verification"
+            icon={UserCheck}
+            className={pendingAgents > 0 ? "border-bronze bg-bronze-50 transition-colors hover:border-bronze-dark" : undefined}
+          />
+        </Link>
+        <Link href="/admin/enquiries" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <StatCard
+            label="New enquiries"
+            value={newEnquiries}
+            sub={`${openComplaints} open complaints`}
+            icon={Inbox}
+            className={newEnquiries > 0 ? "border-bronze bg-bronze-50 transition-colors hover:border-bronze-dark" : undefined}
+          />
+        </Link>
         <StatCard label="Total projects" value={totalProjects} sub="Developments tracked" icon={Landmark} />
         <StatCard label="Areas covered" value={areasCovered} sub="Area guides published" icon={MapPin} />
         <StatCard label="Transactions" value={txCount} sub={`${sampleTxCount} sample records`} icon={ReceiptText} />
@@ -164,6 +201,7 @@ export default async function AdminDashboardPage() {
         </Link>
         <StatCard label="Blog posts published" value={blogPublished} sub="Of all blog articles" icon={FileText} />
         <StatCard label="News published" value={newsPublished} sub="Of all news articles" icon={Newspaper} />
+        <StatCard label="Workflows active" value={workflowsActive} sub="AI automation pipelines" icon={WorkflowIcon} />
       </div>
 
       {/* Latest listings + Recent inquiries */}

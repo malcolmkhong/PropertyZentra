@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ const STATUSES = ["ACTIVE", "INACTIVE", "BLOCKED"];
 
 // GET /api/admin/sources — all research sources
 export async function GET(req: NextRequest) {
-  const { error } = await requireAdmin();
+  const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const sp = req.nextUrl.searchParams;
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
 // POST /api/admin/sources
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAdmin();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   try {
     const body = (await req.json()) as Record<string, unknown>;

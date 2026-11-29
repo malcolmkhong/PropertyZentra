@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   BadgeCheck,
+  Ban,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -197,6 +198,7 @@ const STATUS_BADGE: Record<string, string> = {
   SOLD: "border-transparent bg-charcoal text-white",
   RENTED: "border-transparent bg-charcoal-light text-white",
   INACTIVE: "border-transparent bg-muted text-muted-foreground",
+  REJECTED: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
 function toNum(v: string): number | null {
@@ -257,6 +259,10 @@ export function PropertiesManager({
 
   const [deleteTarget, setDeleteTarget] = useState<PropertyListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [rejectTarget, setRejectTarget] = useState<PropertyListItem | null>(null);
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejecting, setRejecting] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -372,8 +378,34 @@ export function PropertiesManager({
     patchRow(
       row.id,
       { verification: "VERIFIED", ...(row.status === "PENDING" ? { status: "ACTIVE" } : {}) },
-      "Listing verified"
+      "Listing approved and activated"
     );
+
+  const confirmReject = async () => {
+    if (!rejectTarget) return;
+    if (!rejectNote.trim()) {
+      toast.error("A rejection reason is required.");
+      return;
+    }
+    setRejecting(true);
+    try {
+      const res = await fetch(`/api/admin/properties/${rejectTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "REJECTED", reviewNote: rejectNote.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Rejection failed");
+      setItems((prev) => prev.map((it) => (it.id === rejectTarget.id ? { ...it, status: "REJECTED" } : it)));
+      toast.success("Listing rejected — the agent has been notified");
+      setRejectTarget(null);
+      setRejectNote("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Rejection failed");
+    } finally {
+      setRejecting(false);
+    }
+  };
 
   const submit = async () => {
     const missing: string[] = [];
@@ -487,7 +519,7 @@ export function PropertiesManager({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All statuses</SelectItem>
-            {["ACTIVE", "PENDING", "SOLD", "RENTED", "INACTIVE"].map((s) => (
+            {["ACTIVE", "PENDING", "REJECTED", "SOLD", "RENTED", "INACTIVE"].map((s) => (
               <SelectItem key={s} value={s}>
                 {STATUS_LABELS[s] ?? labelize(s)}
               </SelectItem>
@@ -629,11 +661,26 @@ export function PropertiesManager({
                         onClick={() => verifyRow(row)}
                         disabled={!canVerify(row)}
                         className="h-11 w-11 sm:h-8 sm:w-8"
-                        aria-label="Verify property"
-                        title="Verify (sets VERIFIED, activates pending)"
+                        aria-label="Approve property"
+                        title="Approve (sets VERIFIED, activates pending)"
                       >
                         <ShieldCheck className="h-4 w-4 text-bronze-dark" />
                       </Button>
+                      {row.status !== "REJECTED" && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            setRejectNote("");
+                            setRejectTarget(row);
+                          }}
+                          className="h-11 w-11 sm:h-8 sm:w-8"
+                          aria-label="Reject property"
+                          title="Reject with a reason (agent is notified)"
+                        >
+                          <Ban className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -936,6 +983,38 @@ export function PropertiesManager({
               className="bg-destructive text-white hover:bg-destructive/90"
             >
               {deleting && <Loader2 className="h-4 w-4 animate-spin" />} Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Reject moderation dialog */}
+      <AlertDialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject this listing?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {rejectTarget ? `"${rejectTarget.title}" will be marked REJECTED and the agent will be notified with your reason.` : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Textarea
+            rows={3}
+            value={rejectNote}
+            onChange={(e) => setRejectNote(e.target.value)}
+            placeholder="Reason shown to the agent (required) — e.g. photos unclear, price unrealistic, description mismatch…"
+            aria-label="Rejection reason"
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={rejecting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmReject();
+              }}
+              disabled={rejecting || !rejectNote.trim()}
+              className="bg-destructive text-white hover:bg-destructive/90"
+            >
+              {rejecting && <Loader2 className="h-4 w-4 animate-spin" />} Reject listing
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
