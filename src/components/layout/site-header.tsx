@@ -33,6 +33,7 @@ import {
   Bell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSignOutToHome } from "@/lib/use-signout";
 
 /* ------------------------------------------------------------------ */
 /* Hover-open dropdown hook (grace period so pointer can travel)      */
@@ -170,6 +171,7 @@ function AccountMenu({
   isAdmin: boolean;
 }) {
   const { open, setOpen, enter, leave } = useHoverDropdown();
+  const signOutHome = useSignOutToHome();
   const initials = (name ?? "U")
     .split(" ")
     .map((p) => p[0])
@@ -229,7 +231,7 @@ function AccountMenu({
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => signOut({ callbackUrl: "/" })}>
+        <DropdownMenuItem onClick={signOutHome}>
           <LogOut className="mr-2 h-4 w-4" /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -244,6 +246,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const signOutHome = useSignOutToHome();
   const user = session?.user;
   const isAdmin = user?.role === "ADMIN";
 
@@ -423,7 +426,7 @@ export function SiteHeader() {
                           variant="outline"
                           size="sm"
                           className="col-span-2"
-                          onClick={() => { setMobileOpen(false); signOut({ callbackUrl: "/" }); }}
+                          onClick={() => { setMobileOpen(false); signOutHome(); }}
                         >
                           <LogOut className="mr-1.5 h-4 w-4" /> Sign out
                         </Button>

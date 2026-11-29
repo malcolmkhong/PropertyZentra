@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { useSignOutToHome } from "@/lib/use-signout";
 import { User, Heart, BookmarkCheck, Bell, LogOut, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,7 @@ const LINKS = [
 
 export function AccountSidebar({ name, email, role }: { name: string; email: string; role: string }) {
   const pathname = usePathname();
+  const signOutHome = useSignOutToHome();
   return (
     <div className="rounded-lg border bg-card shadow-sm">
       <div className="border-b p-4">
@@ -46,7 +47,7 @@ export function AccountSidebar({ name, email, role }: { name: string; email: str
           </Link>
         )}
         <button
-          onClick={() => signOut({ callbackUrl: "/" })}
+          onClick={signOutHome}
           className="mt-1 flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-destructive hover:bg-destructive/5"
         >
           <LogOut className="h-4 w-4" /> Sign out
