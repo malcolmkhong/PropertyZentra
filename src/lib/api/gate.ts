@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { resolveApiRule, apiScopeForMethod, type ApiRule } from "./registry";
 import { hashApiKey, keyPrefixOf, safeEqualHex } from "./keys";
+import { isResourceDisabled } from "./resource-state";
 
 /**
  * THE CENTRAL API GATE — single choke point for every /api/v1/* request.
@@ -91,6 +92,19 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
         resource: "",
         responseHeaders: {},
       },
+    };
+  }
+
+  // --- 1b. Global resource switch (Admin Console can turn resources off) ----
+  // Applies to every key, ADMIN included, before any further checks.
+  if (await isResourceDisabled(rule.resource)) {
+    log(null, "PUBLIC", 403);
+    return {
+      response: apiError(
+        403,
+        "RESOURCE_DISABLED",
+        `API resource "${rule.resource}" is currently disabled by the platform administrator.`,
+      ),
     };
   }
 

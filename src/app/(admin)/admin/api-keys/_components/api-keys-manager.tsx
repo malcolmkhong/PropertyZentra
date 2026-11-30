@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatDate, formatDateTime, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,7 @@ type ApiKeysData = {
   keys: ApiKeyRow[];
   subscriptions: SubscriptionRow[];
   catalog: CatalogEntry[];
+  disabledResources?: string[];
 };
 
 /** The API returns scopes as a string — tolerate "*" alone, a JSON array string, or comma-separated values. */
@@ -113,6 +115,7 @@ export function ApiKeysManager() {
   const [error, setError] = useState<string | null>(null);
   const [pendingKeyId, setPendingKeyId] = useState<string | null>(null);
   const [pendingSubId, setPendingSubId] = useState<string | null>(null);
+  const [pendingResource, setPendingResource] = useState<string | null>(null);
 
   // Issue API Key dialog
   const [issueOpen, setIssueOpen] = useState(false);
@@ -154,6 +157,7 @@ export function ApiKeysManager() {
   const keys = data?.keys ?? [];
   const subscriptions = data?.subscriptions ?? [];
   const catalog = data?.catalog ?? [];
+  const disabledResources = data?.disabledResources ?? [];
 
   const scopeOptions = useMemo(() => {
     const options: { value: string; description: string }[] = [];
@@ -331,6 +335,30 @@ export function ApiKeysManager() {
     }
   }
 
+  async function toggleResource(resource: string, enabled: boolean) {
+    setPendingResource(resource);
+    try {
+      const res = await fetch("/api/admin/api-resources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resource, enabled }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(json?.error || "Failed to update resource.");
+        return;
+      }
+      toast.success(
+        enabled
+          ? `Resource "${resource}" is now open to every valid key`
+          : `Resource "${resource}" is now disabled for every key`,
+      );
+      await load();
+    } finally {
+      setPendingResource(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* page header */}
@@ -357,6 +385,61 @@ export function ApiKeysManager() {
         )
       ) : (
         <>
+          {/* API Resources card — global on/off switches */}
+          <Card>
+            <CardHeader>
+              <CardTitle>API Resources</CardTitle>
+              <CardDescription>
+                Globally open or close each API resource. Disabled resources are rejected for every
+                key (ADMIN included) with 403 RESOURCE_DISABLED and hidden from the /api/v1
+                discovery listing.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col divide-y rounded-lg border">
+                {catalog.map((entry) => {
+                  const enabled = !disabledResources.includes(entry.resource);
+                  return (
+                    <div
+                      key={entry.resource}
+                      className="flex items-center justify-between gap-4 px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-2 text-sm font-medium">
+                          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                            {entry.resource}
+                          </code>
+                          <Badge variant={enabled ? "secondary" : "destructive"}>
+                            {enabled ? "Open" : "Closed"}
+                          </Badge>
+                        </p>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {entry.description} — scopes {entry.resource}:read / {entry.resource}:write
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="hidden text-xs text-muted-foreground sm:inline">
+                          {enabled ? "Enabled" : "Disabled"}
+                        </span>
+                        <Switch
+                          checked={enabled}
+                          disabled={pendingResource === entry.resource}
+                          onCheckedChange={(checked) => void toggleResource(entry.resource, checked)}
+                          aria-label={`${enabled ? "Disable" : "Enable"} API resource ${entry.resource}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                {catalog.length === 0 && (
+                  <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    No API resources registered.
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
           {/* API Keys card */}
           <Card>
             <CardHeader>

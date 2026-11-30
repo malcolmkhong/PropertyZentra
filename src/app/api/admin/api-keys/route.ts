@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAdminFresh } from "@/lib/session";
 import { generateApiKey } from "@/lib/api/keys";
 import { API_SCOPE_CATALOG } from "@/lib/api/registry";
+import { getDisabledResources } from "@/lib/api/resource-state";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function GET() {
   if (error) return error;
 
   try {
-    const [keys, subscriptions] = await Promise.all([
+    const [keys, subscriptions, disabledResources] = await Promise.all([
       db.apiKey.findMany({
         orderBy: { createdAt: "desc" },
         take: 200,
@@ -52,9 +53,10 @@ export async function GET() {
           owner: { select: { name: true, email: true } },
         },
       }),
+      getDisabledResources(),
     ]);
 
-    return NextResponse.json({ keys, subscriptions, catalog: API_SCOPE_CATALOG });
+    return NextResponse.json({ keys, subscriptions, catalog: API_SCOPE_CATALOG, disabledResources });
   } catch (err) {
     console.error("GET /api/admin/api-keys failed:", err);
     return NextResponse.json({ error: "Failed to load API keys." }, { status: 500 });
