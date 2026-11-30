@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import {
   LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
   Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
-  ChevronDown, Users, UserCheck, Inbox, ShieldCheck,
+  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound,
 } from "lucide-react";
 
 type AdminBadges = {
@@ -71,6 +71,7 @@ const NAV_SECTIONS: {
   {
     title: "System",
     links: [
+      { label: "API Keys", href: "/admin/api-keys", icon: KeyRound },
       { label: "System Logs", href: "/admin/logs", icon: ScrollText },
       { label: "Permissions", href: "/admin/permissions", icon: ShieldCheck },
       { label: "Settings", href: "/admin/settings", icon: Settings },

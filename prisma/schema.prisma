@@ -55,6 +55,8 @@ model User {
   appointmentsAsGuest Appointment[]   @relation("RequesterAppointments")
   notifications       Notification[]
   leads               Lead[]          @relation("AgentLeads")
+  apiKeys             ApiKey[]
+  apiSubscription     ApiSubscription?
 
   @@index([role])
   @@index([agentStatus])
@@ -669,4 +671,68 @@ model Setting {
   group     String   @default("general")
   label     String?
   updatedAt DateTime @updatedAt
+}
+
+// ============ Developer Platform: API Keys, Subscriptions, Request Logs ============
+// Machine-to-machine access for AI agents (Claude Code / Codex / MCP) and
+// partner websites. Every /api/v1/* request passes the central gate
+// (src/proxy.ts -> src/lib/api/gate.ts): key auth -> role/ownership check ->
+// subscription paywall -> scope check -> rate limit -> audit log.
+// USER / AGENT keys require an ACTIVE ApiSubscription (paid access).
+// ADMIN keys are exempt from subscription and rate limiting ("no blocking").
+
+model ApiKey {
+  id           String    @id @default(cuid())
+  name         String
+  ownerType    String // USER | AGENT | ADMIN — must match owner's role
+  ownerId      String
+  owner        User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  prefix       String // display prefix, e.g. rq_live_a1b2c3d4 (plaintext never stored)
+  hash         String    @unique // sha256 of the full plaintext key
+  scopes       String    @default("*") // comma-separated scope list, "*" = all scopes
+  revokedAt    DateTime?
+  lastUsedAt   DateTime?
+  lastUsedIp   String?
+  requestCount Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@index([ownerId])
+  @@index([ownerType])
+  @@index([prefix])
+}
+
+// Paid API access. One subscription per account; expiry is checked live by
+// the gate (status ACTIVE + expiresAt in the future). ADMIN accounts never
+// need one.
+model ApiSubscription {
+  id        String    @id @default(cuid())
+  ownerType String // USER | AGENT
+  ownerId   String    @unique
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  plan      String    @default("PRO")
+  status    String    @default("ACTIVE") // ACTIVE | CANCELLED
+  startedAt DateTime  @default(now())
+  expiresAt DateTime
+  grantedBy String? // admin User.id who granted/extended
+  note      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, expiresAt])
+}
+
+// Per-request audit trail written by the central gate (fire-and-forget).
+// Lets admins see which key accessed what, and when.
+model ApiRequestLog {
+  id         String   @id @default(cuid())
+  keyId      String?
+  ownerType  String? // USER | AGENT | ADMIN | PUBLIC
+  method     String
+  path       String
+  status     Int // gate decision: 200 = passed, otherwise the error code returned
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  @@index([keyId, createdAt])
+  @@index([createdAt])
 }
