@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
+import { auditLog } from "@/lib/audit";
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(db) as never,
@@ -18,14 +19,44 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
+        const email = credentials.email.toLowerCase().trim();
         const user = await db.user.findUnique({
-          where: { email: credentials.email.toLowerCase().trim() },
+          where: { email },
         });
-        if (!user) return null;
+        if (!user) {
+          // Security monitoring: record failed attempts so the admin can spot
+          // credential-stuffing / enumeration patterns in /admin/logs → Security.
+          await auditLog({
+            source: "auth",
+            action: "signin.failed",
+            level: "WARN",
+            message: `Failed sign-in attempt for unknown account ${email}`,
+            meta: { email, reason: "NO_SUCH_ACCOUNT" },
+          });
+          return null;
+        }
         const ok = bcrypt.compareSync(credentials.password, user.password);
-        if (!ok) return null;
+        if (!ok) {
+          await auditLog({
+            source: "auth",
+            action: "signin.failed",
+            level: "WARN",
+            message: `Failed sign-in attempt for ${email} (wrong password)`,
+            meta: { email, reason: "BAD_PASSWORD", userId: user.id },
+          });
+          return null;
+        }
         // Account-level suspension blocks sign-in entirely (RBAC boundary).
-        if (user.status !== "ACTIVE") return null;
+        if (user.status !== "ACTIVE") {
+          await auditLog({
+            source: "auth",
+            action: "signin.blocked",
+            level: "WARN",
+            message: `Blocked sign-in attempt — account ${email} is ${user.status}`,
+            meta: { email, userId: user.id, role: user.role, reason: `ACCOUNT_${user.status}` },
+          });
+          return null;
+        }
         return {
           id: user.id,
           email: user.email,

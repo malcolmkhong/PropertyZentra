@@ -35,6 +35,11 @@ model User {
   emailNotifications Boolean  @default(true)
   priceAlertEmails   Boolean  @default(true)
   newsletter         Boolean  @default(false)
+  // Granular in-portal notification preferences (per event category).
+  notifyEnquiry      Boolean  @default(true)
+  notifyAppointment  Boolean  @default(true)
+  notifyListing      Boolean  @default(true)
+  notifyAccount      Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -49,6 +54,7 @@ model User {
   appointmentsAsAgent Appointment[]   @relation("AgentAppointments")
   appointmentsAsGuest Appointment[]   @relation("RequesterAppointments")
   notifications       Notification[]
+  leads               Lead[]          @relation("AgentLeads")
 
   @@index([role])
   @@index([agentStatus])
@@ -606,6 +612,28 @@ model SystemLog {
   createdAt DateTime @default(now())
 
   @@index([level, createdAt])
+}
+
+// ============ Agent Leads (standalone contact pipeline) ============
+// Contacts an agent tracks independently of listing enquiries — walk-ins,
+// referrals, portal messages before a listing is chosen. Strictly owned by
+// one agent: /api/agent/leads enforces agentId = session user.
+model Lead {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     User     @relation("AgentLeads", fields: [agentId], references: [id], onDelete: Cascade)
+  name      String
+  email     String?
+  phone     String?
+  source    String   @default("MANUAL") // MANUAL | WALK_IN | REFERRAL | PORTAL | OTHER
+  status    String   @default("NEW") // NEW | CONTACTED | QUALIFIED | CONVERTED | LOST
+  interest  String? // what the contact is looking for (free text)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([agentId, status])
+  @@index([agentId, updatedAt])
 }
 
 // Per-call AI usage ledger: every completion (or failed call) through the

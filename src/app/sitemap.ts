@@ -1,10 +1,30 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
 
-const BASE = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+/**
+ * Base URL for generated links. NEXT_PUBLIC_APP_URL wins when set (recommended
+ * in production); otherwise the request origin is used, so the deployment
+ * domain is picked up automatically and sitemap URLs never fall back to
+ * localhost in production.
+ */
+async function resolveBase(): Promise<string> {
+  const envBase = process.env.NEXT_PUBLIC_APP_URL;
+  if (envBase) return envBase.replace(/\/$/, "");
+  try {
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host");
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    if (host) return `${proto}://${host}`;
+  } catch {
+    // headers() unavailable (e.g. static generation pass) — fall through
+  }
+  return "http://localhost:3000";
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const BASE = await resolveBase();
   const statics: MetadataRoute.Sitemap = [
     { url: `${BASE}/`, changeFrequency: "daily", priority: 1 },
     { url: `${BASE}/properties`, changeFrequency: "hourly", priority: 0.9 },

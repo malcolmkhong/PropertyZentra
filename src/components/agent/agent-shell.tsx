@@ -13,6 +13,7 @@ import {
   Inbox,
   CalendarClock,
   UserCog,
+  UsersRound,
   BarChart3,
   Bell,
   ExternalLink,
@@ -31,6 +32,7 @@ type Badges = {
   newEnquiries: number;
   requestedViewings: number;
   pendingListings: number;
+  newLeads: number;
 };
 
 const SECTIONS: {
@@ -53,6 +55,7 @@ const SECTIONS: {
     links: [
       { label: "Enquiries", href: "/agent/enquiries", icon: Inbox, badge: "newEnquiries" },
       { label: "Viewings", href: "/agent/appointments", icon: CalendarClock, badge: "requestedViewings" },
+      { label: "Leads", href: "/agent/leads", icon: UsersRound, badge: "newLeads" },
     ],
   },
   {

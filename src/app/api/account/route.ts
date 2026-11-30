@@ -16,6 +16,10 @@ const PROFILE_SELECT = {
   emailNotifications: true,
   priceAlertEmails: true,
   newsletter: true,
+  notifyEnquiry: true,
+  notifyAppointment: true,
+  notifyListing: true,
+  notifyAccount: true,
 } as const;
 
 const publicUser = (u: {
@@ -30,6 +34,10 @@ const publicUser = (u: {
   emailNotifications: boolean;
   priceAlertEmails: boolean;
   newsletter: boolean;
+  notifyEnquiry: boolean;
+  notifyAppointment: boolean;
+  notifyListing: boolean;
+  notifyAccount: boolean;
   _count?: { savedProperties: number; savedAreas: number; savedSearches: number; priceAlerts: number };
 }) => ({
   id: u.id,
@@ -43,6 +51,10 @@ const publicUser = (u: {
   emailNotifications: u.emailNotifications,
   priceAlertEmails: u.priceAlertEmails,
   newsletter: u.newsletter,
+  notifyEnquiry: u.notifyEnquiry,
+  notifyAppointment: u.notifyAppointment,
+  notifyListing: u.notifyListing,
+  notifyAccount: u.notifyAccount,
   ...(u._count
     ? {
         counts: {
@@ -97,6 +109,10 @@ export async function PATCH(req: NextRequest) {
       emailNotifications?: boolean;
       priceAlertEmails?: boolean;
       newsletter?: boolean;
+      notifyEnquiry?: boolean;
+      notifyAppointment?: boolean;
+      notifyListing?: boolean;
+      notifyAccount?: boolean;
     } = {};
 
     if (body.name !== undefined) {
@@ -119,7 +135,15 @@ export async function PATCH(req: NextRequest) {
       if (agency.length > 80) return bad("Agency name must be 80 characters or fewer.");
       data.agency = agency || null;
     }
-    for (const key of ["emailNotifications", "priceAlertEmails", "newsletter"] as const) {
+    for (const key of [
+      "emailNotifications",
+      "priceAlertEmails",
+      "newsletter",
+      "notifyEnquiry",
+      "notifyAppointment",
+      "notifyListing",
+      "notifyAccount",
+    ] as const) {
       if (body[key] !== undefined) {
         if (typeof body[key] !== "boolean") return bad(`${key} must be true or false.`);
         data[key] = body[key];

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const LEVELS = ["INFO", "WARN", "ERROR", "AUDIT"];
 
-// GET /api/admin/logs?level=&source=&q=&page=&pageSize=
+// GET /api/admin/logs?level=&source=&actionPrefix=&q=&page=&pageSize=
 export async function GET(req: NextRequest) {
   const { error } = await requireAdminFresh();
   if (error) return error;
@@ -17,11 +17,13 @@ export async function GET(req: NextRequest) {
     const pageSize = Math.min(200, Math.max(1, Number(sp.get("pageSize")) || 50));
     const level = sp.get("level") || "";
     const source = (sp.get("source") || "").trim();
+    const actionPrefix = (sp.get("actionPrefix") || "").trim();
     const q = (sp.get("q") || "").trim();
 
     const where: Prisma.SystemLogWhereInput = {};
     if (LEVELS.includes(level)) where.level = level;
     if (source) where.source = { contains: source };
+    if (actionPrefix) where.action = { startsWith: actionPrefix };
     if (q) where.message = { contains: q };
 
     const [items, total] = await Promise.all([

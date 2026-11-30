@@ -18,17 +18,18 @@ export default async function AgentLayout({ children }: { children: React.ReactN
   if (user.role === "ADMIN") redirect("/admin");
   if (user.role !== "AGENT" || user.agentStatus !== "APPROVED") redirect("/account/agent-application");
 
-  const [newEnquiries, requestedViewings, pendingListings, agentRecord] = await Promise.all([
+  const [newEnquiries, requestedViewings, pendingListings, newLeads, agentRecord] = await Promise.all([
     db.inquiry.count({ where: { agentId: user.id, status: "NEW" } }),
     db.appointment.count({ where: { agentId: user.id, status: "REQUESTED" } }),
     db.property.count({ where: { agentId: user.id, status: { in: ["PENDING", "REJECTED"] } } }),
+    db.lead.count({ where: { agentId: user.id, status: "NEW" } }),
     db.user.findUnique({ where: { id: user.id }, select: { agency: true } }),
   ]);
 
   return (
     <AgentShell
       user={{ name: user.name, email: user.email, agency: agentRecord?.agency ?? null }}
-      badges={{ newEnquiries, requestedViewings, pendingListings }}
+      badges={{ newEnquiries, requestedViewings, pendingListings, newLeads }}
     >
       {children}
     </AgentShell>

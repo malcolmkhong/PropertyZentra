@@ -22,6 +22,10 @@ type Profile = {
   emailNotifications: boolean;
   priceAlertEmails: boolean;
   newsletter: boolean;
+  notifyEnquiry: boolean;
+  notifyAppointment: boolean;
+  notifyListing: boolean;
+  notifyAccount: boolean;
 };
 
 const FIELD_LIMITS = { name: 80, phone: 20, bio: 600, agency: 80 };
@@ -51,6 +55,10 @@ export function ProfileForm() {
             emailNotifications: !!data.emailNotifications,
             priceAlertEmails: !!data.priceAlertEmails,
             newsletter: !!data.newsletter,
+            notifyEnquiry: data.notifyEnquiry !== false,
+            notifyAppointment: data.notifyAppointment !== false,
+            notifyListing: data.notifyListing !== false,
+            notifyAccount: data.notifyAccount !== false,
           });
         }
       } catch {
@@ -88,6 +96,10 @@ export function ProfileForm() {
           emailNotifications: profile.emailNotifications,
           priceAlertEmails: profile.priceAlertEmails,
           newsletter: profile.newsletter,
+          notifyEnquiry: profile.notifyEnquiry,
+          notifyAppointment: profile.notifyAppointment,
+          notifyListing: profile.notifyListing,
+          notifyAccount: profile.notifyAccount,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -234,6 +246,33 @@ export function ProfileForm() {
                 aria-label="Toggle monthly newsletter"
               />
             </div>
+          </fieldset>
+
+          <Separator />
+
+          <fieldset className="space-y-4">
+            <legend className="text-sm font-medium">In-portal notifications</legend>
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Choose which event categories appear in your bell menu. System notices are always delivered.
+            </p>
+            {([
+              ["notifyEnquiry", "Enquiries & replies", "New enquiries on your listings and replies on threads you started."],
+              ["notifyAppointment", "Viewing appointments", "Viewing requests, confirmations, declines and completions."],
+              ["notifyListing", "Listing updates", "Moderation results, approval decisions and review notes on your listings."],
+              ["notifyAccount", "Account & security", "Agent application results, suspension notices and account changes."],
+            ] as const).map(([key, title, desc]) => (
+              <div key={key} className="flex items-center justify-between gap-4 rounded-md border p-3.5">
+                <div>
+                  <p className="text-sm font-medium">{title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>
+                </div>
+                <Switch
+                  checked={profile[key]}
+                  onCheckedChange={(v) => set(key, v)}
+                  aria-label={`Toggle ${title.toLowerCase()}`}
+                />
+              </div>
+            ))}
           </fieldset>
 
           {fieldError && <p className="text-sm text-destructive">{fieldError}</p>}

@@ -9,9 +9,15 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminLogsPage() {
-  const [items, total] = await Promise.all([
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  const [items, total, failed24h, blocked24h, suspendedAccounts, lastFailed] = await Promise.all([
     db.systemLog.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     db.systemLog.count(),
+    db.systemLog.count({ where: { source: "auth", action: "signin.failed", createdAt: { gte: since24h } } }),
+    db.systemLog.count({ where: { source: "auth", action: "signin.blocked", createdAt: { gte: since24h } } }),
+    db.user.count({ where: { status: { not: "ACTIVE" } } }),
+    db.systemLog.findFirst({ where: { source: "auth", action: { startsWith: "signin." } }, orderBy: { createdAt: "desc" } }),
   ]);
 
   const rows = items.map((l) => ({
@@ -24,5 +30,13 @@ export default async function AdminLogsPage() {
     createdAt: l.createdAt.toISOString(),
   }));
 
-  return <LogsViewer initialItems={rows} initialTotal={total} />;
+  const security = {
+    failed24h,
+    blocked24h,
+    suspendedAccounts,
+    lastEventAt: lastFailed?.createdAt.toISOString() ?? null,
+    lastEventMessage: lastFailed?.message ?? null,
+  };
+
+  return <LogsViewer initialItems={rows} initialTotal={total} security={security} />;
 }

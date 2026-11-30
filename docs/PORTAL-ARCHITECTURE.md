@@ -41,7 +41,7 @@ Two independent lifecycle flags on `User`:
 | Function | Where |
 |---|---|
 | Registration, login, sign-out | `/register`, `/login` (public) |
-| Profile & contact details, notification preferences | `/account` (ProfileForm) |
+| Profile & contact details; email preferences + **granular in-portal notification preferences** (enquiries / appointments / listing updates / account, enforced centrally in `notify.ts`) | `/account` (ProfileForm) |
 | Property browsing, search, compare, areas, projects | Public pages (no auth required) |
 | Saved properties / saved areas / saved searches / price alerts | `/account/saved-properties`, `/account/alerts`, … |
 | **Submit enquiry** on a listing or to the platform | Public enquiry form → attaches to account when emails match |
@@ -64,6 +64,7 @@ Explicitly **not** available: listing management, moderation, platform config, o
 | Photo upload — browser-side conversion to WebP, 2 MB / image, magic-byte check | Listing form → `/api/agent/uploads` |
 | Enquiry inbox — routed leads on own listings, reply threads, lead pipeline (NEW → IN_PROGRESS → RESOLVED) | `/agent/enquiries` |
 | Viewing appointment management — confirm / decline / complete / cancel | `/agent/appointments` |
+| **Leads pipeline** — standalone contacts not tied to a listing (walk-ins, referrals), NEW → CONTACTED → QUALIFIED → CONVERTED → LOST, private per agent | `/agent/leads` |
 | Performance statistics — views, enquiries, viewings per listing | `/agent/performance` |
 | Notifications (enquiries, viewings, moderation results) | `/agent/notifications` |
 
@@ -84,7 +85,8 @@ Explicitly **not** available: listing management, moderation, platform config, o
 | Projects, Areas, Transactions, Market data | unchanged |
 | Blog, News (versioned drafts, approvals) | unchanged |
 | AI agents, Research sources, Workflows, Approval Center | unchanged |
-| System + **audit logs** | `/admin/logs` |
+| System + **audit logs** + **Security monitoring** (failed sign-ins, blocked suspended-account attempts, non-active accounts, last auth event) | `/admin/logs` |
+| **Role & permission matrix viewer** (read-only, mirrors `permissions.ts`) | `/admin/permissions` |
 | Platform settings | `/admin/settings` |
 
 **Elevated-action rules:** rejecting a listing *requires* a review note; admins cannot suspend/demote themselves; the last active admin cannot lose `ADMIN`; all people-management and moderation actions are audit-logged (`SystemLog.level = AUDIT`) and notified.
@@ -301,12 +303,14 @@ Honest list of what is **not** implemented (no fake completeness):
 
 1. **Email delivery** — notifications are in-portal only. The `emailNotifications` / `priceAlertEmails` preferences exist but no SMTP/webhook transport is wired. A `NotificationDispatch` worker + provider is the natural extension point.
 2. **Agent photo/document verification artifacts** — admins judge applications on the entered license/agency text; there is no document upload (ID/REN certificate) attached to applications yet.
-3. **Rich lead CRM** — the lead pipeline is the enquiry status field (New / In progress / Resolved). There are no tags, values, activities or reminders; deliberately not added to avoid duplicate logic with the thread itself.
+3. **Lead CRM extras** — a standalone leads pipeline now exists at `/agent/leads` (contact details, source, interest, notes, NEW → CONTACTED → QUALIFIED → CONVERTED → LOST). Tags, deal values, activity reminders are still not built; the enquiry thread remains the source of truth for listing-tied conversations.
 4. **Listing view analytics are totals** — `viewCount` is cumulative; there is no time-series per listing (performance page shows totals + per-listing counts).
 5. **No granular admin sub-roles** — `ADMIN` is all-or-nothing (`permissions.ts` contains the matrix, so adding e.g. `MODERATOR` is a data change, but no such role exists yet).
 6. **JWT claim staleness window** — role/suspension changes take effect on guarded routes via fresh DB reads; the *nav* badge in the public header derives from JWT claims, so an admin's role change becomes visible in the header on next sign-in or session update (`update()` trigger re-syncs claims).
 7. **Registration does not capture agent intent** — users apply via `/account/agent-application` after registering (single shared register form; keeps the public form simple).
 8. **Search/filter on admin enquiry page is client-side** over the latest 100 rows — fine at current volume; server-side pagination will be needed at scale.
+9. **Security monitoring scope** — `/admin/logs → Security` tracks failed sign-ins, blocked suspended-account attempts and non-active accounts. It does not yet include IP-based rate alerts or account-lockout automation.
+10. **Sitemap/robots origin** — `NEXT_PUBLIC_APP_URL` wins when set; otherwise the request origin is used (deployment-domain safe). No per-host sitemap index yet.
 
 ---
 

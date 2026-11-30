@@ -65,7 +65,8 @@ async function main() {
     db.systemLog.deleteMany(), db.setting.deleteMany(), db.articleVersion.deleteMany(),
     db.blogPost.deleteMany(), db.newsArticle.deleteMany(), db.priceAlert.deleteMany(),
     db.savedSearch.deleteMany(), db.savedArea.deleteMany(), db.savedProperty.deleteMany(),
-    db.inquiry.deleteMany(), db.loanProduct.deleteMany(), db.bank.deleteMany(),
+    db.notification.deleteMany(), db.appointment.deleteMany(), db.inquiryMessage.deleteMany(),
+    db.inquiry.deleteMany(), db.lead.deleteMany(), db.loanProduct.deleteMany(), db.bank.deleteMany(),
     db.aiAgent.deleteMany(), db.researchSource.deleteMany(), db.rateRecord.deleteMany(),
     db.marketStatistic.deleteMany(), db.transaction.deleteMany(),
     db.property.deleteMany(), db.project.deleteMany(), db.area.deleteMany(),
@@ -94,6 +95,24 @@ async function main() {
       agentStatus: "PENDING", agentAppliedAt: daysAgo(1),
     },
   });
+
+  // ================= AGENT LEADS =================
+  // Standalone contact pipeline for the demo agent (Sarah Lim).
+  const leads: [string, string | null, string | null, string, string, string, string, number][] = [
+    ["Ahmad Zulkifli", "ahmad.zulkifli@gmail.com", "+6012-649 3371", "REFERRAL", "NEW", "3-bedroom condo in Mont Kiara, budget around RM 700k", "Referred by a past client. Call back Thursday evening.", 0.2],
+    ["Priya Darshini", "priya.d@outlook.com", "+6019-220 8456", "WALK_IN", "CONTACTED", "First-time buyer, looking at Cheras serviced residences under RM 450k", "Visited booth at Sunway Velocity fair. Sent 4 listing links via WhatsApp.", 1.5],
+    ["Kevin Wong", "kevin.wong@propertyfund.my", "+6013-771 2290", "PORTAL", "QUALIFIED", "KLCC 2-bed for investment, rental yield above 4% preferred", "Pre-approved loan. Wants to view The Horizon Bangsar South this weekend.", 3],
+    ["Siti Noor Aisyah", null, "+6011-905 6634", "REFERRAL", "CONVERTED", "Petaling Jaya terrace for own stay, RM 600-650k", "Deal closed — introduced to Farid Aziz for the PJ Sector 7 listing.", 9],
+    ["Rajesh Kumar", "rajesh.k@example.com", null, "PORTAL", "LOST", "Ampang freehold condo below RM 380k", "Budget did not match available stock; will revisit next year.", 12],
+  ];
+  for (const [name, email, phone, source, status, interest, notes, agoDays] of leads) {
+    await db.lead.create({
+      data: {
+        agentId: agents[0].id, name, email, phone, source, status, interest, notes,
+        createdAt: daysAgo(agoDays + 2), updatedAt: daysAgo(agoDays),
+      },
+    });
+  }
 
   // ================= AREAS =================
   type AreaSeed = {

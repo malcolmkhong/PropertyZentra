@@ -109,6 +109,9 @@ const MATRIX: Record<Role, readonly Permission[]> = {
   ADMIN: PERMISSIONS, // admins hold every permission
 };
 
+/** Read-only view of the matrix for the Admin permission viewer (/admin/permissions). */
+export const ROLE_PERMISSION_MATRIX = MATRIX;
+
 /** Central check — use this for coarse permission tests. */
 export function can(role: Role, permission: Permission): boolean {
   return (MATRIX[role] ?? []).includes(permission);

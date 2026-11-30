@@ -76,3 +76,25 @@ Expected seed: 5 users · 16 areas · 20 projects · 54 properties · 176 transa
 - MOT stamp duty tiers (1/2/3/4%) — RM650k → RM13,500; RM1.5m → RM44,000.
 - DSR — (commitments + instalment) / gross income with 70% cap messaging.
 - Gross/net yield with vacancy weeks; FV = P(1+g)^n.
+
+## Follow-up build (security, RBAC viewer, leads, notification prefs)
+
+Verified 30 Nov (dev runtime + production build):
+
+- **Failed sign-in auditing** — `authorize()` writes `signin.failed` (unknown account / wrong password)
+  and `signin.blocked` (suspended account) WARN entries; confirmed via real failed NextAuth attempts.
+- **Admin → Logs → Security view** — stat cards (failed 24h, blocked 24h, non-active accounts, last
+  auth event) + filtered event table (`source=auth`, `action=signin.*` prefix filter added to the API).
+- **Admin → Permissions** — read-only matrix page renders all 37 permissions × 3 roles from
+  `ROLE_PERMISSION_MATRIX`; nav entry under System.
+- **Agent leads pipeline** — `/agent/leads` CRUD verified in browser (create dialog, quick status
+  change, tab counts, 5 seeded leads). API ownership: cross-agent GET/PATCH → 403, anon → 401;
+  `lead.create` / `lead.status` / `lead.delete` audit-logged.
+- **Granular notification preferences** — 4 category toggles in ProfileForm, persisted via
+  `PATCH /api/account`; enforced centrally in `notify.ts` (SYSTEM always delivered).
+- **Sitemap/robots origin** — request-origin fallback when `NEXT_PUBLIC_APP_URL` is unset
+  (verified `/sitemap.xml` renders with request host; production domain picked up automatically).
+- **Seed hardening** — wipe order now includes `notification`, `appointment`, `inquiryMessage`,
+  `lead` (fixed latent FK failures once those tables have rows); 5 demo leads seeded for the demo agent.
+- `bun run lint`, `tsc --noEmit` and `bun run build` (standalone) all pass; suite
+  `scripts/portal-e2e-test.sh`: **52/52 PASS** re-run on the same build.
