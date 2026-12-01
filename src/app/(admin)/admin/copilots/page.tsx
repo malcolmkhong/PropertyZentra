@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
-import {
-  cacheForProvider,
-  parseAiModelsCache,
-  resolveAiProvider,
-  type AiModelInfo,
-} from "@/lib/ai-providers";
+import { getPlatformModelSummary } from "@/lib/ai/provider-config";
 import { AgentsManager } from "./_components/agents-manager";
 
 export const metadata: Metadata = {
@@ -14,28 +9,10 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-/**
- * Resolve the model list offered in copilot Configure dialogs from the
- * platform AI provider settings — the same list the Settings → AI provider
- * section shows (synced cache wins, otherwise the registry's known models).
- */
-async function loadModelOptions(): Promise<{ options: AiModelInfo[]; platformModel: string }> {
-  const rows = await db.setting.findMany({
-    where: { key: { in: ["aiProvider", "aiModelsCache", "aiModel"] } },
-    select: { key: true, value: true },
-  });
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  const preset = resolveAiProvider(map.aiProvider);
-  const cache = cacheForProvider(parseAiModelsCache(map.aiModelsCache), preset.id);
-  const options = cache.models.length > 0 ? cache.models : preset.knownModels;
-  const platformModel = (map.aiModel ?? "").trim() || preset.knownModels[0]?.id || "glm-4.6";
-  return { options, platformModel };
-}
-
 export default async function AdminAiAgentsPage() {
-  const [agents, { options, platformModel }] = await Promise.all([
+  const [agents, modelSummary] = await Promise.all([
     db.aiAgent.findMany({ orderBy: { createdAt: "asc" } }),
-    loadModelOptions(),
+    getPlatformModelSummary(),
   ]);
 
   const items = agents.map((a) => ({
@@ -57,5 +34,5 @@ export default async function AdminAiAgentsPage() {
     lastError: a.lastError,
   }));
 
-  return <AgentsManager initialItems={items} modelOptions={options} platformModel={platformModel} />;
+  return <AgentsManager initialItems={items} modelOptions={modelSummary.options} platformModel={modelSummary.platformModel} />;
 }

@@ -15,19 +15,23 @@
 import { db } from "@/lib/db";
 import {
   BUILTIN_DEFAULT_MODEL,
-  cacheForProvider,
+  DEFAULT_AI_PROVIDER,
   estimateAiCost,
-  parseAiModelsCache,
   pricingFromCache,
-  resolveAiBaseUrl,
   resolveAiFlavor,
-  resolveAiProvider,
-  normalizeOpenRouterPricing,
   type AiFlavor,
   type AiModelInfo,
   type AiModelsCache,
   type AiProviderPreset,
 } from "@/lib/ai-providers";
+import {
+  persistProviderConfigFile,
+  recordProviderConnection,
+  resolveProviderRuntime,
+  setConnection,
+  type ProviderConnectionStatus,
+} from "@/lib/ai/provider-config";
+import { listProviderModels, type ProviderErrorKind } from "@/lib/ai/model-discovery";
 import ZAI from "z-ai-web-dev-sdk";
 
 type ZAIInstance = Awaited<ReturnType<typeof ZAI.create>>;
@@ -57,35 +61,32 @@ export type AiRuntimeConfig = {
 };
 
 export async function readAiConfig(): Promise<AiRuntimeConfig> {
-  const rows = await db.setting.findMany({
-    where: { key: { in: ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiNetworkAccess", "aiModelsCache", "aiCustomFlavor"] } },
-    select: { key: true, value: true },
-  });
-  const get = (key: string) => rows.find((r) => r.key === key)?.value ?? "";
-
-  const preset = resolveAiProvider(get("aiProvider"));
-  const baseUrl = resolveAiBaseUrl(preset, get("aiBaseUrl"));
-  const flavor: AiFlavor = preset.isBuiltin ? "openai" : resolveAiFlavor(preset, get("aiCustomFlavor"));
-  const model = (get("aiModel") || "").trim() || preset.knownModels[0]?.id || (preset.isBuiltin ? BUILTIN_DEFAULT_MODEL : "");
-  // only trust a model cache that was fetched for the currently selected provider
-  const cache = cacheForProvider(parseAiModelsCache(get("aiModelsCache")), preset.id);
+  const rt = await resolveProviderRuntime();
+  const preset = rt.preset;
+  const flavor: AiFlavor = preset.isBuiltin ? "openai" : resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
+  const model = rt.selectedModel || (preset.isBuiltin ? BUILTIN_DEFAULT_MODEL : "");
 
   const missing: string[] = [];
-  if (preset.requiresApiKey && !get("aiApiKey").trim()) missing.push("API key");
-  if (preset.requiresBaseUrl && !baseUrl) missing.push("Base URL");
+  if (preset.requiresApiKey && !rt.apiKey) missing.push("API key");
+  if (preset.requiresBaseUrl && !rt.baseUrl) missing.push("Base URL");
   if (!model) missing.push("Model");
 
   return {
     preset,
     flavor,
-    apiKey: get("aiApiKey").trim(),
-    baseUrl,
+    apiKey: rt.apiKey,
+    baseUrl: rt.baseUrl,
     model,
-    network: get("aiNetworkAccess") === "true" && preset.capabilities.network,
-    modelsCache: cache,
+    network: (await getSetting("aiNetworkAccess")) === "true" && preset.capabilities.network,
+    modelsCache: rt.modelsCache,
     ready: missing.length === 0,
     missing,
   };
+}
+
+async function getSetting(key: string): Promise<string> {
+  const row = await db.setting.findUnique({ where: { key }, select: { value: true } });
+  return row?.value ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +233,7 @@ async function openaiAdapter(args: AdapterArgs): Promise<{ text: string; usage: 
   const latencyMs = Date.now() - started;
   const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(`${cfg.preset.vendor} request failed (${latencyMs}ms): ${readApiError(json, res.status)}`);
+    throw new Error(`${cfg.preset.vendor} request failed (HTTP ${res.status}): ${readApiError(json, res.status)}`);
   }
   const data = json as {
     choices?: { message?: { content?: string | null } }[];
@@ -284,7 +285,7 @@ async function anthropicAdapter(args: AdapterArgs): Promise<{ text: string; usag
   const latencyMs = Date.now() - started;
   const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(`${cfg.preset.vendor} request failed (${latencyMs}ms): ${readApiError(json, res.status)}`);
+    throw new Error(`${cfg.preset.vendor} request failed (HTTP ${res.status}): ${readApiError(json, res.status)}`);
   }
   const data = json as {
     content?: { type?: string; text?: string }[];
@@ -414,88 +415,47 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
 // ---------------------------------------------------------------------------
 
 export type SyncModelsResult =
-  | { ok: true; count: number; syncedAt: string; source: "api" | "static"; models: AiModelInfo[] }
-  | { ok: false; error: string };
+  | { ok: true; count: number; syncedAt: string; source: "api" | "static"; models: AiModelInfo[]; pages: number }
+  | { ok: false; kind: ProviderErrorKind; error: string };
 
-/** Fetch the model list from the configured provider and cache it in settings */
-export async function syncAiModels(): Promise<SyncModelsResult> {
-  const cfg = await readAiConfig();
-  const preset = cfg.preset;
+/**
+ * Fetch the model list for one provider (default: the selected one) straight
+ * from the provider's API — following pagination — and persist it in that
+ * provider's own cache. Connection status is recorded per provider:
+ * success → connected, auth failure → invalid_key, anything else → error.
+ */
+export async function syncAiModels(providerId?: string): Promise<SyncModelsResult> {
+  const rt = await resolveProviderRuntime(providerId);
+  const preset = rt.preset;
+  const flavor: AiFlavor = preset.isBuiltin ? "openai" : resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
 
-  if (!cfg.ready) {
-    return { ok: false, error: `Complete the provider configuration first — missing: ${cfg.missing.join(", ")}` };
+  const result = await listProviderModels({ preset, flavor, apiKey: rt.apiKey, baseUrl: rt.baseUrl ?? "" });
+  if (!result.ok) {
+    const status: ProviderConnectionStatus =
+      result.kind === "auth" ? "invalid_key" : result.kind === "config" ? rt.entry.connection.status : "error";
+    if (result.kind !== "config") await recordProviderConnection(preset.id, status, result.message);
+    return { ok: false, kind: result.kind, error: result.message };
   }
-  if (preset.isBuiltin || preset.discovery === "static") {
-    const models = preset.knownModels;
-    const syncedAt = new Date().toISOString();
+
+  rt.entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
+  setConnection(rt.entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
+  await persistProviderConfigFile(rt.file);
+
+  // Mirror the cache into the legacy global row when this is the selected
+  // provider, so older readers keep working (the store remains the truth).
+  const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
+  if ((selectedRow?.value ?? DEFAULT_AI_PROVIDER) === preset.id) {
+    const mirror = JSON.stringify({ syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", providerId: preset.id, models: result.models });
     await db.setting.upsert({
       where: { key: "aiModelsCache" },
-      update: { value: JSON.stringify({ syncedAt, source: "static", providerId: preset.id, models }) },
-      create: { key: "aiModelsCache", value: JSON.stringify({ syncedAt, source: "static", providerId: preset.id, models }), group: "ai", label: "AI models cache" },
+      update: { value: mirror },
+      create: { key: "aiModelsCache", value: mirror, group: "ai", label: "AI models cache" },
     });
-    await db.systemLog.create({
-      data: { level: "AUDIT", source: "ai-runtime", action: "models_sync", message: `Model list refreshed for ${preset.vendor} (static registry list, ${models.length} models)` },
-    });
-    return { ok: true, count: models.length, syncedAt, source: "static", models };
   }
-  if (preset.discovery === "none" || !preset.modelsPath || !cfg.baseUrl) {
-    return { ok: false, error: `${preset.vendor} does not expose a model listing endpoint — enter the model id manually` };
-  }
-
-  const headers: Record<string, string> = {};
-  if (cfg.flavor === "anthropic") {
-    headers["x-api-key"] = cfg.apiKey;
-    headers["anthropic-version"] = "2023-06-01";
-  } else {
-    headers.Authorization = `Bearer ${cfg.apiKey}`;
-  }
-  if (preset.id === "openrouter") headers["X-Title"] = "RumahIQ";
-
-  const url = `${cfg.baseUrl}/${preset.modelsPath.replace(/^\/+/, "")}`;
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, { method: "GET", headers }, 30_000);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "network error";
-    return { ok: false, error: `Could not reach ${url} — ${msg}` };
-  }
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    return { ok: false, error: `${preset.vendor} model listing failed (HTTP ${res.status}): ${readApiError(json, res.status)}` };
-  }
-
-  const data = json as { data?: { id?: unknown; name?: unknown; pricing?: unknown }[] };
-  const list = Array.isArray(data.data) ? data.data : [];
-  if (list.length === 0) return { ok: false, error: `${preset.vendor} returned an empty model list` };
-
-  const models: AiModelInfo[] = [];
-  for (const item of list) {
-    if (typeof item?.id !== "string" || !item.id) continue;
-    const m: AiModelInfo = { id: item.id };
-    if (typeof item.name === "string" && item.name && item.name !== item.id) m.label = item.name;
-    if (preset.id === "openrouter") {
-      const pricing = normalizeOpenRouterPricing(item.pricing);
-      if (pricing) {
-        m.promptPrice = pricing.prompt;
-        m.completionPrice = pricing.completion;
-      }
-    }
-    models.push(m);
-    if (models.length >= 500) break;
-  }
-  if (models.length === 0) return { ok: false, error: `${preset.vendor} model list could not be parsed` };
-  models.sort((a, b) => a.id.localeCompare(b.id));
-
-  const syncedAt = new Date().toISOString();
-  await db.setting.upsert({
-    where: { key: "aiModelsCache" },
-    update: { value: JSON.stringify({ syncedAt, source: "api", providerId: preset.id, models }) },
-    create: { key: "aiModelsCache", value: JSON.stringify({ syncedAt, source: "api", providerId: preset.id, models }), group: "ai", label: "AI models cache" },
-  });
   await db.systemLog.create({
-    data: { level: "AUDIT", source: "ai-runtime", action: "models_sync", message: `Discovered ${models.length} models from ${preset.vendor} (${url})` },
+    data: { level: "AUDIT", source: "ai-runtime", action: "models_sync", message: `Discovered ${result.models.length} models from ${preset.vendor} (${result.pages} page(s) fetched)` },
   });
-  return { ok: true, count: models.length, syncedAt, source: "api", models };
+  return { ok: true, count: result.models.length, syncedAt: result.fetchedAt, source: "api", models: result.models, pages: result.pages };
 }
 
 export type TestConnectionResult =

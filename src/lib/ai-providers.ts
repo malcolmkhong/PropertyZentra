@@ -17,11 +17,18 @@ export type AiProviderId =
   | "openrouter"
   | "anthropic"
   | "chatgpt"
+  | "google"
   | "minimax"
   | "deepseek"
   | "custom";
 
 export type AiFlavor = "openai" | "anthropic";
+
+/** What a model can do — used to show only compatible models for a task */
+export type ModelCapability = "text" | "image" | "video" | "audio" | "embedding";
+
+export const MODEL_CAPABILITIES: ModelCapability[] = ["text", "image", "video", "audio", "embedding"];
+
 export type AiModelInfo = {
   id: string;
   label?: string;
@@ -29,7 +36,55 @@ export type AiModelInfo = {
   promptPrice?: number;
   /** USD per 1M completion tokens (indicative when from registry) */
   completionPrice?: number;
+  /** detected from the provider's own metadata or the model id — never assumed complete */
+  capabilities?: ModelCapability[];
 };
+
+/**
+ * Detect a model's capabilities from the provider's own metadata (preferred)
+ * and/or the exact model id the provider returned. Conservative: anything
+ * unrecognised is treated as text-capable, never silently filtered out.
+ */
+export function detectModelCapabilities(
+  id: string,
+  meta?: { outputModalities?: string[]; inputModalities?: string[] },
+): ModelCapability[] {
+  const caps = new Set<ModelCapability>();
+  // Trust the provider's own modality metadata when present
+  if (Array.isArray(meta?.outputModalities) && meta.outputModalities.length > 0) {
+    for (const m of meta.outputModalities) {
+      if (m === "text" || m === "image" || m === "video" || m === "audio") caps.add(m);
+    }
+    if (meta.inputModalities?.includes("audio")) caps.add("audio");
+    if (caps.size > 0) return MODEL_CAPABILITIES.filter((c) => caps.has(c));
+  }
+  const idl = id.toLowerCase();
+  if (/moderation/.test(idl)) return []; // content classifiers are not generation models
+  if (/embed(ding)?s?/.test(idl)) caps.add("embedding");
+  if (/whisper|\btts\b|speech|realtime|\baudio\b/.test(idl)) caps.add("audio");
+  if (/dall-e|dalle|gpt-image|imagen|imagegen|image-generation|flux|stable-|sdxl|\bsd3\b/.test(idl)) caps.add("image");
+  if (/\bsora\b|\bveo\b|video|\bkling\b|hunyuan-video/.test(idl)) caps.add("video");
+  if (caps.size === 0) caps.add("text");
+  return MODEL_CAPABILITIES.filter((c) => caps.has(c));
+}
+
+/** Models that can generate text (the platform's only AI task today) */
+export function isTextModel(m: AiModelInfo): boolean {
+  return !m.capabilities || m.capabilities.length === 0 || m.capabilities.includes("text");
+}
+
+/** Count models per capability for the "hidden models" summary line */
+export function summarizeCapabilities(models: AiModelInfo[]): Partial<Record<ModelCapability, number>> {
+  const out: Partial<Record<ModelCapability, number>> = {};
+  for (const m of models) {
+    for (const c of m.capabilities ?? ["text" as ModelCapability]) {
+      if (c === "text") continue;
+      out[c] = (out[c] ?? 0) + 1;
+    }
+  }
+  return out;
+}
+
 export type AiModelDiscovery = "api" | "static" | "none";
 export type AiCostMode = "static" | "synced" | "unknown";
 
@@ -84,7 +139,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       networkNote: "Agents use the platform's separate research pipeline for web search; the chat call itself has no network tool.",
       cost: "unknown",
     },
-    knownModels: [{ id: BUILTIN_DEFAULT_MODEL, label: "GLM-4.6" }],
+    knownModels: [{ id: BUILTIN_DEFAULT_MODEL, label: "GLM-4.6", capabilities: ["text"] }],
   },
   {
     id: "openai-compatible",
@@ -147,11 +202,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       networkNote: "Enabled by appending ':online' to the model id — OpenRouter routes the request through its live web plugin.",
       cost: "synced",
     },
-    knownModels: [
-      { id: "openai/gpt-4o-mini", promptPrice: 0.15, completionPrice: 0.6 },
-      { id: "anthropic/claude-sonnet-4.5", promptPrice: 3, completionPrice: 15 },
-      { id: "deepseek/deepseek-chat-v3.1", promptPrice: 0.27, completionPrice: 1.1 },
-    ],
+    knownModels: [],
   },
   {
     id: "anthropic",
@@ -173,11 +224,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       networkNote: "Enabled with Anthropic's server-side web_search tool — the model searches the live web during generation.",
       cost: "static",
     },
-    knownModels: [
-      { id: "claude-sonnet-4-5", promptPrice: 3, completionPrice: 15 },
-      { id: "claude-haiku-4-5", promptPrice: 1, completionPrice: 5 },
-      { id: "claude-opus-4-1", promptPrice: 15, completionPrice: 75 },
-    ],
+    knownModels: [],
   },
   {
     id: "chatgpt",
@@ -199,12 +246,29 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       networkNote: "Web search on OpenAI requires the Responses API and search-enabled models — not part of this integration yet.",
       cost: "static",
     },
-    knownModels: [
-      { id: "gpt-4o-mini", promptPrice: 0.15, completionPrice: 0.6 },
-      { id: "gpt-4o", promptPrice: 2.5, completionPrice: 10 },
-      { id: "gpt-4.1-mini", promptPrice: 0.4, completionPrice: 1.6 },
-      { id: "gpt-4.1", promptPrice: 2, completionPrice: 8 },
-    ],
+    knownModels: [],
+  },
+  {
+    id: "google",
+    label: "Google — Gemini",
+    vendor: "Google",
+    description:
+      "Gemini models through Google's OpenAI-compatible endpoint. Model discovery fetches the live list from your account; image, video and embedding models are detected and filtered by capability.",
+    flavor: "openai",
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    requiresBaseUrl: false,
+    requiresApiKey: true,
+    keySignupUrl: "https://aistudio.google.com/apikey",
+    docsUrl: "https://ai.google.dev/gemini-api/docs/openai",
+    chatPath: "openai/chat/completions",
+    modelsPath: "openai/models",
+    discovery: "api",
+    capabilities: {
+      network: false,
+      networkNote: "Google's OpenAI-compatible endpoint does not expose server-side search in this integration.",
+      cost: "unknown",
+    },
+    knownModels: [],
   },
   {
     id: "minimax",
@@ -227,8 +291,8 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "static",
     },
     knownModels: [
-      { id: "MiniMax-M2", promptPrice: 0.3, completionPrice: 1.2 },
-      { id: "MiniMax-Text-01", promptPrice: 0.3, completionPrice: 1.2 },
+      { id: "MiniMax-M2", promptPrice: 0.3, completionPrice: 1.2, capabilities: ["text"] },
+      { id: "MiniMax-Text-01", promptPrice: 0.3, completionPrice: 1.2, capabilities: ["text"] },
     ],
   },
   {
@@ -251,10 +315,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       networkNote: "DeepSeek's API has no web-search tool.",
       cost: "static",
     },
-    knownModels: [
-      { id: "deepseek-chat", promptPrice: 0.27, completionPrice: 1.1 },
-      { id: "deepseek-reasoner", promptPrice: 0.55, completionPrice: 2.19 },
-    ],
+    knownModels: [],
   },
   {
     id: "custom",
@@ -332,7 +393,29 @@ export type CostEstimate = {
   source: "registry" | "synced" | "none";
 };
 
-const REGISTRY_PRICING: Record<string, { prompt: number; completion: number }> = {};
+/**
+ * Internal pricing hints for COST ESTIMATION ONLY — never surfaced as a model
+ * picker (the model list always comes from the provider's API). Used to price
+ * usage-ledger rows when the provider does not return live pricing.
+ */
+const INTERNAL_PRICING: Record<string, { prompt: number; completion: number }> = {
+  "openai/gpt-4o-mini": { prompt: 0.15, completion: 0.6 },
+  "anthropic/claude-sonnet-4.5": { prompt: 3, completion: 15 },
+  "deepseek/deepseek-chat-v3.1": { prompt: 0.27, completion: 1.1 },
+  "claude-sonnet-4-5": { prompt: 3, completion: 15 },
+  "claude-haiku-4-5": { prompt: 1, completion: 5 },
+  "claude-opus-4-1": { prompt: 15, completion: 75 },
+  "gpt-4o-mini": { prompt: 0.15, completion: 0.6 },
+  "gpt-4o": { prompt: 2.5, completion: 10 },
+  "gpt-4.1-mini": { prompt: 0.4, completion: 1.6 },
+  "gpt-4.1": { prompt: 2, completion: 8 },
+  "minimax-m2": { prompt: 0.3, completion: 1.2 },
+  "minimax-text-01": { prompt: 0.3, completion: 1.2 },
+  "deepseek-chat": { prompt: 0.27, completion: 1.1 },
+  "deepseek-reasoner": { prompt: 0.55, completion: 2.19 },
+};
+
+const REGISTRY_PRICING: Record<string, { prompt: number; completion: number }> = { ...INTERNAL_PRICING };
 for (const preset of AI_PROVIDER_PRESETS) {
   for (const m of preset.knownModels) {
     if (typeof m.promptPrice === "number" && typeof m.completionPrice === "number") {
@@ -423,6 +506,12 @@ export function parseAiModelsCache(raw: string | null | undefined): AiModelsCach
       providerId: typeof parsed.providerId === "string" ? parsed.providerId : null,
       models: parsed.models
         .filter((m): m is AiModelInfo => !!m && typeof (m as AiModelInfo).id === "string")
+        .map((m) => ({
+          ...m,
+          capabilities: Array.isArray(m.capabilities)
+            ? m.capabilities.filter((c): c is ModelCapability => MODEL_CAPABILITIES.includes(c))
+            : undefined,
+        }))
         .slice(0, 500),
     };
   } catch {

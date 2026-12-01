@@ -338,12 +338,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
               defaultOpen={def.defaultOpen}
             >
               {def.custom === "ai" ? (
-                <AiProviderSection
-                  values={values}
-                  setValue={setValue}
-                  syncValue={syncValue}
-                  dirty={sectionDirty.length > 0}
-                />
+                <AiProviderSection />
               ) : def.custom === "ai-permissions" ? (
                 <AiPermissionsSection
                   value={values[MATRIX_SETTING_KEY] ?? "{}"}
@@ -398,21 +393,6 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
                 <div className="mt-4 flex items-center gap-3 border-t pt-3">
                   <p className="text-[11px] text-muted-foreground">
                     {lastUpdate ? `Last update: ${formatDateTime(lastUpdate)}` : "—"}
-                  </p>
-                  <Button
-                    size="sm"
-                    className="ml-auto"
-                    onClick={() => save(def.keys)}
-                    disabled={saving || sectionDirty.length === 0}
-                  >
-                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save changes
-                  </Button>
-                </div>
-              )}
-              {def.custom === "ai" && (
-                <div className="mt-4 flex items-center gap-3 border-t pt-3">
-                  <p className="text-[11px] text-muted-foreground">
-                    Credentials are stored in the platform database; every change is audit-logged.
                   </p>
                   <Button
                     size="sm"

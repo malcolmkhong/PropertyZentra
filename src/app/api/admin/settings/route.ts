@@ -3,25 +3,36 @@ import { db } from "@/lib/db";
 import { requireAdminFresh } from "@/lib/session";
 import { MAP_PROVIDER_IDS } from "@/lib/map-providers";
 import { AI_PROVIDER_IDS } from "@/lib/ai-providers";
+import { maskApiKey } from "@/lib/ai/provider-config";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/settings — all settings grouped
+/** Rows managed exclusively by the AI provider section — never exposed or writable here */
+const BLOCKED_SETTING_KEYS = new Set(["aiProviderConfig", "aiApiKey"]);
+
+/** Values that must never reach the browser or the audit log in clear text */
+function redactValue(key: string, value: string): string {
+  if (key === "aiApiKey") return maskApiKey(value);
+  return value;
+}
+
+// GET /api/admin/settings — all settings grouped (secrets masked, provider config excluded)
 export async function GET() {
   const { error } = await requireAdminFresh();
   if (error) return error;
   try {
     const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
+    const visible = rows.filter((r) => !BLOCKED_SETTING_KEYS.has(r.key));
     const groups: Record<string, { key: string; value: string; label: string | null; updatedAt: string }[]> = {};
-    for (const row of rows) {
+    for (const row of visible) {
       (groups[row.group] ??= []).push({
         key: row.key,
-        value: row.value,
+        value: redactValue(row.key, row.value),
         label: row.label,
         updatedAt: row.updatedAt.toISOString(),
       });
     }
-    return NextResponse.json({ groups, total: rows.length, items: rows });
+    return NextResponse.json({ groups, total: visible.length, items: visible.map((s) => ({ ...s, value: redactValue(s.key, s.value) })) });
   } catch (e) {
     console.error("GET /api/admin/settings", e);
     return NextResponse.json({ error: "Failed to load settings" }, { status: 500 });
@@ -48,6 +59,14 @@ export async function PUT(req: NextRequest) {
     const invalid = requested.filter((s) => !knownSet.has(s.key)).map((s) => s.key);
     if (invalid.length > 0) {
       return NextResponse.json({ error: `Unknown settings keys: ${invalid.join(", ")}` }, { status: 400 });
+    }
+    // API keys + the provider config blob are managed by the AI provider section only
+    const blocked = requested.filter((s) => BLOCKED_SETTING_KEYS.has(s.key)).map((s) => s.key);
+    if (blocked.length > 0) {
+      return NextResponse.json(
+        { error: `${blocked.join(", ")} ${blocked.length === 1 ? "is" : "are"} managed by the AI provider section and cannot be saved here` },
+        { status: 400 },
+      );
     }
 
     // Per-key validators: keep map + AI settings inside the curated registries
@@ -133,27 +152,29 @@ export async function PUT(req: NextRequest) {
       });
     }
 
-    const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
-
     await db.systemLog.create({
       data: {
         level: "AUDIT", source: "admin", action: "settings_update",
         message: `Settings updated: ${requested.map((s) => s.key).join(", ")}`,
         meta: JSON.stringify({
           keys: requested.map((s) => s.key),
-          values: Object.fromEntries(requested.map((s) => [s.key, s.value])),
+          // secrets and credential-like values are redacted from the audit log
+          values: Object.fromEntries(requested.map((s) => [s.key, redactValue(s.key, s.value)])),
           by: user.name,
         }),
       },
     });
 
-    const items = rows.map((s) => ({
-      key: s.key,
-      value: s.value,
-      group: s.group,
-      label: s.label,
-      updatedAt: s.updatedAt.toISOString(),
-    }));
+    const rows = await db.setting.findMany({ orderBy: [{ group: "asc" }, { key: "asc" }] });
+    const items = rows
+      .filter((s) => !BLOCKED_SETTING_KEYS.has(s.key))
+      .map((s) => ({
+        key: s.key,
+        value: redactValue(s.key, s.value),
+        group: s.group,
+        label: s.label,
+        updatedAt: s.updatedAt.toISOString(),
+      }));
 
     return NextResponse.json({ ok: true, items });
   } catch (e) {
