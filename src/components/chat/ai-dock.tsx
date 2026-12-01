@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   ArrowUp, Brain, Check, Coins, Copy, Eraser, History, Languages, Minus, Paperclip, Sparkles, ThumbsDown, ThumbsUp, X,
 } from "lucide-react";
@@ -100,6 +101,11 @@ function rm(sen: number): string {
 export function AiDock() {
   const { open, setOpen, language, setLanguage, geometry, setGeometry } = useDockStore();
   const t = CHAT_STRINGS[language];
+
+  // The dock must never overlay the sign-in page: users heading there are
+  // switching accounts (Q-c — login screen stays clean).
+  const pathname = usePathname();
+  const onAuthPage = pathname?.startsWith("/login") ?? false;
 
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [ready, setReady] = useState(false);
@@ -331,7 +337,7 @@ export function AiDock() {
 
   const hasPending = messages.some((m) => m.meta?.tools?.some((tl) => tl.pending));
 
-  if (!mounted || !ready || !caps) return null;
+  if (!mounted || !ready || !caps || onAuthPage) return null;
 
   return (
     <>
