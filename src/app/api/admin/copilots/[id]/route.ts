@@ -33,6 +33,30 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       if (Number.isNaN(cost) || cost < 0) return NextResponse.json({ error: "costLimitUsd must be a non-negative number" }, { status: 400 });
       data.costLimitUsd = Math.min(10000, cost);
     }
+    if ("params" in body) {
+      // Run parameters (maxItems / topics / topic) stored as JSON on the agent.
+      // Validated here so the engine never receives malformed config.
+      if (body.params === null || body.params === "") {
+        data.params = null;
+      } else {
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = typeof body.params === "string" ? (JSON.parse(body.params) as Record<string, unknown>) : (body.params as Record<string, unknown>);
+        } catch {
+          return NextResponse.json({ error: "params must be valid JSON" }, { status: 400 });
+        }
+        if (typeof parsed !== "object" || Array.isArray(parsed)) {
+          return NextResponse.json({ error: "params must be a JSON object" }, { status: 400 });
+        }
+        if ("maxItems" in parsed) {
+          const mi = Number(parsed.maxItems);
+          if (!Number.isInteger(mi) || mi < 1 || mi > 4) {
+            return NextResponse.json({ error: "maxItems must be an integer between 1 and 4" }, { status: 400 });
+          }
+        }
+        data.params = JSON.stringify(parsed);
+      }
+    }
 
     const nextStatus = AGENT_STATUSES.includes(String(body.status)) ? String(body.status) : null;
     if (nextStatus) data.status = nextStatus;
@@ -52,11 +76,12 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
         },
       });
     }
-    if ("instructions" in data || "model" in data || "costLimitUsd" in data) {
+    if ("instructions" in data || "model" in data || "costLimitUsd" in data || "params" in data) {
       const fields = [
         "instructions" in data ? "instructions" : null,
         "model" in data ? "model" : null,
         "costLimitUsd" in data ? "cost limit" : null,
+        "params" in data ? "run params" : null,
       ].filter(Boolean) as string[];
       await db.systemLog.create({
         data: {

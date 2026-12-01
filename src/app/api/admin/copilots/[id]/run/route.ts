@@ -11,7 +11,15 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const { id: key } = await params;
   try {
     const logs: RunLog[] = [];
-    const items = await runAgent(key, {}, logs);
+    // Merge the agent's saved run parameters (Configure dialog) into the call.
+    const agent = await db.aiAgent.findUnique({ where: { key }, select: { params: true } });
+    let runParams: Record<string, unknown> = {};
+    if (agent?.params) {
+      try {
+        runParams = JSON.parse(agent.params) as Record<string, unknown>;
+      } catch { /* malformed saved params are ignored — engine defaults apply */ }
+    }
+    const items = await runAgent(key, runParams, logs);
     await db.systemLog.create({
       data: {
         level: "AUDIT",

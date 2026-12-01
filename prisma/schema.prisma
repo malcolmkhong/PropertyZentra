@@ -527,6 +527,7 @@ model AiAgent {
   description  String
   instructions String?
   model        String    @default("glm-4.6")
+  params       String? // JSON run parameters, e.g. {"maxItems":2,"topics":["rates"]} — surfaced on the Configure dialog
   status       String    @default("IDLE") // IDLE | RUNNING | PAUSED | ERROR
   costLimitUsd Float     @default(10)
   tokensUsed   Int       @default(0)

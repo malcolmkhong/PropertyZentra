@@ -18,6 +18,7 @@ export default async function AdminAiAgentsPage() {
     description: a.description,
     instructions: a.instructions,
     model: a.model,
+    params: a.params,
     status: a.status,
     costLimitUsd: a.costLimitUsd,
     tokensUsed: a.tokensUsed,

@@ -11,10 +11,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PageGuide } from "@/components/shared/page-guide";
 import { timeAgo, labelize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +26,7 @@ export type AgentRow = {
   description: string;
   instructions: string | null;
   model: string;
+  params: string | null;
   status: string;
   costLimitUsd: number;
   tokensUsed: number;
@@ -35,6 +37,8 @@ export type AgentRow = {
   lastRunAt: string | null;
   lastError: string | null;
 };
+
+const PIPELINE = ["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"];
 
 const TYPE_ICON: Record<string, typeof Search> = {
   RESEARCH: Search,
@@ -52,6 +56,18 @@ const STATUS_BADGE: Record<string, string> = {
   ERROR: "border-transparent bg-destructive text-white",
 };
 
+/** Run-parameter hints per copilot key — only the settings that actually change behaviour. */
+const PARAM_FIELDS: Record<string, { kind: "maxItems" | "topics" | "topic" }> = {
+  news_research: { kind: "maxItems" },
+  blog_writer: { kind: "topics" },
+  market_research: { kind: "topic" },
+};
+
+const MARKET_TOPICS = [
+  { value: "napic_release", label: "NAPIC market report releases" },
+  { value: "banking_rates", label: "Bank home-loan rates" },
+  { value: "weekly_digest", label: "Weekly market digest" },
+];
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
@@ -60,12 +76,28 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+type ParamsState = { maxItems: string; topics: string; topic: string };
+
+function paramsFromRow(row: AgentRow | null): ParamsState {
+  let maxItems = "2", topics = "", topic = "";
+  if (row?.params) {
+    try {
+      const p = JSON.parse(row.params) as Record<string, unknown>;
+      if (p.maxItems != null) maxItems = String(p.maxItems);
+      if (Array.isArray(p.topics)) topics = (p.topics as string[]).join(", ");
+      if (typeof p.topic === "string") topic = p.topic;
+    } catch { /* default on malformed saved params */ }
+  }
+  return { maxItems, topics, topic };
+}
+
 export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
   const [agents, setAgents] = useState<AgentRow[]>(initialItems);
   const [configuring, setConfiguring] = useState<AgentRow | null>(null);
   const [cfgInstructions, setCfgInstructions] = useState("");
   const [cfgModel, setCfgModel] = useState("glm-4.6");
   const [cfgCost, setCfgCost] = useState("10");
+  const [cfgParams, setCfgParams] = useState<ParamsState>({ maxItems: "2", topics: "", topic: "" });
   const [savingCfg, setSavingCfg] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -81,20 +113,42 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
     setCfgInstructions(a.instructions ?? "");
     setCfgModel(a.model);
     setCfgCost(String(a.costLimitUsd));
+    setCfgParams(paramsFromRow(a));
   }
 
   async function saveConfig() {
     if (!configuring) return;
     const cost = Number(cfgCost);
     if (Number.isNaN(cost) || cost < 0) { toast.error("Cost limit must be a non-negative number"); return; }
+    // Build the params payload only for copilots that actually read run params.
+    const paramKind = PARAM_FIELDS[configuring.key]?.kind;
+    let params: Record<string, unknown> | null = null;
+    if (paramKind === "maxItems") {
+      const mi = Number(cfgParams.maxItems);
+      if (!Number.isInteger(mi) || mi < 1 || mi > 4) { toast.error("Items per run must be an integer between 1 and 4"); return; }
+      params = { maxItems: mi };
+    } else if (paramKind === "topics") {
+      const list = cfgParams.topics.split(",").map((t) => t.trim()).filter(Boolean);
+      if (list.length === 0) params = null; // fall back to the built-in topic rotation
+      else params = { topics: list };
+    } else if (paramKind === "topic") {
+      params = cfgParams.topic ? { topic: cfgParams.topic } : null;
+    }
     setSavingCfg(true);
     try {
       const data = await apiJson<{ item: AgentRow }>(`/api/admin/copilots/${configuring.key}`, {
         method: "PATCH",
-        body: JSON.stringify({ instructions: cfgInstructions, model: cfgModel.trim() || "glm-4.6", costLimitUsd: cost }),
+        body: JSON.stringify({
+          instructions: cfgInstructions,
+          model: cfgModel.trim() || "glm-4.6",
+          costLimitUsd: cost,
+          ...(paramKind ? { params } : {}),
+        }),
       });
       setAgents((list) => list.map((a) => (a.key === data.item.key ? { ...a, ...data.item } : a)));
-      toast.success(`${configuring.name} configuration saved`);
+      toast.success(`${configuring.name} configuration saved`, {
+        description: "The next run uses the new settings — nothing else changes.",
+      });
       setConfiguring(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Save failed");
@@ -103,15 +157,17 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
     }
   }
 
-  async function setStatus(a: AgentRow, status: string) {
+  async function setPaused(a: AgentRow, paused: boolean) {
     setBusyKey(a.key);
     try {
       const data = await apiJson<{ item: AgentRow }>(`/api/admin/copilots/${a.key}`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status: paused ? "PAUSED" : "IDLE" }),
       });
       setAgents((list) => list.map((x) => (x.key === data.item.key ? { ...x, ...data.item } : x)));
-      toast.success(`${a.name}: ${labelize(status)}`);
+      toast.success(paused
+        ? `${a.name} paused — scheduled workflows will skip it until you unpause`
+        : `${a.name} unpaused — it participates in scheduled workflows again`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Status update failed");
     } finally {
@@ -129,6 +185,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
       const firstMsg = [...data.logs].reverse().find((l) => l.message)?.message;
       toast.success(`${a.name} finished: ${data.items} item(s) produced`, {
         description: firstMsg ?? "Output is queued in the Approval Center; full trace is in System Logs.",
+        action: { label: "Review output", onClick: () => { window.location.href = "/admin/approvals"; } },
       });
       const refreshed = await apiJson<{ items: AgentRow[] }>("/api/admin/copilots?pageSize=100");
       setAgents(refreshed.items);
@@ -153,8 +210,24 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
     );
   }
 
+  const paramKind = configuring ? PARAM_FIELDS[configuring.key]?.kind : undefined;
+
   return (
     <div className="flex flex-col gap-4">
+      <PageGuide
+        storageKey="copilots"
+        step={2}
+        pipelineSteps={PIPELINE}
+        intro="Copilots are the platform's specialised AI workers — each one performs real web research and drafts output for human review."
+        entries={[
+          { q: "What does this page do?", a: "Each card is one copilot (news researcher, blog writer, fact checker, and so on). You configure how it behaves, pause or unpause it, and run it on demand." },
+          { q: "What do the buttons do?", a: "Run now executes the copilot once right now — output lands in the Approval Center, never published directly. Pause stops it from being picked up by scheduled workflows; Unpause lets schedules use it again. Configure sets its instructions, model and limits." },
+          { q: "What do the numbers mean?", a: "Runs / success rate / tokens / cost are lifetime statistics from real executions. Cost is capped by the limit you set in Configure — a copilot at its limit refuses to run until raised." },
+          { q: "Where does the output go?", a: "Everything a copilot produces is a draft. It queues in the Approval Center for review and only goes live after approval — nothing publishes automatically." },
+        ]}
+        next={{ text: "Chain copilots into scheduled pipelines with workflows.", href: "/admin/workflows", label: "Open Workflows" }}
+      />
+
       {/* Summary chips */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="gap-1.5 border-transparent bg-muted text-muted-foreground">
@@ -165,14 +238,6 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
         <Badge variant="outline" className={STATUS_BADGE.PAUSED}>Paused: {counts.PAUSED}</Badge>
         <Badge variant="outline" className={STATUS_BADGE.ERROR}>Error: {counts.ERROR}</Badge>
       </div>
-
-      {/* Note card */}
-      <Alert className="border-bronze-100 bg-bronze-50/60">
-        <Bot className="h-4 w-4 text-bronze-dark" />
-        <AlertDescription className="text-sm text-bronze-dark">
-          Each copilot runs real research via the backend engine (web search + LLM). Output is queued in the Approval Center for human review before anything is published. Full traces are in System Logs.
-        </AlertDescription>
-      </Alert>
 
       {/* Agent grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -205,7 +270,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
                   <span className="text-right font-mono">{successRate == null ? "—" : `${successRate}%`}</span>
                   <span className="text-muted-foreground">Tokens</span>
                   <span className="text-right font-mono">{a.tokensUsed.toLocaleString("en-MY")}</span>
-                  <span className="text-muted-foreground">Cost</span>
+                  <span className="text-muted-foreground">Cost (limit ${a.costLimitUsd})</span>
                   <span className="text-right font-mono">${a.costUsd.toFixed(2)}</span>
                   <span className="text-muted-foreground">Last run</span>
                   <span className="text-right">{timeAgo(a.lastRunAt)}</span>
@@ -233,10 +298,11 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
                       size="sm"
                       className="h-8"
                       disabled={busyKey === a.key}
-                      onClick={() => setStatus(a, "IDLE")}
+                      onClick={() => setPaused(a, false)}
+                      title="Re-enables this copilot for scheduled workflows. It does not execute anything by itself — use Run now for that."
                     >
                       {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                      Resume
+                      Unpause
                     </Button>
                   ) : (
                     <Button
@@ -244,13 +310,21 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
                       size="sm"
                       className="h-8"
                       disabled={busyKey === a.key || isRunning}
-                      onClick={() => setStatus(a, "PAUSED")}
+                      onClick={() => setPaused(a, true)}
+                      title="Skips this copilot in scheduled workflows until unpaused. Running manually is still possible."
                     >
                       {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pause className="h-3.5 w-3.5" />}
                       Pause
                     </Button>
                   )}
-                  <Button variant="outline" size="sm" className="h-8 text-bronze-dark hover:bg-bronze-50" disabled={busyKey === a.key} onClick={() => runNow(a)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-bronze-dark hover:bg-bronze-50"
+                    disabled={busyKey === a.key}
+                    onClick={() => runNow(a)}
+                    title="Runs this copilot once now with its saved settings. Output queues in the Approval Center."
+                  >
                     {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />} Run now
                   </Button>
                 </div>
@@ -262,11 +336,11 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
 
       {/* Configure dialog */}
       <Dialog open={configuring !== null} onOpenChange={(o) => { if (!o) setConfiguring(null); }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto scrollbar-thin">
           <DialogHeader>
             <DialogTitle className="font-serif">Configure: {configuring?.name}</DialogTitle>
             <DialogDescription>
-              Instructions guide the copilot&apos;s behaviour, model selects the inference engine, and the cost limit caps spend per month.
+              These settings take effect on the copilot&apos;s next run. Saving changes nothing that is already queued for approval.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
@@ -280,17 +354,73 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
                 onChange={(e) => setCfgInstructions(e.target.value)}
                 placeholder="System instructions for this agent"
               />
+              <p className="text-xs text-muted-foreground">
+                Extra standing guidance added to the copilot&apos;s built-in prompt — e.g. &quot;prefer sources ending in .gov.my&quot; or
+                &quot;keep summaries under 120 words&quot;. Leave empty to use the built-in behaviour.
+              </p>
             </div>
+
+            {paramKind === "maxItems" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="ag-maxitems">Items per run</Label>
+                <Input id="ag-maxitems" type="number" min={1} max={4} value={cfgParams.maxItems} onChange={(e) => setCfgParams({ ...cfgParams, maxItems: e.target.value })} />
+                <p className="text-xs text-muted-foreground">
+                  How many news items this researcher collects per run (1–4). More items means higher token use per run.
+                </p>
+              </div>
+            )}
+
+            {paramKind === "topics" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="ag-topics">Topics (comma-separated)</Label>
+                <Input
+                  id="ag-topics"
+                  value={cfgParams.topics}
+                  onChange={(e) => setCfgParams({ ...cfgParams, topics: e.target.value })}
+                  placeholder="first-time buyer guides, stamp duty, refinancing"
+                />
+                <p className="text-xs text-muted-foreground">
+                  The blog writer picks one topic per run from this list. Leave empty to use the built-in rotation.
+                </p>
+              </div>
+            )}
+
+            {paramKind === "topic" && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="ag-topic">Research focus</Label>
+                <Select value={cfgParams.topic || "auto"} onValueChange={(v) => setCfgParams({ ...cfgParams, topic: v === "auto" ? "" : v })}>
+                  <SelectTrigger id="ag-topic" aria-label="Research focus"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto — rotate daily</SelectItem>
+                    {MARKET_TOPICS.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  What the market researcher looks into on each run. Auto rotates between NAPIC releases, bank rates and the weekly digest.
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1.5">
                 <Label htmlFor="ag-model">Model</Label>
                 <Input id="ag-model" value={cfgModel} onChange={(e) => setCfgModel(e.target.value)} className="font-mono text-xs" />
+                <p className="text-xs text-muted-foreground">The AI engine used for this copilot (e.g. glm-4.6). Changing it applies from the next run.</p>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="ag-cost">Cost limit (USD)</Label>
                 <Input id="ag-cost" type="number" min={0} step="0.5" value={cfgCost} onChange={(e) => setCfgCost(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Lifetime spend cap. When reached the copilot refuses to run until you raise it — nothing is charged beyond it.</p>
               </div>
             </div>
+
+            <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">What happens when you save: </span>
+              settings are stored immediately and used from the next run — either when a workflow triggers it or when you press
+              Run now. Every run still queues its output in the Approval Center for review.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfiguring(null)} disabled={savingCfg}>Cancel</Button>

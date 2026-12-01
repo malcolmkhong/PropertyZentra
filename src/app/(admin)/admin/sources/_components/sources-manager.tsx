@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PageGuide } from "@/components/shared/page-guide";
 import { formatDateTime, timeAgo, labelize } from "@/lib/format";
 
 export type SourceRow = {
@@ -195,6 +196,21 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
 
   return (
     <div className="flex flex-col gap-4">
+      <PageGuide
+        storageKey="sources"
+        step={1}
+        pipelineSteps={["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"]}
+        intro="Research sources are the whitelist of websites the AI copilots may consult — you decide what the AI is allowed to read."
+        entries={[
+          { q: "What does this page do?", a: "Register the publications, government portals and banks the research copilots trust. When a copilot searches the web, it prefers results from the sources marked Active here and counts every record it collects from them." },
+          { q: "What do the access levels mean?", a: "Public — free to consult and automate collection. Licensed (e.g. BRICKZ.my) — allowed, but bulk retrieval requires an active subscription. Restricted (e.g. iProperty, PropertyGuru) — research targets only; automated access is never attempted without a signed data agreement." },
+          { q: "Active / Inactive / Blocked?", a: "Active sources participate in automated research. Inactive is temporarily switched off (the Check now button also flips unreachable sources to Inactive automatically). Blocked means do not use at all." },
+          { q: "Check now vs automatic?", a: "Check now pings the source URL immediately and records reachability. The research copilots also update 'Checked' and 'Records' naturally as part of their runs — a source that was never synced simply has not been consulted yet." },
+          { q: "What happens when you save?", a: "The source is available to copilots on their very next run — no restart needed. Existing drafts and approvals are unaffected." },
+        ]}
+        next={{ text: "Copilots consume these sources — configure who reads them.", href: "/admin/copilots", label: "Open Copilots" }}
+      />
+
       <div className="flex items-center gap-2">
         <span className="text-xs text-muted-foreground">{items.length} sources</span>
         <Button onClick={openNew} className="ml-auto h-9">
@@ -220,9 +236,15 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                 <TableHead>Method</TableHead>
                 <TableHead>Access</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Reliability</TableHead>
-                <TableHead className="text-right">Records</TableHead>
-                <TableHead>Checked / Synced</TableHead>
+                <TableHead className="text-right">
+                  <span title="Trust score used to rank information when multiple sources report the same fact (0–100)">Reliability</span>
+                </TableHead>
+                <TableHead className="text-right">
+                  <span title="Number of records the research copilots have collected from this source during real runs — grows automatically as runs happen">Records collected</span>
+                </TableHead>
+                <TableHead>
+                  <span title="Checked = last reachability probe (manual or by a run). Synced = last time a run collected records from this source">Checked / Synced</span>
+                </TableHead>
                 <TableHead className="w-[150px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>

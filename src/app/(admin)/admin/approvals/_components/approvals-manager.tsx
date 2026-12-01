@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PageGuide } from "@/components/shared/page-guide";
 import { timeAgo, labelize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -180,7 +181,7 @@ function ApprovalCard({
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Reject
             </Button>
-            {hint && <span className="text-xs text-muted-foreground">{hint.approve}</span>}
+            {hint && <span className="text-xs text-muted-foreground" aria-hidden>{hint.reject}</span>}
           </div>
         )}
 
@@ -289,6 +290,21 @@ export function ApprovalsManager({
 
   return (
     <div className="flex flex-col gap-4">
+      <PageGuide
+        storageKey="approvals"
+        step={4}
+        pipelineSteps={["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"]}
+        intro="Nothing the AI produces goes live until a human approves it here — this is the safety gate of the whole automation pipeline."
+        entries={[
+          { q: "What does this page do?", a: "Every draft the copilots and workflows create — plus every action an AI assistant requests in chat (Ai Action cards) — queues here. Approve applies the real side effect; Reject archives the item with no changes." },
+          { q: "What exactly happens when I approve?", a: "It depends on the type — the coloured hint on each card states the exact effect (e.g. a Blog approval publishes the article immediately; a Property approval activates and verifies the listing; an Ai Action runs the requested tool right away and reports the result back to the requester's chat)." },
+          { q: "Who submitted each request?", a: "The badge next to the type shows the requester (copilot key or user name). AI chat actions always show who asked for them — you are approving a person's request, not just a machine's." },
+          { q: "Can I leave a note?", a: "Yes — the reviewer note is stored with the decision and shown to the requester where applicable. Every decision is also recorded in the audit trail." },
+          { q: "Technical details section?", a: "Ai Action cards can expand to the exact raw tool request (unmodified JSON) — useful for auditing precisely what will run before you approve it." },
+        ]}
+        next={{ text: "Approved content goes live automatically — see what visitors see.", href: "/admin/ai", label: "Back to AI Overview" }}
+      />
+
       {/* Header chips */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className={cn(STATUS_BADGE.PENDING)}>Pending: {counts.PENDING ?? 0}</Badge>

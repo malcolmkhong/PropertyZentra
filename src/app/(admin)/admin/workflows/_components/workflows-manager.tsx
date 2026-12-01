@@ -22,6 +22,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PageGuide } from "@/components/shared/page-guide";
 import { formatDateTime, timeAgo, parseList, labelize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -268,6 +269,21 @@ export function WorkflowsManager({
 
   return (
     <div className="flex flex-col gap-4">
+      <PageGuide
+        storageKey="workflows"
+        step={3}
+        pipelineSteps={["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"]}
+        intro="Workflows chain copilots into pipelines that run on a schedule or on demand — this is where automation actually gets scheduled."
+        entries={[
+          { q: "What does this page do?", a: "A workflow is an ordered list of copilots that run one after another. If a workflow is Active and its trigger is Schedule, the platform runs it automatically at the interval you set. Manual workflows only run when you press Run." },
+          { q: "What does Run do?", a: "It executes the full chain immediately. Each step is journalled — expand the row to see the last 5 runs with their status, duration and any errors. Output still goes to the Approval Center, never straight to the public site." },
+          { q: "What does Require approval change?", a: "Required routes everything the workflow produces to the Approval Center for review. Direct applies the same review as the individual copilots' own behaviour — in both cases AI output is reviewed before it is published." },
+          { q: "Status switch on each row?", a: "Toggles the whole workflow between Active (scheduler picks it up) and Paused (skipped until re-enabled). Pausing affects only this workflow, not its copilots." },
+          { q: "What happens when you save?", a: "The schedule is recalculated immediately: Active scheduled workflows get a fresh Next run time, and the new step order applies to the very next execution." },
+        ]}
+        next={{ text: "Everything workflows produce waits here for a human decision.", href: "/admin/approvals", label: "Open Approval Center" }}
+      />
+
       <div className="flex items-center gap-2">
         <span className="text-xs text-muted-foreground">{items.length} workflows</span>
         <Button onClick={openNew} className="ml-auto h-9">
@@ -446,6 +462,7 @@ export function WorkflowsManager({
                   <SelectItem value="SCHEDULE">Schedule</SelectItem>
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">Manual = only runs when someone presses Run. Schedule = runs automatically every interval while Active.</p>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="wf-interval">Interval (minutes)</Label>
@@ -462,6 +479,7 @@ export function WorkflowsManager({
               {form.trigger === "SCHEDULE" && Number(form.intervalMinutes) > 0 && (
                 <p className="text-xs text-muted-foreground">Runs {humanInterval(Number(form.intervalMinutes) || 0)}</p>
               )}
+              {form.trigger !== "SCHEDULE" && <p className="text-xs text-muted-foreground">Only used when the trigger is Schedule.</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="wf-status">Status</Label>
@@ -477,16 +495,18 @@ export function WorkflowsManager({
               <div className="grid gap-1.5">
                 <Label htmlFor="wf-timeout">Timeout (min)</Label>
                 <Input id="wf-timeout" type="number" min={1} max={240} value={form.timeoutMinutes} onChange={(e) => setField("timeoutMinutes", e.target.value)} />
+                <p className="text-xs text-muted-foreground">Max minutes one execution may take before it is stopped and marked failed.</p>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="wf-retries">Max retries</Label>
                 <Input id="wf-retries" type="number" min={0} max={10} value={form.maxRetries} onChange={(e) => setField("maxRetries", e.target.value)} />
+                <p className="text-xs text-muted-foreground">How many times a failed step is re-attempted before the run is marked PARTIAL/FAILED.</p>
               </div>
             </div>
             <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2.5 md:col-span-2">
               <div>
                 <Label htmlFor="wf-approval" className="text-sm">Require approval</Label>
-                <p className="text-xs text-muted-foreground">Routed to the Approval Center before anything is published.</p>
+                <p className="text-xs text-muted-foreground">Routes every item this workflow produces to the Approval Center before anything can go live. Recommended — leave on unless you have a specific reason.</p>
               </div>
               <Switch id="wf-approval" checked={form.requireApproval} onCheckedChange={(v) => setField("requireApproval", v)} />
             </div>
@@ -494,6 +514,7 @@ export function WorkflowsManager({
             {/* Steps builder */}
             <div className="grid gap-2 md:col-span-2">
               <Label>Steps — agents in execution order ({selectedAgents.length} selected)</Label>
+              <p className="text-xs text-muted-foreground">Tick copilots in the order they should run — the # badge shows the execution position. Each step runs only after the previous one finishes.</p>
               <div className="max-h-44 overflow-y-auto scrollbar-thin rounded-lg border p-2">
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                   {agentOptions.map((a) => {
@@ -519,6 +540,7 @@ export function WorkflowsManager({
             {/* Sources builder */}
             <div className="grid gap-2 md:col-span-2">
               <Label>Sources ({selectedSources.length} selected)</Label>
+              <p className="text-xs text-muted-foreground">Constrains this pipeline&apos;s research to the ticked sources from Research Sources. Leave empty to allow all registered sources.</p>
               <div className="max-h-40 overflow-y-auto scrollbar-thin rounded-lg border p-2">
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                   {sourceOptions.map((name) => (
@@ -535,6 +557,11 @@ export function WorkflowsManager({
               </div>
             </div>
           </div>
+
+          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">What happens when you save: </span>
+            the workflow is updated immediately — Active scheduled workflows get a fresh “Next run” time and the step order applies to the next execution. Run history is kept.
+          </p>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)} disabled={saving}>Cancel</Button>
