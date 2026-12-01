@@ -31,6 +31,47 @@ BUILD_DIR="/tmp/build_fullstack_$BUILD_ID"
 echo "📁 清理并创建构建目录: $BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
+# ---------------------------------------------------------------------------
+# 内存守卫：停止 Preview dev server（若在运行），避免 next build 与 dev server
+# 同时运行超出沙箱内存（约 4GB）被 OOM killer 杀掉 → 部署更新失败（"cannot update"）。
+# 构建结束（无论成功失败）后通过 EXIT trap 自动恢复 dev server。
+# ---------------------------------------------------------------------------
+DEV_WAS_RUNNING=0
+restore_dev_server() {
+    if [ "$DEV_WAS_RUNNING" = "1" ]; then
+        echo "🔄 恢复 Preview dev server..."
+        (cd "$NEXTJS_PROJECT_DIR" && nohup bun scripts/dev-server.ts >/dev/null 2>&1 &)
+        # 等待 dev server 就绪（最多 60 秒，失败不阻塞部署结果）
+        ready=0
+        for i in $(seq 1 30); do
+            if curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000/; then
+                ready=1
+                break
+            fi
+            sleep 2
+        done
+        if [ "$ready" = "1" ]; then
+            echo "✅ Preview dev server 已恢复 (http://localhost:3000)"
+        else
+            echo "⚠️  Preview dev server 未能在 60 秒内恢复 — 可稍后手动重启（bun scripts/dev-server.ts）"
+        fi
+    fi
+}
+
+if pgrep -f "next-server|bun run dev" >/dev/null 2>&1; then
+    echo "🧹 检测到 Preview dev server 正在运行 — 停止以释放构建内存..."
+    pkill -f "scripts/dev-server.ts" 2>/dev/null || true
+    pkill -f "bun run dev" 2>/dev/null || true
+    pkill -f "next dev" 2>/dev/null || true
+    pkill -f "next-server" 2>/dev/null || true
+    sleep 2
+    DEV_WAS_RUNNING=1
+    trap restore_dev_server EXIT
+fi
+
+# 清理超过 1 天的旧构建产物，避免 /tmp 逐渐占满磁盘导致打包失败
+find /tmp -maxdepth 1 -name "build_fullstack_*" -mtime +1 -exec rm -rf {} + 2>/dev/null || true
+
 # 安装依赖
 echo "📦 安装依赖..."
 bun install
