@@ -1,19 +1,22 @@
 "use client";
 
-import { CreditCard, Landmark, Info } from "lucide-react";
+import { useState } from "react";
+import { CreditCard, Landmark, Info, PackagePlus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { SettingField } from "./setting-field";
 
 const STRIPE_KEYS = ["paymentsStripeEnabled", "paymentsStripeSecretKey", "paymentsStripePublishableKey", "paymentsStripeWebhookSecret"];
 const IPAY88_KEYS = ["paymentsIpay88Enabled", "paymentsIpay88MerchantCode", "paymentsIpay88MerchantKey", "paymentsIpay88Sandbox"];
-const POLICY_KEYS = ["creditsEnabled", "creditsWelcomeGrantSen", "creditsUsdToMyrRate", "creditsExemptRoles", "creditsPackagesSen"];
+const POLICY_KEYS = ["creditsEnabled", "creditsWelcomeGrantSen", "creditsUsdToMyrRate", "creditsExemptRoles"];
 
 const LABELS: Record<string, string> = {
   creditsEnabled: "Credit system enabled",
   creditsWelcomeGrantSen: "Welcome grant (sen)",
   creditsUsdToMyrRate: "USD→MYR rate for usage billing",
   creditsExemptRoles: "Roles exempt from deduction",
-  creditsPackagesSen: "Credit packages (creditsSen:priceSen)",
   paymentsStripeEnabled: "Stripe enabled",
   paymentsStripeSecretKey: "Stripe secret key (sk_...)",
   paymentsStripePublishableKey: "Stripe publishable key (pk_...)",
@@ -23,6 +26,132 @@ const LABELS: Record<string, string> = {
   paymentsIpay88MerchantKey: "iPay88 merchant key",
   paymentsIpay88Sandbox: "iPay88 sandbox mode",
 };
+
+type PkgRow = { credits: string; price: string };
+
+function parsePackages(raw: string): PkgRow[] {
+  return (raw ?? "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const [credits, price] = p.split(":");
+      return { credits: credits ?? "", price: price ?? "" };
+    });
+}
+
+function serializePackages(rows: PkgRow[]): string {
+  return rows
+    .filter((r) => r.credits.trim() !== "" && r.price.trim() !== "")
+    .map((r) => `${Number(r.credits)}:${Number(r.price)}`)
+    .join(",");
+}
+
+function senToRm(sen: string): string {
+  const n = Number(sen);
+  if (!Number.isFinite(n)) return "—";
+  return `RM ${(n / 100).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Structured editor for creditsPackagesSen ("creditsSen:priceSen" pairs). */
+function CreditPackagesEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [rows, setRows] = useState<PkgRow[]>(() => parsePackages(value));
+
+  function update(next: PkgRow[]) {
+    setRows(next);
+    onChange(serializePackages(next));
+  }
+
+  const incomplete = rows.some((r) => (r.credits.trim() === "") !== (r.price.trim() === ""));
+
+  return (
+    <div className="grid gap-1.5">
+      <Label>Credit packages buyers can purchase</Label>
+      <div className="grid gap-2 rounded-lg border bg-muted/30 p-3">
+        {rows.length === 0 && (
+          <p className="text-xs text-muted-foreground">No packages configured — buyers see no top-up options. Add one below.</p>
+        )}
+        {rows.map((row, idx) => {
+          const complete = row.credits.trim() !== "" && row.price.trim() !== "";
+          return (
+            <div key={idx} className="flex flex-wrap items-center gap-2">
+              <div className="grid flex-1 gap-1 sm:max-w-45">
+                <Label htmlFor={`pkg-credits-${idx}`} className="text-[11px] text-muted-foreground">Credits (sen)</Label>
+                <Input
+                  id={`pkg-credits-${idx}`}
+                  type="number"
+                  min={1}
+                  aria-label={`Package ${idx + 1} credits in sen`}
+                  value={row.credits}
+                  onChange={(e) => update(rows.map((r, i) => (i === idx ? { ...r, credits: e.target.value } : r)))}
+                  placeholder="e.g. 5000"
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+              <div className="grid flex-1 gap-1 sm:max-w-45">
+                <Label htmlFor={`pkg-price-${idx}`} className="text-[11px] text-muted-foreground">Price (sen)</Label>
+                <Input
+                  id={`pkg-price-${idx}`}
+                  type="number"
+                  min={1}
+                  aria-label={`Package ${idx + 1} price in sen`}
+                  value={row.price}
+                  onChange={(e) => update(rows.map((r, i) => (i === idx ? { ...r, price: e.target.value } : r)))}
+                  placeholder="e.g. 4500"
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+              <div className="min-w-0 flex-1 pt-1 text-xs text-muted-foreground sm:pt-4">
+                {complete ? (
+                  <span>
+                    Buyer pays <span className="font-semibold text-foreground">{senToRm(row.price)}</span> → gets{" "}
+                    <span className="font-semibold text-foreground">{senToRm(row.credits)}</span> credit
+                    {row.credits !== row.price && (
+                      <> ({row.price > 0 ? `${Math.round((Number(row.credits) / Number(row.price)) * 100) / 100}× value` : "—"})</>
+                    )}
+                  </span>
+                ) : (
+                  <span className="italic opacity-70">Fill in both fields…</span>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="mt-1 h-9 w-9 shrink-0 text-destructive hover:bg-destructive/5 hover:text-destructive sm:mt-4"
+                aria-label={`Remove package ${idx + 1}`}
+                onClick={() => update(rows.filter((_, i) => i !== idx))}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          );
+        })}
+        {incomplete && (
+          <p className="text-[11px] text-amber-700">Partially filled packages are not saved until both fields are filled.</p>
+        )}
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => update([...rows, { credits: "", price: "" }])}
+          >
+            <PackagePlus className="h-3.5 w-3.5" /> Add package
+          </Button>
+        </div>
+      </div>
+      <p className="font-mono text-[11px] text-muted-foreground">
+        creditsPackagesSen = {serializePackages(rows) || "(empty)"}
+      </p>
+      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        Amounts are in sen (RM 0.01). A package sells X sen of credit for Y sen of money — e.g. 5000:4500 means “pay RM 45.00, receive RM 50.00 in AI credits”.
+      </p>
+    </div>
+  );
+}
 
 /** Credits & payments settings — policy + the two payment gateways. */
 export function PaymentsSection({
@@ -48,6 +177,9 @@ export function PaymentsSection({
             <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} />
           ))}
         </div>
+        {present("creditsPackagesSen") && (
+          <CreditPackagesEditor value={values["creditsPackagesSen"] ?? ""} onChange={(v) => setValue("creditsPackagesSen", v)} />
+        )}
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Balances are stored in sen (RM 0.01). AI chat usage is priced from the provider&apos;s USD cost converted at the rate above.

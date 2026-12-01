@@ -13,6 +13,7 @@
  */
 import { db } from "@/lib/db";
 import { parseList } from "@/lib/format";
+import { BLOG_TOPICS as ENGINE_BLOG_TOPICS } from "@/lib/automation/agent-params";
 import { getZAI, runAiCompletion } from "@/lib/ai/runtime";
 import type { AiCompletionUsage } from "@/lib/ai/runtime";
 import { notifyAdmins } from "@/lib/notify";
@@ -163,12 +164,8 @@ const NEWS_QUERIES = [
   "Klang Valley property development infrastructure news",
 ];
 
-const BLOG_TOPICS = [
-  "subsale property negotiation tips Malaysia",
-  "rental yield investing Malaysia condos",
-  "first time home buyer Malaysia financing",
-  "MRT transit oriented development property value Malaysia",
-];
+// Keep the UI (copilot Configure dialog) and the engine on one source of truth.
+const BLOG_TOPICS = [...ENGINE_BLOG_TOPICS];
 
 const NEWS_CATEGORIES = ["MARKET", "POLICY", "FINANCING", "INFRASTRUCTURE", "INDUSTRY", "LEGAL"];
 

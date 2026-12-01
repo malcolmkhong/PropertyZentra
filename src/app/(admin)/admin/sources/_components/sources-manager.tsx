@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -60,6 +61,14 @@ const TYPE_BADGE: Record<string, string> = {
 /** Source names can contain slashes/parentheses — double-encode for the path, pass ?name= as a safety net. */
 function sourcePath(name: string): string {
   return `/api/admin/sources/${encodeURIComponent(encodeURIComponent(name))}?name=${encodeURIComponent(name)}`;
+}
+
+/** Descriptive trust bands shown under the reliability slider. */
+function reliabilityBand(v: number): string {
+  if (v >= 90) return "Official / verified — top authority (e.g. NAPIC, BNM). Wins when sources disagree.";
+  if (v >= 70) return "High — trusted for market data and cited without extra cross-checks.";
+  if (v >= 40) return "Moderate — usable, but copilots cross-check it against higher-ranked sources.";
+  return "Low — background context only; never the primary basis for a claim.";
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -381,9 +390,23 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="src-reliability">Reliability (0-100)</Label>
-              <Input id="src-reliability" type="number" min={0} max={100} value={form.reliability} onChange={(e) => setField("reliability", e.target.value)} />
+            <div className="grid gap-1.5 md:col-span-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="src-reliability">Reliability</Label>
+                <span className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs tabular-nums">
+                  {Math.round(Number(form.reliability) || 0)}%
+                </span>
+              </div>
+              <Slider
+                id="src-reliability"
+                aria-label="Reliability score"
+                min={0}
+                max={100}
+                step={1}
+                value={[Math.min(100, Math.max(0, Math.round(Number(form.reliability) || 0)))]}
+                onValueChange={(v) => setField("reliability", String(v[0] ?? 0))}
+              />
+              <p className="text-xs text-muted-foreground">{reliabilityBand(Math.round(Number(form.reliability) || 0))}</p>
             </div>
             <div className="grid gap-1.5 md:col-span-2">
               <Label htmlFor="src-notes">Notes</Label>

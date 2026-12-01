@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   BadgeCheck,
-  Check,
   ChevronRight,
   Coins,
   Eye,
@@ -25,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SelectWithCustom, type SelectOption } from "@/components/shared/select-with-custom";
 import {
   AI_PROVIDER_PRESETS,
   DEFAULT_AI_PROVIDER,
@@ -117,6 +117,14 @@ export function AiProviderSection({
   // Models shown for picking: synced cache wins, otherwise registry known models
   const modelOptions = cache.models.length > 0 ? cache.models : preset.knownModels;
   const resolvedModel = model || preset.knownModels[0]?.id || "";
+  const modelChoices: SelectOption[] = modelOptions.map((m) => ({
+    value: m.id,
+    label: m.label ?? m.id,
+    hint:
+      typeof m.promptPrice === "number" && typeof m.completionPrice === "number"
+        ? `$${m.promptPrice}/M in · $${m.completionPrice}/M out`
+        : undefined,
+  }));
 
   const loadUsage = useCallback(async () => {
     try {
@@ -317,12 +325,20 @@ export function AiProviderSection({
       <div className="grid gap-2">
         <div className="grid gap-1.5">
           <Label htmlFor="set-aiModel">Model</Label>
-          <Input
+          <SelectWithCustom
             id="set-aiModel"
+            ariaLabel="Model"
             value={model}
-            onChange={(e) => setValue("aiModel", e.target.value)}
-            placeholder={preset.knownModels[0]?.id ?? "e.g. gpt-4o-mini"}
-            className="font-mono text-xs"
+            onChange={(v) => setValue("aiModel", v)}
+            options={modelChoices}
+            customItemLabel="Type a custom model id…"
+            customPlaceholder="e.g. gpt-4o-mini"
+            selectPlaceholder={resolvedModel ? `Auto — platform default (${resolvedModel})` : "Select a model"}
+            emptyHint={
+              preset.knownModels.length === 0 && cache.models.length === 0
+                ? "This provider exposes no model list — sync from the API (if available) or type a custom model id below."
+                : undefined
+            }
           />
           <p className="font-mono text-[11px] text-muted-foreground">
             aiModel{model === "" && resolvedModel ? ` — currently defaulting to ${resolvedModel}` : ""}
@@ -343,7 +359,7 @@ export function AiProviderSection({
               {dirty && <TooltipContent>Save changes first — model sync runs against the saved configuration</TooltipContent>}
             </Tooltip>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Model listing not available for {preset.vendor} — enter the model id manually.</span>
+            <span className="text-[11px] text-muted-foreground">Model listing not available for {preset.vendor} — pick from the registry above or type a custom id.</span>
           )}
           {cache.syncedAt && (
             <span className="text-[11px] text-muted-foreground">
@@ -351,28 +367,6 @@ export function AiProviderSection({
             </span>
           )}
         </div>
-
-        {modelOptions.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/30 p-2.5 max-h-36 overflow-y-auto">
-            {modelOptions.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setValue("aiModel", m.id)}
-                title={typeof m.promptPrice === "number" ? `$${m.promptPrice}/M in · $${m.completionPrice}/M out` : m.label ?? m.id}
-                className={cn(
-                  "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-mono transition-colors",
-                  resolvedModel === m.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5",
-                )}
-              >
-                {resolvedModel === m.id && <Check className="h-3 w-3" />}
-                <span className="truncate">{m.id}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Network access */}

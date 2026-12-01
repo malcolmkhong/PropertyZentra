@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SelectWithCustom, type SelectOption } from "@/components/shared/select-with-custom";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageGuide } from "@/components/shared/page-guide";
 import { formatDateTime, timeAgo, parseList, labelize } from "@/lib/format";
@@ -68,6 +69,44 @@ function humanInterval(m: number): string {
   if (m % 60 === 0) { const h = m / 60; return `every ${h} hour${h > 1 ? "s" : ""}`; }
   return `every ${m} minute${m > 1 ? "s" : ""}`;
 }
+
+/** Preset schedule intervals (minutes) — custom minute values remain possible via the escape hatch. */
+const INTERVAL_PRESETS: SelectOption[] = [
+  { value: "15", label: "Every 15 minutes", hint: "high-frequency monitoring" },
+  { value: "30", label: "Every 30 minutes", hint: "frequent updates" },
+  { value: "60", label: "Hourly", hint: "common for news digests" },
+  { value: "120", label: "Every 2 hours", hint: "default" },
+  { value: "360", label: "Every 6 hours", hint: "≈4 runs a day" },
+  { value: "720", label: "Every 12 hours", hint: "twice a day" },
+  { value: "1440", label: "Daily", hint: "once a day — economical" },
+  { value: "2880", label: "Every 2 days" },
+  { value: "10080", label: "Weekly", hint: "weekly summary runs" },
+  { value: "43200", label: "Monthly", hint: "30-day cycle" },
+];
+
+/** Preset run timeouts (minutes) — a run exceeding it is stopped and marked failed. */
+const TIMEOUT_PRESETS: SelectOption[] = [
+  { value: "5", label: "5 minutes", hint: "short single-step runs" },
+  { value: "10", label: "10 minutes", hint: "default" },
+  { value: "15", label: "15 minutes" },
+  { value: "20", label: "20 minutes" },
+  { value: "30", label: "30 minutes" },
+  { value: "45", label: "45 minutes" },
+  { value: "60", label: "1 hour", hint: "multi-step pipelines" },
+  { value: "90", label: "90 minutes" },
+  { value: "120", label: "2 hours" },
+  { value: "240", label: "4 hours", hint: "maximum allowed" },
+];
+
+/** Preset retry counts — a failed step is re-attempted up to N times. */
+const RETRY_OPTIONS: { value: string; label: string }[] = [
+  { value: "0", label: "0 — no retries, fail fast" },
+  { value: "1", label: "1 retry (default)" },
+  { value: "2", label: "2 retries" },
+  { value: "3", label: "3 retries" },
+  { value: "5", label: "5 retries" },
+  { value: "10", label: "10 retries — maximum" },
+];
 
 function humanDuration(ms: number | null): string {
   if (ms == null) return "—";
@@ -465,19 +504,21 @@ export function WorkflowsManager({
               <p className="text-xs text-muted-foreground">Manual = only runs when someone presses Run. Schedule = runs automatically every interval while Active.</p>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="wf-interval">Interval (minutes)</Label>
-              <Input
+              <Label htmlFor="wf-interval">Interval</Label>
+              <SelectWithCustom
                 id="wf-interval"
-                type="number"
-                min={1}
-                max={10080}
+                ariaLabel="Schedule interval"
                 value={form.intervalMinutes}
-                onChange={(e) => setField("intervalMinutes", e.target.value)}
+                onChange={(v) => setField("intervalMinutes", v)}
+                options={INTERVAL_PRESETS}
+                customItemLabel="Type a custom interval (minutes)…"
+                customPlaceholder="e.g. 45"
+                selectPlaceholder="Select an interval"
+                customInputType="number"
                 disabled={form.trigger !== "SCHEDULE"}
-                aria-disabled={form.trigger !== "SCHEDULE"}
               />
               {form.trigger === "SCHEDULE" && Number(form.intervalMinutes) > 0 && (
-                <p className="text-xs text-muted-foreground">Runs {humanInterval(Number(form.intervalMinutes) || 0)}</p>
+                <p className="text-xs text-muted-foreground">Runs {humanInterval(Number(form.intervalMinutes) || 0)}.</p>
               )}
               {form.trigger !== "SCHEDULE" && <p className="text-xs text-muted-foreground">Only used when the trigger is Schedule.</p>}
             </div>
@@ -493,13 +534,30 @@ export function WorkflowsManager({
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1.5">
-                <Label htmlFor="wf-timeout">Timeout (min)</Label>
-                <Input id="wf-timeout" type="number" min={1} max={240} value={form.timeoutMinutes} onChange={(e) => setField("timeoutMinutes", e.target.value)} />
-                <p className="text-xs text-muted-foreground">Max minutes one execution may take before it is stopped and marked failed.</p>
+                <Label htmlFor="wf-timeout">Timeout</Label>
+                <SelectWithCustom
+                  id="wf-timeout"
+                  ariaLabel="Run timeout in minutes"
+                  value={form.timeoutMinutes}
+                  onChange={(v) => setField("timeoutMinutes", v)}
+                  options={TIMEOUT_PRESETS}
+                  customItemLabel="Type a custom timeout (minutes)…"
+                  customPlaceholder="e.g. 25"
+                  selectPlaceholder="Select a timeout"
+                  customInputType="number"
+                />
+                <p className="text-xs text-muted-foreground">Max minutes one execution may take before it is stopped and marked failed (1–240).</p>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="wf-retries">Max retries</Label>
-                <Input id="wf-retries" type="number" min={0} max={10} value={form.maxRetries} onChange={(e) => setField("maxRetries", e.target.value)} />
+                <Select value={form.maxRetries} onValueChange={(v) => setField("maxRetries", v)}>
+                  <SelectTrigger id="wf-retries" aria-label="Max retries"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {RETRY_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <p className="text-xs text-muted-foreground">How many times a failed step is re-attempted before the run is marked PARTIAL/FAILED.</p>
               </div>
             </div>

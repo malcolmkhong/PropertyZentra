@@ -33,6 +33,7 @@ import { AI_SETTING_KEYS } from "@/lib/ai-providers";
 import { MAP_SETTING_KEYS } from "@/lib/map-providers";
 import { MATRIX_SETTING_KEY } from "@/lib/ai/permission-catalog";
 import { AiProviderSection } from "./ai-provider-section";
+import { AutomationSection } from "./automation-section";
 import { HeroImageField } from "./hero-image-field";
 import { MapProviderField } from "./map-provider-field";
 import { PaymentsSection } from "./payments-section";
@@ -54,7 +55,7 @@ type SectionDef = {
   description: string;
   icon: ComponentType<{ className?: string }>;
   keys: string[];
-  custom: "ai" | "maps" | "hero" | "payments" | "ai-permissions" | null;
+  custom: "ai" | "maps" | "hero" | "payments" | "ai-permissions" | "automation" | null;
   defaultOpen: boolean;
 };
 
@@ -90,7 +91,7 @@ const SECTION_DEFS: SectionDef[] = [
     description: "Publishing behaviour and the approval pipeline",
     icon: Workflow,
     keys: ["aiAutoPublish", "approvalPolicy"],
-    custom: null,
+    custom: "automation",
     defaultOpen: false,
   },
   {
@@ -348,6 +349,8 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
                   value={values[MATRIX_SETTING_KEY] ?? "{}"}
                   onChange={(v) => setValue(MATRIX_SETTING_KEY, v)}
                 />
+              ) : def.custom === "automation" ? (
+                <AutomationSection values={values} setValue={setValue} />
               ) : def.custom === "payments" ? (
                 <PaymentsSection rows={rows.map((r) => ({ key: r.key, label: r.label }))} values={values} setValue={setValue} />
               ) : def.custom === "hero" ? (

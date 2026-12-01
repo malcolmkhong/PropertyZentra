@@ -3,12 +3,62 @@
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SelectWithCustom, type SelectOption } from "@/components/shared/select-with-custom";
 import { cn } from "@/lib/utils";
 
 const SWITCH_KEYS = new Set(["aiAutoPublish", "creditsEnabled", "paymentsStripeEnabled", "paymentsIpay88Enabled", "paymentsIpay88Sandbox"]);
-const NUMBER_KEYS = new Set(["listingExpiryDays", "featuredSlots", "creditsWelcomeGrantSen"]);
 
-/** One generic settings field (switch / number / text) used across sections. */
+/** Curated choices for keys that should never be free-typed. */
+const SELECT_KEYS: Record<string, SelectOption[]> = {
+  currency: [
+    { value: "MYR", label: "MYR — Malaysian Ringgit (RM)", hint: "recommended for a Malaysian site" },
+    { value: "USD", label: "USD — US Dollar ($)" },
+    { value: "SGD", label: "SGD — Singapore Dollar (S$)" },
+  ],
+};
+
+/** Numeric keys rendered as preset dropdowns (custom values remain possible). */
+const NUMBER_PRESETS: Record<string, SelectOption[]> = {
+  listingExpiryDays: [
+    { value: "30", label: "30 days", hint: "fast turnover" },
+    { value: "60", label: "60 days", hint: "default" },
+    { value: "90", label: "90 days", hint: "standard listings" },
+    { value: "180", label: "180 days", hint: "long campaigns" },
+    { value: "365", label: "365 days", hint: "a full year" },
+  ],
+  featuredSlots: [
+    { value: "1", label: "1 slot — exclusive spotlight" },
+    { value: "3", label: "3 slots", hint: "default" },
+    { value: "5", label: "5 slots" },
+    { value: "10", label: "10 slots", hint: "high competition" },
+  ],
+  creditsWelcomeGrantSen: [
+    { value: "500", label: "500 sen — RM 5.00", hint: "welcome bonus" },
+    { value: "1000", label: "1,000 sen — RM 10.00", hint: "default" },
+    { value: "2000", label: "2,000 sen — RM 20.00" },
+    { value: "5000", label: "5,000 sen — RM 50.00" },
+  ],
+  creditsUsdToMyrRate: [
+    { value: "4.30", label: "4.30 — pegged low" },
+    { value: "4.40", label: "4.40" },
+    { value: "4.50", label: "4.50", hint: "default" },
+    { value: "4.70", label: "4.70 — pegged high" },
+  ],
+};
+
+/** Roles that can be exempted from credit deduction (creditsExemptRoles). */
+const ROLE_OPTIONS: { value: string; label: string }[] = [
+  { value: "ADMIN", label: "ADMIN — platform administrators" },
+  { value: "AGENT", label: "AGENT — listing agents" },
+  { value: "USER", label: "USER — normal members (not recommended)" },
+];
+
+function parseRoles(value: string): string[] {
+  return value.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+}
+
+/** One generic settings field (switch / role checkboxes / dropdown / text) used across sections. */
 export function SettingField({
   rowKey,
   label,
@@ -34,15 +84,85 @@ export function SettingField({
       </div>
     );
   }
-  if (NUMBER_KEYS.has(rowKey)) {
+
+  // Role exemptions — a checkbox group, not free-typed comma lists
+  if (rowKey === "creditsExemptRoles") {
+    const selected = parseRoles(value);
+    const toggle = (role: string) => {
+      const next = selected.includes(role)
+        ? selected.filter((r) => r !== role)
+        : [...selected, role];
+      // keep the canonical order of ROLE_OPTIONS when serialising
+      onChange(ROLE_OPTIONS.map((r) => r.value).filter((r) => next.includes(r)).join(","));
+    };
+    return (
+      <div className="grid gap-2">
+        <Label>Roles exempt from credit deduction</Label>
+        <div className="grid gap-1.5 rounded-lg border bg-muted/30 p-3">
+          {ROLE_OPTIONS.map((role) => {
+            const id = `set-creditsExemptRoles-${role.value}`;
+            return (
+              <label key={role.value} htmlFor={id} className="flex cursor-pointer items-center gap-2.5 text-sm">
+                <Checkbox
+                  id={id}
+                  checked={selected.includes(role.value)}
+                  onCheckedChange={() => toggle(role.value)}
+                  aria-label={`Exempt ${role.value} from credit deduction`}
+                />
+                <span>{role.label}</span>
+              </label>
+            );
+          })}
+        </div>
+        <p className="font-mono text-[11px] text-muted-foreground">
+          {rowKey} = {selected.length > 0 ? selected.join(", ") : "(none — every role pays)"}
+        </p>
+      </div>
+    );
+  }
+
+  // Curated dropdowns (currency, …) with a custom escape hatch
+  if (SELECT_KEYS[rowKey]) {
     return (
       <div className="grid gap-1.5">
         <Label htmlFor={`set-${rowKey}`}>{label}</Label>
-        <Input id={`set-${rowKey}`} type="number" min={0} value={value} onChange={(e) => onChange(e.target.value)} className="w-full md:w-48" />
+        <SelectWithCustom
+          id={`set-${rowKey}`}
+          ariaLabel={label}
+          value={value}
+          onChange={onChange}
+          options={SELECT_KEYS[rowKey]}
+          customItemLabel="Type a custom currency code…"
+          customPlaceholder="e.g. EUR"
+          selectPlaceholder="Select a currency"
+          emptyHint="No currencies defined — type a 3-letter ISO code instead."
+        />
         <p className="font-mono text-[11px] text-muted-foreground">{rowKey}</p>
       </div>
     );
   }
+
+  // Numeric keys with sensible presets
+  if (NUMBER_PRESETS[rowKey]) {
+    return (
+      <div className="grid gap-1.5">
+        <Label htmlFor={`set-${rowKey}`}>{label}</Label>
+        <SelectWithCustom
+          id={`set-${rowKey}`}
+          ariaLabel={label}
+          value={value}
+          onChange={onChange}
+          options={NUMBER_PRESETS[rowKey]}
+          customItemLabel="Type a custom number…"
+          customPlaceholder="Enter a number"
+          selectPlaceholder="Select a value"
+          customInputType="number"
+        />
+        <p className="font-mono text-[11px] text-muted-foreground">{rowKey}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={`set-${rowKey}`}>{label}</Label>

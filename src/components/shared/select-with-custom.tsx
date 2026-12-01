@@ -32,6 +32,7 @@ export function SelectWithCustom({
   className,
   customItemLabel = "Type a custom value…",
   customPlaceholder = "Enter a value",
+  selectPlaceholder,
   customInputType = "text",
   disabled = false,
   emptyHint,
@@ -44,6 +45,8 @@ export function SelectWithCustom({
   className?: string;
   customItemLabel?: string;
   customPlaceholder?: string;
+  /** placeholder shown on the closed select when value is empty (defaults to customPlaceholder) */
+  selectPlaceholder?: string;
   customInputType?: "text" | "number";
   disabled?: boolean;
   /** shown when options is empty (the dropdown still offers manual entry) */
@@ -105,7 +108,7 @@ export function SelectWithCustom({
         disabled={disabled}
       >
         <SelectTrigger id={id} aria-label={ariaLabel} className="w-full">
-          <SelectValue placeholder={customPlaceholder} />
+          <SelectValue placeholder={selectPlaceholder ?? customPlaceholder} />
         </SelectTrigger>
         <SelectContent className="max-h-72">
           {allOptions.length === 0 && emptyHint && (

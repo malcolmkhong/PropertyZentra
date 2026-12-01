@@ -14,8 +14,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
+import { SelectWithCustom, type SelectOption } from "@/components/shared/select-with-custom";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageGuide } from "@/components/shared/page-guide";
+import { BLOG_TOPIC_PRESETS } from "@/lib/automation/agent-params";
+import type { AiModelInfo } from "@/lib/ai-providers";
 import { timeAgo, labelize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +66,37 @@ const PARAM_FIELDS: Record<string, { kind: "maxItems" | "topics" | "topic" }> = 
   market_research: { kind: "topic" },
 };
 
+/** Preset cost limits (USD) offered in the Configure dialog — custom amounts still possible. */
+const COST_PRESETS: SelectOption[] = [
+  { value: "0.5", label: "$0.50 — trial run" },
+  { value: "1", label: "$1 — light usage" },
+  { value: "2", label: "$2 — default" },
+  { value: "5", label: "$5 — regular use" },
+  { value: "10", label: "$10 — heavy use" },
+  { value: "25", label: "$25 — power user" },
+  { value: "50", label: "$50 — effectively unlimited" },
+];
+
+/** Items-per-run presets for the news researcher (validated 1–4 on the API). */
+const MAX_ITEMS_OPTIONS: { value: string; label: string }[] = [
+  { value: "1", label: "1 item — lightest run, lowest token use" },
+  { value: "2", label: "2 items — balanced (default)" },
+  { value: "3", label: "3 items — broader coverage" },
+  { value: "4", label: "4 items — maximum coverage per run" },
+];
+
+/** Map platform model registry entries to dropdown options with pricing hints. */
+function modelSelectOptions(models: AiModelInfo[]): SelectOption[] {
+  return models.map((m) => ({
+    value: m.id,
+    label: m.label ?? m.id,
+    hint:
+      typeof m.promptPrice === "number" && typeof m.completionPrice === "number"
+        ? `$${m.promptPrice}/M tokens in · $${m.completionPrice}/M out`
+        : undefined,
+  }));
+}
+
 const MARKET_TOPICS = [
   { value: "napic_release", label: "NAPIC market report releases" },
   { value: "banking_rates", label: "Bank home-loan rates" },
@@ -91,15 +125,29 @@ function paramsFromRow(row: AgentRow | null): ParamsState {
   return { maxItems, topics, topic };
 }
 
-export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
+export function AgentsManager({
+  initialItems,
+  modelOptions,
+  platformModel,
+}: {
+  initialItems: AgentRow[];
+  /** models available on the platform AI provider (synced cache or registry presets) */
+  modelOptions: AiModelInfo[];
+  /** the platform-wide default model id, used as fallback when a copilot has none */
+  platformModel: string;
+}) {
   const [agents, setAgents] = useState<AgentRow[]>(initialItems);
   const [configuring, setConfiguring] = useState<AgentRow | null>(null);
   const [cfgInstructions, setCfgInstructions] = useState("");
-  const [cfgModel, setCfgModel] = useState("glm-4.6");
+  const [cfgModel, setCfgModel] = useState(platformModel);
   const [cfgCost, setCfgCost] = useState("10");
   const [cfgParams, setCfgParams] = useState<ParamsState>({ maxItems: "2", topics: "", topic: "" });
+  const [customTopic, setCustomTopic] = useState("");
   const [savingCfg, setSavingCfg] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const modelChoices = modelSelectOptions(modelOptions);
+  const selectedTopics = cfgParams.topics.split(",").map((t) => t.trim()).filter(Boolean);
 
   const counts = {
     IDLE: agents.filter((a) => a.status === "IDLE").length,
@@ -111,9 +159,10 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
   function openConfigure(a: AgentRow) {
     setConfiguring(a);
     setCfgInstructions(a.instructions ?? "");
-    setCfgModel(a.model);
+    setCfgModel(a.model || platformModel);
     setCfgCost(String(a.costLimitUsd));
     setCfgParams(paramsFromRow(a));
+    setCustomTopic("");
   }
 
   async function saveConfig() {
@@ -140,7 +189,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
         method: "PATCH",
         body: JSON.stringify({
           instructions: cfgInstructions,
-          model: cfgModel.trim() || "glm-4.6",
+          model: cfgModel.trim() || platformModel,
           costLimitUsd: cost,
           ...(paramKind ? { params } : {}),
         }),
@@ -211,6 +260,20 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
   }
 
   const paramKind = configuring ? PARAM_FIELDS[configuring.key]?.kind : undefined;
+
+  function toggleTopic(topic: string) {
+    const next = selectedTopics.includes(topic)
+      ? selectedTopics.filter((t) => t !== topic)
+      : [...selectedTopics, topic];
+    setCfgParams({ ...cfgParams, topics: next.join(", ") });
+  }
+
+  function addCustomTopic() {
+    const t = customTopic.trim();
+    if (!t) return;
+    if (!selectedTopics.includes(t)) setCfgParams({ ...cfgParams, topics: [...selectedTopics, t].join(", ") });
+    setCustomTopic("");
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -363,7 +426,14 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
             {paramKind === "maxItems" && (
               <div className="grid gap-1.5">
                 <Label htmlFor="ag-maxitems">Items per run</Label>
-                <Input id="ag-maxitems" type="number" min={1} max={4} value={cfgParams.maxItems} onChange={(e) => setCfgParams({ ...cfgParams, maxItems: e.target.value })} />
+                <Select value={cfgParams.maxItems} onValueChange={(v) => setCfgParams({ ...cfgParams, maxItems: v })}>
+                  <SelectTrigger id="ag-maxitems" aria-label="Items per run"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {MAX_ITEMS_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <p className="text-xs text-muted-foreground">
                   How many news items this researcher collects per run (1–4). More items means higher token use per run.
                 </p>
@@ -372,15 +442,57 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
 
             {paramKind === "topics" && (
               <div className="grid gap-1.5">
-                <Label htmlFor="ag-topics">Topics (comma-separated)</Label>
-                <Input
-                  id="ag-topics"
-                  value={cfgParams.topics}
-                  onChange={(e) => setCfgParams({ ...cfgParams, topics: e.target.value })}
-                  placeholder="first-time buyer guides, stamp duty, refinancing"
-                />
+                <Label>Topics</Label>
+                <div className="flex flex-wrap gap-1.5 rounded-lg border bg-muted/30 p-2.5">
+                  {BLOG_TOPIC_PRESETS.map((t) => {
+                    const active = selectedTopics.includes(t.value);
+                    return (
+                      <button
+                        key={t.value}
+                        type="button"
+                        onClick={() => toggleTopic(t.value)}
+                        aria-pressed={active}
+                        title={t.value}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:border-primary/50 hover:bg-primary/5",
+                        )}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                  {selectedTopics.filter((t) => !BLOG_TOPIC_PRESETS.some((p) => p.value === t)).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => toggleTopic(t)}
+                      aria-pressed
+                      title={t}
+                      className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary text-primary-foreground px-2.5 py-1 text-[11px]"
+                    >
+                      <span className="max-w-56 truncate">{t}</span>
+                    </button>
+                  ))}
+                  <div className="flex w-full items-center gap-1.5 pt-1">
+                    <Input
+                      id="ag-topic-custom"
+                      aria-label="Add a custom topic"
+                      value={customTopic}
+                      onChange={(e) => setCustomTopic(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomTopic(); } }}
+                      placeholder="Add your own topic and press Enter…"
+                      className="h-8 flex-1 text-xs"
+                    />
+                    <Button type="button" variant="outline" size="sm" className="h-8 shrink-0" onClick={addCustomTopic} disabled={!customTopic.trim()}>
+                      Add
+                    </Button>
+                  </div>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  The blog writer picks one topic per run from this list. Leave empty to use the built-in rotation.
+                  Click to toggle topics — the blog writer picks one per run from the selected list. With nothing selected the built-in rotation is used.
                 </p>
               </div>
             )}
@@ -403,17 +515,36 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5">
-                <Label htmlFor="ag-model">Model</Label>
-                <Input id="ag-model" value={cfgModel} onChange={(e) => setCfgModel(e.target.value)} className="font-mono text-xs" />
-                <p className="text-xs text-muted-foreground">The AI engine used for this copilot (e.g. glm-4.6). Changing it applies from the next run.</p>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="ag-cost">Cost limit (USD)</Label>
-                <Input id="ag-cost" type="number" min={0} step="0.5" value={cfgCost} onChange={(e) => setCfgCost(e.target.value)} />
-                <p className="text-xs text-muted-foreground">Lifetime spend cap. When reached the copilot refuses to run until you raise it — nothing is charged beyond it.</p>
-              </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ag-model">Model</Label>
+              <SelectWithCustom
+                id="ag-model"
+                ariaLabel="Model"
+                value={cfgModel}
+                onChange={setCfgModel}
+                options={modelChoices}
+                customItemLabel="Type a custom model id…"
+                customPlaceholder="e.g. glm-4.6"
+                selectPlaceholder={`Platform default (${platformModel})`}
+                emptyHint={`No models registered for the platform AI provider — configure one in Settings → AI provider, or type a custom id. Platform default: ${platformModel}`}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">The AI engine used for this copilot. Changing it applies from the next run.</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ag-cost">Cost limit (USD)</Label>
+              <SelectWithCustom
+                id="ag-cost"
+                ariaLabel="Cost limit in US dollars"
+                value={cfgCost}
+                onChange={setCfgCost}
+                options={COST_PRESETS}
+                customItemLabel="Type a custom amount…"
+                customPlaceholder="e.g. 15"
+                selectPlaceholder="Select a cost limit"
+                customInputType="number"
+              />
+              <p className="text-xs text-muted-foreground">Lifetime spend cap. When reached the copilot refuses to run until you raise it — nothing is charged beyond it.</p>
             </div>
 
             <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
