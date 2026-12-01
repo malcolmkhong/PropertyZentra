@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { parseList } from "@/lib/format";
 import { getZAI, runAiCompletion } from "@/lib/ai/runtime";
 import type { AiCompletionUsage } from "@/lib/ai/runtime";
+import { notifyAdmins } from "@/lib/notify";
 
 export type RunLog = { ts: string; agentKey: string; level: "INFO" | "WARN" | "ERROR"; message: string };
 
@@ -90,6 +91,62 @@ async function llmJson<T extends object>(system: string, user: string, operation
 
 type SearchResult = { url: string; name: string; snippet: string; host_name?: string; date?: string };
 
+/**
+ * Domain allowlist derived from the Research Sources registry (Q-fix: sources
+ * were previously decorative — the engine now actually consults them).
+ * Only ACTIVE, non-RESTRICTED, automated (non-MANUAL) sources constrain search;
+ * RESTRICTED portals (iProperty / PropertyGuru) are never crawled.
+ */
+async function allowedSourceDomains(): Promise<string[]> {
+  try {
+    const sources = await db.researchSource.findMany({
+      where: { status: "ACTIVE", accessLevel: { not: "RESTRICTED" }, method: { not: "MANUAL" } },
+      select: { url: true },
+    });
+    return sources
+      .map((s) => {
+        try {
+          return new URL(s.url).hostname.replace(/^www\./, "").toLowerCase();
+        } catch {
+          return "";
+        }
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function matchesAllowedDomain(url: string, domains: string[]): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+    return domains.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
+/** Bump per-source collection stats for sources actually consulted. */
+async function creditSourceUsage(urls: string[]): Promise<void> {
+  const touched = new Set<string>();
+  for (const raw of urls) {
+    try {
+      const host = new URL(raw).hostname.replace(/^www\./, "").toLowerCase();
+      touched.add(host);
+    } catch { /* ignore */ }
+  }
+  if (touched.size === 0) return;
+  const sources = await db.researchSource.findMany({ select: { name: true, url: true } });
+  for (const s of sources) {
+    try {
+      const host = new URL(s.url).hostname.replace(/^www\./, "").toLowerCase();
+      if (touched.has(host)) {
+        await db.researchSource.update({ where: { name: s.name }, data: { recordsCollected: { increment: 1 }, lastSyncAt: new Date() } });
+      }
+    } catch { /* ignore */ }
+  }
+}
+
 async function webSearch(zai: Awaited<ReturnType<typeof getZAI>>, query: string, num: number): Promise<SearchResult[]> {
   const res = (await zai.functions.invoke("web_search", { query, num })) as unknown;
   if (Array.isArray(res)) return res as SearchResult[];
@@ -162,9 +219,22 @@ export async function runAgent(
         const maxItems = Math.min(4, Math.max(1, Number(params.maxItems) || 2));
         const query = NEWS_QUERIES[Math.floor(Date.now() / 3600000) % NEWS_QUERIES.length];
         push("INFO", key, `Searching web: "${query}"`);
-        const results = await webSearch(zai, query, 8);
+        const results = await webSearch(zai, query, 12);
         tokens += estTokens(JSON.stringify(results));
-        for (const r of results.slice(0, maxItems + 2)) {
+        const domains = await allowedSourceDomains();
+        let pool = results;
+        if (domains.length > 0) {
+          const constrained = results.filter((r) => r.url && matchesAllowedDomain(r.url, domains));
+          if (constrained.length > 0) {
+            pool = constrained;
+            push("INFO", key, `Constrained to ${constrained.length} result(s) from registered sources (${domains.length} domains)`);
+          } else {
+            push("WARN", key, "No search results came from registered sources — falling back to the open web (sources may need review)");
+          }
+        } else {
+          push("WARN", key, "No automated research sources registered — searching the open web");
+        }
+        for (const r of pool.slice(0, maxItems + 2)) {
           if (!r.url || !r.name) continue;
           const dupe = await db.newsArticle.findFirst({ where: { sourceUrl: r.url } });
           if (dupe) { push("INFO", key, `Duplicate source skipped: ${r.host_name ?? r.url}`); continue; }
@@ -201,6 +271,7 @@ export async function runAgent(
             });
             items++;
             push("INFO", key, `Draft created: ${created.title}`);
+            await creditSourceUsage([r.url]);
             if (items >= maxItems) break;
           } catch (e) {
             push("WARN", key, `Skipped one result: ${e instanceof Error ? e.message : "unknown"}`);
@@ -428,6 +499,12 @@ export async function runAgent(
     const message = e instanceof Error ? e.message : "Unknown error";
     push("ERROR", key, message);
     await trackAgent(key, false, tokens, costUsd, message);
+    // Proactively tell admins — failures must never be silent.
+    await notifyAdmins(
+      `Copilot "${agent.name}" run failed`,
+      message,
+      "/admin/copilots"
+    );
     throw e;
   }
 }
@@ -521,6 +598,15 @@ export async function runWorkflow(workflowId: string, trigger: "MANUAL" | "SCHED
         meta: JSON.stringify({ runId: run.id, items }),
       },
     });
+
+    // Surface workflow failures to admins (never silent).
+    if (status === "FAILED" || status === "PARTIAL") {
+      await notifyAdmins(
+        `Workflow "${wf.name}" finished with status ${status}`,
+        firstError ?? summary,
+        "/admin/workflows"
+      );
+    }
 
     return { id: run.id, status, itemsCreated: items, summary, error: firstError };
   } finally {

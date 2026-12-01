@@ -3,6 +3,7 @@ import { Geist, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/layout/auth-provider";
+import { AiDock } from "@/components/chat/ai-dock";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,7 +50,10 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${sourceSerif.variable} antialiased bg-background text-foreground`}
       >
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          {children}
+          <AiDock />
+        </AuthProvider>
         <Toaster position="top-right" richColors />
       </body>
     </html>

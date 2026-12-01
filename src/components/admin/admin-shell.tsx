@@ -10,13 +10,15 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import {
   LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
   Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
-  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound,
+  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound, Sparkles, Coins,
 } from "lucide-react";
 
 type AdminBadges = {
   pendingListings: number;
   pendingAgents: number;
   newEnquiries: number;
+  pendingApprovals: number;
+  aiErrors: number;
 };
 const NAV_SECTIONS: {
   title: string;
@@ -62,15 +64,17 @@ const NAV_SECTIONS: {
   {
     title: "AI & Automation",
     links: [
-      { label: "AI Agents", href: "/admin/ai-agents", icon: Bot },
+      { label: "AI Overview", href: "/admin/ai", icon: Sparkles, badge: "aiErrors" },
+      { label: "Copilot", href: "/admin/copilots", icon: Bot },
       { label: "Research Sources", href: "/admin/sources", icon: Database },
       { label: "Workflows", href: "/admin/workflows", icon: Workflow },
-      { label: "Approval Center", href: "/admin/approvals", icon: ClipboardCheck },
+      { label: "Approval Center", href: "/admin/approvals", icon: ClipboardCheck, badge: "pendingApprovals" },
     ],
   },
   {
     title: "System",
     links: [
+      { label: "Credits & Billing", href: "/admin/credits", icon: Coins },
       { label: "API Keys", href: "/admin/api-keys", icon: KeyRound },
       { label: "System Logs", href: "/admin/logs", icon: ScrollText },
       { label: "Permissions", href: "/admin/permissions", icon: ShieldCheck },

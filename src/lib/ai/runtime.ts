@@ -159,10 +159,14 @@ export type AiCompletionResult = {
   latencyMs: number;
 };
 
+type ChatMessageInput = { role: "user" | "assistant"; content: string };
+
 type AdapterArgs = {
   cfg: AiRuntimeConfig;
   system: string;
   prompt: string;
+  /** full conversation (chat dock); when provided, adapters use it instead of system+prompt */
+  messages?: ChatMessageInput[];
   maxTokens?: number;
   temperature?: number;
   network: boolean;
@@ -193,7 +197,7 @@ function readApiError(body: unknown, status: number): string {
 
 /** OpenAI chat-completions wire protocol (also used by OpenRouter, DeepSeek, MiniMax...) */
 async function openaiAdapter(args: AdapterArgs): Promise<{ text: string; usage: AiCompletionUsage }> {
-  const { cfg, system, prompt, maxTokens, temperature, network } = args;
+  const { cfg, system, prompt, maxTokens, temperature, network, messages } = args;
   if (!cfg.baseUrl) throw new Error("Base URL is not configured for this provider");
 
   const model = network && cfg.preset.id === "openrouter" ? `${cfg.model}:online` : cfg.model;
@@ -208,7 +212,7 @@ async function openaiAdapter(args: AdapterArgs): Promise<{ text: string; usage: 
 
   const body: Record<string, unknown> = {
     model,
-    messages: [
+    messages: messages ?? [
       { role: "system", content: system },
       { role: "user", content: prompt },
     ],
@@ -248,7 +252,7 @@ async function openaiAdapter(args: AdapterArgs): Promise<{ text: string; usage: 
 
 /** Anthropic messages wire protocol */
 async function anthropicAdapter(args: AdapterArgs): Promise<{ text: string; usage: AiCompletionUsage }> {
-  const { cfg, system, prompt, maxTokens, network } = args;
+  const { cfg, system, prompt, maxTokens, network, messages } = args;
   if (!cfg.baseUrl) throw new Error("Base URL is not configured for this provider");
 
   const headers: Record<string, string> = {
@@ -261,7 +265,7 @@ async function anthropicAdapter(args: AdapterArgs): Promise<{ text: string; usag
     model: cfg.model,
     max_tokens: typeof maxTokens === "number" && maxTokens > 0 ? maxTokens : 2048,
     system,
-    messages: [{ role: "user", content: prompt }],
+    messages: messages ?? [{ role: "user", content: prompt }],
   };
   if (network) {
     // Anthropic server-side web search tool — the model can query the live web
@@ -303,13 +307,15 @@ async function anthropicAdapter(args: AdapterArgs): Promise<{ text: string; usag
 }
 
 /** Built-in sandbox SDK adapter (no external account; usage estimated) */
-async function builtinAdapter(args: Pick<AdapterArgs, "system" | "prompt">): Promise<{ text: string; usage: AiCompletionUsage }> {
+async function builtinAdapter(args: Pick<AdapterArgs, "system" | "prompt" | "messages">): Promise<{ text: string; usage: AiCompletionUsage }> {
   const zai = await getZAI();
   const completion = await zai.chat.completions.create({
-    messages: [
-      { role: "assistant", content: args.system },
-      { role: "user", content: args.prompt },
-    ],
+    messages: args.messages
+      ? [{ role: "assistant", content: args.system }, ...args.messages]
+      : [
+          { role: "assistant", content: args.system },
+          { role: "user", content: args.prompt },
+        ],
     thinking: { type: "disabled" },
   });
   const text = completion.choices[0]?.message?.content ?? "";
@@ -331,6 +337,8 @@ async function builtinAdapter(args: Pick<AdapterArgs, "system" | "prompt">): Pro
 export type RunAiCompletionOptions = {
   system: string;
   prompt: string;
+  /** full conversation for chat-style operations (overrides prompt) */
+  messages?: { role: "user" | "assistant"; content: string }[];
   /** free-form label recorded in the usage ledger, e.g. "agent:news_research" */
   operation: string;
   maxTokens?: number;
@@ -356,11 +364,11 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
     let text: string;
     let usage: AiCompletionUsage;
     if (cfg.preset.isBuiltin) {
-      ({ text, usage } = await builtinAdapter({ system: opts.system, prompt: opts.prompt }));
+      ({ text, usage } = await builtinAdapter({ system: opts.system, prompt: opts.prompt, messages: opts.messages }));
     } else if (cfg.flavor === "anthropic") {
-      ({ text, usage } = await anthropicAdapter({ cfg, system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
+      ({ text, usage } = await anthropicAdapter({ cfg, system: opts.system, prompt: opts.prompt, messages: opts.messages, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
     } else {
-      ({ text, usage } = await openaiAdapter({ cfg, system: opts.system, prompt: opts.prompt, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
+      ({ text, usage } = await openaiAdapter({ cfg, system: opts.system, prompt: opts.prompt, messages: opts.messages, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
     }
     const latencyMs = Date.now() - started;
     const cost = estimateAiCost(model, usage.promptTokens, usage.completionTokens, pricingFromCache(cfg.modelsCache));

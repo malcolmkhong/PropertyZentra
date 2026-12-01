@@ -225,12 +225,31 @@ export function WorkflowsManager({
   }
 
   async function runNow(row: WorkflowRow) {
+    setBusyId(row.id);
     try {
-      await apiJson(`/api/admin/workflows/${row.id}/run`, { method: "POST" });
-      toast.success(`Run request sent: ${row.name}`);
-    } catch {
-      // The run endpoint belongs to the execution coordinator; respond gracefully when absent.
-      toast.info("Execution engine starting...", { description: `${row.name} — coordinator wiring in progress` });
+      const data = await apiJson<{ ok: boolean; run: { id: string; status: string; itemsCreated: number; summary: string; error?: string } }>(
+        `/api/admin/workflows/${row.id}/run`,
+        { method: "POST" }
+      );
+      const run = data.run;
+      if (run.status === "FAILED") {
+        toast.error(`${row.name} run failed`, {
+          description: run.error ?? "All steps failed — see run history for the full trace.",
+        });
+      } else if (run.status === "PARTIAL") {
+        toast.warning(`${row.name} finished with partial success`, { description: run.summary });
+      } else {
+        toast.success(`${row.name} finished`, { description: run.summary });
+      }
+      await load();
+    } catch (e) {
+      // Surface the REAL backend error instead of a fake "in progress" message.
+      toast.error(`${row.name} run failed`, {
+        description: e instanceof Error ? e.message : "Unknown error",
+        action: { label: "System Logs", onClick: () => { window.location.href = "/admin/logs"; } },
+      });
+    } finally {
+      setBusyId(null);
     }
   }
 

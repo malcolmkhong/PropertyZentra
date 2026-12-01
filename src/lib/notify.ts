@@ -1,59 +1,44 @@
+/**
+ * Notification helper — creates user-scoped Notification rows.
+ * Used by the AI automation engine to surface failures so admins never have
+ * to discover problems by accident ("有问题我也不知道" fix).
+ */
 import { db } from "@/lib/db";
 
-export type NotificationType = "ENQUIRY" | "APPOINTMENT" | "LISTING" | "ACCOUNT" | "SYSTEM";
-
-/**
- * Which User preference flag governs each notification category.
- * SYSTEM events (platform/automation notices) are always delivered.
- */
-const PREF_BY_TYPE: Record<NotificationType, "notifyEnquiry" | "notifyAppointment" | "notifyListing" | "notifyAccount" | null> = {
-  ENQUIRY: "notifyEnquiry",
-  APPOINTMENT: "notifyAppointment",
-  LISTING: "notifyListing",
-  ACCOUNT: "notifyAccount",
-  SYSTEM: null,
-};
-
-/**
- * In-portal notification. Every cross-portal event that a user/agent should
- * know about goes through here (new enquiry, appointment status change,
- * listing moderation result, account decisions...).
- *
- * Granular preferences are enforced centrally here — call sites never need to
- * check them. A user who opted out of a category simply does not receive it
- * (e.g. notifyEnquiry=false suppresses ENQUIRY notifications).
- */
-export async function notifyUser(
-  userId: string,
-  n: { type: NotificationType; title: string; body?: string; link?: string }
-) {
-  if (!userId) return;
+export async function notifyAdmins(title: string, body: string | null, link?: string): Promise<void> {
   try {
-    const prefKey = PREF_BY_TYPE[n.type];
-    if (prefKey) {
-      const prefs = await db.user.findUnique({
-        where: { id: userId },
-        select: { notifyEnquiry: true, notifyAppointment: true, notifyListing: true, notifyAccount: true },
-      });
-      if (prefs && prefs[prefKey] === false) return; // opted out of this category
-    }
-    await db.notification.create({
-      data: {
-        userId,
-        type: n.type,
-        title: n.title,
-        body: n.body ?? null,
-        link: n.link ?? null,
-      },
+    const admins = await db.user.findMany({
+      where: { role: "ADMIN", status: "ACTIVE" },
+      select: { id: true },
     });
-  } catch (e) {
-    console.error("[notify] failed to create notification:", e);
+    if (admins.length === 0) return;
+    await db.notification.createMany({
+      data: admins.map((a) => ({
+        userId: a.id,
+        type: "SYSTEM",
+        title: title.slice(0, 180),
+        body: body ? body.slice(0, 500) : null,
+        link: link ?? null,
+      })),
+    });
+  } catch {
+    // notifications must never break the calling flow
   }
 }
 
-export async function notifyMany(
-  userIds: string[],
-  n: { type: NotificationType; title: string; body?: string; link?: string }
-) {
-  await Promise.all(userIds.filter(Boolean).map((id) => notifyUser(id, n)));
+/** Notify a single user (fire-and-forget, never throws). */
+export async function notifyUser(userId: string, title: string, body: string | null, link?: string): Promise<void> {
+  try {
+    await db.notification.create({
+      data: {
+        userId,
+        type: "SYSTEM",
+        title: title.slice(0, 180),
+        body: body ? body.slice(0, 500) : null,
+        link: link ?? null,
+      },
+    });
+  } catch {
+    // ignore
+  }
 }

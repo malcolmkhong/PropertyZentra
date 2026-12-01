@@ -52,7 +52,6 @@ const STATUS_BADGE: Record<string, string> = {
   ERROR: "border-transparent bg-destructive text-white",
 };
 
-const RUN_URL_NOTE = "Execution engine registering — coordinator wiring in progress";
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
@@ -90,7 +89,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
     if (Number.isNaN(cost) || cost < 0) { toast.error("Cost limit must be a non-negative number"); return; }
     setSavingCfg(true);
     try {
-      const data = await apiJson<{ item: AgentRow }>(`/api/admin/ai-agents/${configuring.key}`, {
+      const data = await apiJson<{ item: AgentRow }>(`/api/admin/copilots/${configuring.key}`, {
         method: "PATCH",
         body: JSON.stringify({ instructions: cfgInstructions, model: cfgModel.trim() || "glm-4.6", costLimitUsd: cost }),
       });
@@ -107,7 +106,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
   async function setStatus(a: AgentRow, status: string) {
     setBusyKey(a.key);
     try {
-      const data = await apiJson<{ item: AgentRow }>(`/api/admin/ai-agents/${a.key}`, {
+      const data = await apiJson<{ item: AgentRow }>(`/api/admin/copilots/${a.key}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
@@ -121,14 +120,26 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
   }
 
   async function runNow(a: AgentRow) {
+    setBusyKey(a.key);
     try {
-      await apiJson(`/api/admin/ai-agents/${a.key}/run`, { method: "POST" });
-      toast.success(`Run request sent to ${a.name}`);
-    } catch {
-      // Run endpoints are owned by the execution coordinator — respond gracefully when absent.
-      toast.info(`Execution engine registering — coordinator wiring in progress (${a.key})`, {
-        description: "Agent runs are dispatched by the backend engine; results land in System Logs and the Approval Center.",
+      const data = await apiJson<{ ok: boolean; items: number; logs: { message: string; level: string }[] }>(
+        `/api/admin/copilots/${a.key}/run`,
+        { method: "POST" }
+      );
+      const firstMsg = [...data.logs].reverse().find((l) => l.message)?.message;
+      toast.success(`${a.name} finished: ${data.items} item(s) produced`, {
+        description: firstMsg ?? "Output is queued in the Approval Center; full trace is in System Logs.",
       });
+      const refreshed = await apiJson<{ items: AgentRow[] }>("/api/admin/copilots?pageSize=100");
+      setAgents(refreshed.items);
+    } catch (e) {
+      // Surface the REAL backend error (provider missing, cost limit reached, paused...)
+      toast.error(`${a.name} run failed`, {
+        description: e instanceof Error ? e.message : "Unknown error",
+        action: { label: "System Logs", onClick: () => { window.location.href = "/admin/logs"; } },
+      });
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -136,8 +147,8 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
     return (
       <EmptyState
         icon={Bot}
-        title="No agents registered"
-        description="Agent definitions come from the platform seed. Re-run the seed via the server terminal to restore them."
+        title="No copilots registered"
+        description="Copilot definitions come from the platform seed. Re-run the seed via the server terminal to restore them."
       />
     );
   }
@@ -147,7 +158,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
       {/* Summary chips */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="gap-1.5 border-transparent bg-muted text-muted-foreground">
-          {agents.length} agents
+          {agents.length} copilots
         </Badge>
         <Badge variant="outline" className={STATUS_BADGE.IDLE}>Idle: {counts.IDLE}</Badge>
         <Badge variant="outline" className={STATUS_BADGE.RUNNING}>Running: {counts.RUNNING}</Badge>
@@ -159,7 +170,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
       <Alert className="border-bronze-100 bg-bronze-50/60">
         <Bot className="h-4 w-4 text-bronze-dark" />
         <AlertDescription className="text-sm text-bronze-dark">
-          Agents execute real research via the backend engine; runs are logged to System Logs and content lands in the Approval Center.
+          Each copilot runs real research via the backend engine (web search + LLM). Output is queued in the Approval Center for human review before anything is published. Full traces are in System Logs.
         </AlertDescription>
       </Alert>
 
@@ -216,24 +227,31 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
                   <Button variant="outline" size="sm" className="h-8" onClick={() => openConfigure(a)}>
                     <Settings2 className="h-3.5 w-3.5" /> Configure
                   </Button>
-                  {isRunning ? (
-                    <Button variant="outline" size="sm" className="h-8" disabled={busyKey === a.key} onClick={() => setStatus(a, "PAUSED")}>
-                      {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pause className="h-3.5 w-3.5" />} Pause
+                  {a.status === "PAUSED" ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      disabled={busyKey === a.key}
+                      onClick={() => setStatus(a, "IDLE")}
+                    >
+                      {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                      Resume
                     </Button>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
                       className="h-8"
-                      disabled={busyKey === a.key}
-                      onClick={() => setStatus(a, "RUNNING")}
+                      disabled={busyKey === a.key || isRunning}
+                      onClick={() => setStatus(a, "PAUSED")}
                     >
-                      {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                      {a.status === "PAUSED" ? "Resume" : "Start"}
+                      {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pause className="h-3.5 w-3.5" />}
+                      Pause
                     </Button>
                   )}
-                  <Button variant="outline" size="sm" className="h-8 text-bronze-dark hover:bg-bronze-50" onClick={() => runNow(a)}>
-                    <PlayCircle className="h-3.5 w-3.5" /> Run now
+                  <Button variant="outline" size="sm" className="h-8 text-bronze-dark hover:bg-bronze-50" disabled={busyKey === a.key} onClick={() => runNow(a)}>
+                    {busyKey === a.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />} Run now
                   </Button>
                 </div>
               </CardContent>
@@ -248,7 +266,7 @@ export function AgentsManager({ initialItems }: { initialItems: AgentRow[] }) {
           <DialogHeader>
             <DialogTitle className="font-serif">Configure: {configuring?.name}</DialogTitle>
             <DialogDescription>
-              Instructions guide the agent&apos;s behaviour, model selects the inference engine, and the cost limit caps spend per month.
+              Instructions guide the copilot&apos;s behaviour, model selects the inference engine, and the cost limit caps spend per month.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">

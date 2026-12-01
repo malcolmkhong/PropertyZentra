@@ -43,6 +43,10 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  // Credit balance in sen (RM 0.01 units) — spent by AI chat usage, topped up
+  // via admin allocation or payment gateways (Stripe / iPay88).
+  credits            Int      @default(0)
+
   listings            Property[]      @relation("AgentProperties")
   savedProperties     SavedProperty[]
   savedAreas          SavedArea[]
@@ -57,6 +61,9 @@ model User {
   leads               Lead[]          @relation("AgentLeads")
   apiKeys             ApiKey[]
   apiSubscription     ApiSubscription?
+  creditTransactions  CreditTransaction[]
+  paymentOrders       PaymentOrder[]
+  chatSessions        ChatSession[]
 
   @@index([role])
   @@index([agentStatus])
@@ -735,4 +742,78 @@ model ApiRequestLog {
 
   @@index([keyId, createdAt])
   @@index([createdAt])
+}
+
+// ============ AI Chat: sessions and messages (90-day retention) ============
+// One assistant dock shared by ADMIN / AGENT / USER. Sessions belong to their
+// user and never cross accounts; role decides the tool whitelist.
+
+model ChatSession {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String        @default("New chat")
+  language      String        @default("en") // en | zh | ms
+  messageCount  Int           @default(0)
+  lastMessageAt DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  messages      ChatMessage[]
+
+  @@index([userId, lastMessageAt])
+}
+
+// meta: JSON — { tokens, costUsd, costSen, model, tools: [{tool, title, input, output, error, approvalId}], trace }
+model ChatMessage {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String // USER | ASSISTANT | SYSTEM
+  content   String
+  meta      String?
+  createdAt DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+// ============ Credits (sen = RM 0.01) ============
+// Append-only ledger; User.credits holds the authoritative balance that is
+// updated in the same transaction as each ledger row.
+
+model CreditTransaction {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta        Int // +top-up / -usage (sen)
+  balanceAfter Int
+  reason       String // CHAT_USAGE | ADMIN_ADJUST | PURCHASE | WELCOME_GRANT | REFUND | PAYMENT_FAILED
+  note         String?
+  orderId      String? // PaymentOrder.id when from a gateway purchase
+  actorId      String? // admin User.id for ADMIN_ADJUST, null for system
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([reason, createdAt])
+}
+
+// One purchase attempt through Stripe Checkout or an iPay88 form post.
+// Status flips to PAID only after signature-verified webhook/callback.
+model PaymentOrder {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gateway     String // STRIPE | IPAY88
+  reference   String    @unique // our RefNo / Stripe order reference
+  amountSen   Int // gross amount in sen (e.g. RM 50.00 = 5000)
+  creditsSen  Int // credits granted on success
+  currency    String    @default("MYR")
+  status      String    @default("PENDING") // PENDING | PAID | FAILED | CANCELLED | EXPIRED
+  providerRef String? // Stripe session id / iPay88 TxnId
+  failureNote String?
+  meta        String? // raw webhook/callback payload preserved unmodified (audit)
+  createdAt   DateTime  @default(now())
+  paidAt      DateTime?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

@@ -6,18 +6,17 @@ import {
   Bot,
   Building2,
   ChevronDown,
+  Coins,
   Database,
   Loader2,
   RotateCcw,
   Save,
   ScrollText,
+  ShieldCheck,
   TriangleAlert,
   Workflow,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
 } from "@/components/ui/collapsible";
@@ -32,9 +31,12 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AI_SETTING_KEYS } from "@/lib/ai-providers";
 import { MAP_SETTING_KEYS } from "@/lib/map-providers";
+import { MATRIX_SETTING_KEY } from "@/lib/ai/permission-catalog";
 import { AiProviderSection } from "./ai-provider-section";
 import { HeroImageField } from "./hero-image-field";
 import { MapProviderField } from "./map-provider-field";
+import { PaymentsSection } from "./payments-section";
+import { AiPermissionsSection } from "./ai-permissions-section";
 
 export type SettingRow = {
   key: string;
@@ -44,10 +46,7 @@ export type SettingRow = {
   updatedAt: string;
 };
 
-const SWITCH_KEYS = new Set(["aiAutoPublish"]);
-const NUMBER_KEYS = new Set(["listingExpiryDays", "featuredSlots"]);
-/** rows rendered by the hero upload cards, never as generic inputs */
-const HERO_KEYS = new Set(["heroImage", "heroImageSecondary"]);
+import { SettingField as SettingFieldBase } from "./setting-field";
 
 type SectionDef = {
   id: string;
@@ -55,9 +54,15 @@ type SectionDef = {
   description: string;
   icon: ComponentType<{ className?: string }>;
   keys: string[];
-  custom: "ai" | "maps" | "hero" | null;
+  custom: "ai" | "maps" | "hero" | "payments" | "ai-permissions" | null;
   defaultOpen: boolean;
 };
+
+const PAYMENT_KEYS = [
+  "creditsEnabled", "creditsWelcomeGrantSen", "creditsUsdToMyrRate", "creditsExemptRoles", "creditsPackagesSen",
+  "paymentsStripeEnabled", "paymentsStripeSecretKey", "paymentsStripePublishableKey", "paymentsStripeWebhookSecret",
+  "paymentsIpay88Enabled", "paymentsIpay88MerchantCode", "paymentsIpay88MerchantKey", "paymentsIpay88Sandbox",
+];
 
 /** Sections define the layout; any DB row whose key is not listed falls back to General. */
 const SECTION_DEFS: SectionDef[] = [
@@ -69,6 +74,15 @@ const SECTION_DEFS: SectionDef[] = [
     keys: [...AI_SETTING_KEYS],
     custom: "ai",
     defaultOpen: true,
+  },
+  {
+    id: "ai-permissions",
+    title: "AI permissions",
+    description: "What the AI may do: allowed, approval required, or not allowed — enforced on the backend",
+    icon: ShieldCheck,
+    keys: [MATRIX_SETTING_KEY],
+    custom: "ai-permissions",
+    defaultOpen: false,
   },
   {
     id: "automation",
@@ -106,15 +120,22 @@ const SECTION_DEFS: SectionDef[] = [
     custom: "maps",
     defaultOpen: false,
   },
+  {
+    id: "credits",
+    title: "Credits & payments",
+    description: "Credit policy, Stripe and iPay88 gateway credentials",
+    icon: Coins,
+    keys: [...PAYMENT_KEYS],
+    custom: "payments",
+    defaultOpen: false,
+  },
 ];
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
+const SECRET_KEYS = new Set(["paymentsStripeSecretKey", "paymentsStripeWebhookSecret", "paymentsIpay88MerchantKey", "aiApiKey"]);
+/** rows rendered by the hero upload cards, never as generic inputs */
+const HERO_KEYS = new Set(["heroImage", "heroImageSecondary"]);
 
+/** Compatibility wrapper over the shared SettingField. */
 function SettingField({
   row,
   value,
@@ -124,50 +145,22 @@ function SettingField({
   value: string;
   onChange: (v: string) => void;
 }) {
-  if (SWITCH_KEYS.has(row.key)) {
-    const checked = value === "true";
-    return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-3">
-        <div>
-          <Label htmlFor={`set-${row.key}`} className="cursor-pointer text-sm">{row.label ?? row.key}</Label>
-          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{row.key}</p>
-        </div>
-        <Switch
-          id={`set-${row.key}`}
-          checked={checked}
-          onCheckedChange={(v) => onChange(v ? "true" : "false")}
-        />
-      </div>
-    );
-  }
-  if (NUMBER_KEYS.has(row.key)) {
-    return (
-      <div className="grid gap-1.5">
-        <Label htmlFor={`set-${row.key}`}>{row.label ?? row.key}</Label>
-        <Input
-          id={`set-${row.key}`}
-          type="number"
-          min={0}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full md:w-48"
-        />
-        <p className="font-mono text-[11px] text-muted-foreground">{row.key}</p>
-      </div>
-    );
-  }
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={`set-${row.key}`}>{row.label ?? row.key}</Label>
-      <Input
-        id={`set-${row.key}`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(row.key === "dataDisclaimer" ? "font-mono text-xs" : "")}
-      />
-      <p className="font-mono text-[11px] text-muted-foreground">{row.key}</p>
-    </div>
+    <SettingFieldBase
+      rowKey={row.key}
+      label={row.label ?? row.key}
+      value={value}
+      onChange={onChange}
+      secret={SECRET_KEYS.has(row.key)}
+    />
   );
+}
+
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
 }
 
 function SectionShell({
@@ -350,6 +343,13 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
                   syncValue={syncValue}
                   dirty={sectionDirty.length > 0}
                 />
+              ) : def.custom === "ai-permissions" ? (
+                <AiPermissionsSection
+                  value={values[MATRIX_SETTING_KEY] ?? "{}"}
+                  onChange={(v) => setValue(MATRIX_SETTING_KEY, v)}
+                />
+              ) : def.custom === "payments" ? (
+                <PaymentsSection rows={rows.map((r) => ({ key: r.key, label: r.label }))} values={values} setValue={setValue} />
               ) : def.custom === "hero" ? (
                 <div className="flex flex-col gap-4">
                   <HeroImageField

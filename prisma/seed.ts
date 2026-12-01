@@ -792,6 +792,48 @@ async function main() {
     agents: await db.aiAgent.count(), sources: await db.researchSource.count(),
     workflows: await db.workflow.count(), approvals: await db.approval.count(), logs: await db.systemLog.count(),
   };
+
+  // ================= AI feature settings + welcome credits =================
+  // Credit rows (welcome grant per account + feature defaults) — keep inline
+  // (seed runs outside the Next.js module resolution, so avoid @/ imports).
+  const featureSettings: { key: string; value: string; group: string; label: string }[] = [
+    { key: "creditsEnabled", value: "true", group: "credits", label: "Credit system enabled" },
+    { key: "creditsWelcomeGrantSen", value: "500", group: "credits", label: "Welcome grant (sen)" },
+    { key: "creditsUsdToMyrRate", value: "4.70", group: "credits", label: "USD→MYR rate for usage billing" },
+    { key: "creditsExemptRoles", value: "ADMIN", group: "credits", label: "Roles exempt from deduction (comma separated)" },
+    { key: "creditsPackagesSen", value: "500:500,2000:2000,5000:4500,10000:8500", group: "credits", label: "Credit packages (creditsSen:priceSen, comma separated)" },
+    { key: "paymentsStripeEnabled", value: "false", group: "credits", label: "Stripe enabled" },
+    { key: "paymentsStripeSecretKey", value: "", group: "credits", label: "Stripe secret key (sk_...)" },
+    { key: "paymentsStripePublishableKey", value: "", group: "credits", label: "Stripe publishable key (pk_...)" },
+    { key: "paymentsStripeWebhookSecret", value: "", group: "credits", label: "Stripe webhook signing secret (whsec_...)" },
+    { key: "paymentsIpay88Enabled", value: "false", group: "credits", label: "iPay88 enabled" },
+    { key: "paymentsIpay88MerchantCode", value: "", group: "credits", label: "iPay88 merchant code" },
+    { key: "paymentsIpay88MerchantKey", value: "", group: "credits", label: "iPay88 merchant key" },
+    { key: "paymentsIpay88Sandbox", value: "true", group: "credits", label: "iPay88 sandbox mode" },
+  ];
+  const WELCOME_SEN = 500;
+  for (const s of featureSettings) {
+    await db.setting.upsert({ where: { key: s.key }, update: {}, create: s });
+  }
+  const matrixKey = "aiPermissionMatrix";
+  const defaultMatrix: Record<string, string> = {};
+  for (const id of ["A1","B1","C1","D1","E1","F1","G1","H1","I1","J1","K1","L1","M1","N1","O1","P1","R1","S1","T1","U1","V1"]) defaultMatrix[id] = "ALLOWED";
+  for (const id of ["A2","A3","A4","B2","B3","B4","C2","C3","D2","E2","F2","G2","G3","G4","H2","H3","H4","K2","K3","L2","L3","M2","N2","O2","P3","P4","Q1","Q2","Q3","Q4","R2","S2","S4","T2","U2","W1"]) defaultMatrix[id] = "APPROVAL";
+  for (const id of ["A5","A6","B5","C4","D3","D4","E3","F3","G5","H5","I2","I3","I4","J2","J3","K4","L4","M3","N3","O3","P2","P5","S3","T3","U3","V2","V3","V4","V5","W2","W3","X1","X2","X3"]) defaultMatrix[id] = "FORBIDDEN";
+  await db.setting.upsert({
+    where: { key: matrixKey },
+    update: {},
+    create: { key: matrixKey, value: JSON.stringify(defaultMatrix), group: "ai", label: "AI permission matrix" },
+  });
+  for (const u of await db.user.findMany({ select: { id: true, credits: true } })) {
+    if (u.credits > 0) continue;
+    await db.user.update({ where: { id: u.id }, data: { credits: WELCOME_SEN } });
+    await db.creditTransaction.create({
+      data: { userId: u.id, delta: WELCOME_SEN, balanceAfter: WELCOME_SEN, reason: "WELCOME_GRANT", note: "Welcome credit" },
+    });
+  }
+  counts.users = await db.user.count();
+
   console.log("Seed complete:", JSON.stringify(counts));
 }
 

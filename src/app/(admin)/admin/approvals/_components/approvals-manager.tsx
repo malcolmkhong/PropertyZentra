@@ -29,7 +29,7 @@ export type ApprovalRow = {
   resolvedBy: string | null;
 };
 
-const TYPES = ["PROPERTY", "PROJECT", "BLOG", "NEWS", "TRANSACTION", "MARKET_DATA"];
+const TYPES = ["PROPERTY", "PROJECT", "BLOG", "NEWS", "TRANSACTION", "MARKET_DATA", "AI_ACTION"];
 
 const HINTS: Record<string, { approve: string; reject: string }> = {
   PROPERTY: {
@@ -56,6 +56,10 @@ const HINTS: Record<string, { approve: string; reject: string }> = {
     approve: "Approving records this statistics batch as verified.",
     reject: "Rejecting records the decision; no data change.",
   },
+  AI_ACTION: {
+    approve: "Approving executes the AI's requested action immediately and reports the result to the requester.",
+    reject: "Rejecting cancels the request — nothing is executed.",
+  },
 };
 
 const STATUS_BADGE: Record<string, string> = {
@@ -63,6 +67,33 @@ const STATUS_BADGE: Record<string, string> = {
   APPROVED: "border-transparent bg-emerald-700 text-white",
   REJECTED: "border-transparent bg-muted text-muted-foreground",
 };
+
+const TYPE_BADGE: Record<string, string> = {
+  AI_ACTION: "border-transparent bg-bronze text-charcoal",
+};
+
+function PayloadViewer({ payload, type }: { payload: string | null; type: string }) {
+  const [open, setOpen] = useState(false);
+  if (type !== "AI_ACTION" || !payload) return null;
+  let pretty = payload;
+  try { pretty = JSON.stringify(JSON.parse(payload), null, 2); } catch { /* keep raw */ }
+  return (
+    <div className="rounded-md border bg-muted/40">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+      >
+        Technical details — exact tool request (raw, unmodified)
+        <span>{open ? "−" : "+"}</span>
+      </button>
+      {open && (
+        <pre className="max-h-56 overflow-auto scrollbar-thin border-t px-3 py-2 font-mono text-[11px] leading-relaxed">{pretty}</pre>
+      )}
+    </div>
+  );
+}
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
@@ -88,7 +119,7 @@ function ApprovalCard({
     <Card className="rounded-lg border bg-card shadow-sm">
       <CardContent className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="border-transparent bg-charcoal text-white">{labelize(item.type)}</Badge>
+          <Badge variant="outline" className={cn("border-transparent bg-charcoal text-white", TYPE_BADGE[item.type])}>{labelize(item.type)}</Badge>
           <Badge variant="outline" className={STATUS_BADGE[item.status]}>{labelize(item.status)}</Badge>
           <Badge variant="outline" className="gap-1 font-mono text-[11px]">
             <Bot className="h-3 w-3" /> {item.submittedBy}
@@ -115,6 +146,8 @@ function ApprovalCard({
             {hint.approve} {hint.reject}
           </p>
         )}
+
+        <PayloadViewer payload={item.payload} type={item.type} />
 
         <div className="grid gap-1.5">
           <label htmlFor={`notes-${item.id}`} className="text-xs font-medium text-muted-foreground">Reviewer notes</label>

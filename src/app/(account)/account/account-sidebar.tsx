@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSignOutToHome } from "@/lib/use-signout";
-import { User, Heart, BookmarkCheck, Bell, LogOut, LayoutDashboard, Inbox, CalendarClock, Building2 } from "lucide-react";
+import { User, Heart, BookmarkCheck, Bell, LogOut, LayoutDashboard, Inbox, CalendarClock, Building2, Coins } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -14,6 +14,7 @@ const LINKS = [
   { label: "My Enquiries", href: "/account/enquiries", icon: Inbox },
   { label: "Viewing Requests", href: "/account/viewings", icon: CalendarClock },
   { label: "Notifications", href: "/account/notifications", icon: Bell },
+  { label: "AI Credits", href: "/account/credits", icon: Coins },
 ];
 
 export function AccountSidebar({ name, email, role, agentStatus }: { name: string; email: string; role: string; agentStatus?: string }) {

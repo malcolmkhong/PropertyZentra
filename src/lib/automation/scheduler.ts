@@ -48,6 +48,17 @@ export function startScheduler() {
           })
           .catch(() => {});
       }
+      // 90-day chat retention: purge old messages + empty sessions daily (every 1440 ticks)
+      if (ticks % 1440 === 7) {
+        const cutoff = new Date(Date.now() - 90 * 24 * 3600 * 1000);
+        try {
+          const oldSessions = await db.chatSession.findMany({ where: { lastMessageAt: { lt: cutoff } }, select: { id: true } });
+          await db.chatMessage.deleteMany({ where: { sessionId: { in: oldSessions.map((s) => s.id) } } });
+          await db.chatSession.deleteMany({ where: { id: { in: oldSessions.map((s) => s.id) } } });
+        } catch {
+          // retention is best-effort
+        }
+      }
     } catch {
       // scheduler must never crash the process
     }

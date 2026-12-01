@@ -83,6 +83,39 @@ export async function PUT(req: NextRequest) {
           return "aiModelsCache must be valid JSON";
         }
       },
+      aiPermissionMatrix: (v) => {
+        if (v.length > 20_000) return "aiPermissionMatrix exceeds 20k characters";
+        try {
+          const parsed = JSON.parse(v || "{}") as Record<string, unknown>;
+          for (const [k, val] of Object.entries(parsed)) {
+            if (val !== "ALLOWED" && val !== "APPROVAL" && val !== "FORBIDDEN") {
+              return `aiPermissionMatrix has invalid decision "${String(val)}" for ${k}`;
+            }
+          }
+          return null;
+        } catch {
+          return "aiPermissionMatrix must be valid JSON";
+        }
+      },
+      creditsUsdToMyrRate: (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 && n < 100 ? null : "creditsUsdToMyrRate must be a positive number below 100";
+      },
+      creditsWelcomeGrantSen: (v) => {
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 0 && n <= 100_000_000 ? null : "creditsWelcomeGrantSen must be a non-negative integer (sen)";
+      },
+      creditsExemptRoles: (v) => (/^[A-Z_,\s]*$/.test(v) ? null : "creditsExemptRoles must be a comma-separated list of roles (ADMIN, AGENT, USER)"),
+      creditsPackagesSen: (v) => {
+        if (v.trim() === "") return null;
+        for (const pair of v.split(",")) {
+          const parts = pair.trim().split(":");
+          if (parts.length !== 2 || !Number.isInteger(Number(parts[0])) || !Number.isInteger(Number(parts[1]))) {
+            return "creditsPackagesSen must be comma-separated creditsSen:priceSen integer pairs";
+          }
+        }
+        return null;
+      },
     };
     for (const item of requested) {
       const violation = perKeyValidators[item.key]?.(item.value);
