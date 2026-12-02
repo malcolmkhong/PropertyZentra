@@ -173,6 +173,21 @@ export default async function HomePage() {
           ) : null}
           <div className="absolute inset-0 bg-gradient-to-r from-charcoal/95 via-charcoal/75 to-charcoal/30" />
         </div>
+        {/* Agent cutout — sits just above the hero image layer (z-0 vs -z-10 background),
+            below the text content. Decorative, hidden below lg so content keeps full width. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 z-0 hidden w-[34%] max-w-[520px] select-none lg:block [mask-image:linear-gradient(to_right,transparent,black_14%)]"
+        >
+          <Image
+            src="/uploads/hero-agent-cutout.webp"
+            alt=""
+            fill
+            priority
+            sizes="(min-width: 1024px) 34vw, 0vw"
+            className="object-contain object-bottom"
+          />
+        </div>
         <div className="mx-auto flex min-h-[520px] w-full max-w-7xl flex-col justify-center px-4 py-14 lg:px-8">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bronze-light sm:text-xs">
             Malaysian subsale property intelligence
