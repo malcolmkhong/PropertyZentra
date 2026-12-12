@@ -1,0 +1,384 @@
+/**
+ * One chat turn of an assistant, around the engine (DESIGN F4/F5/F6) — used by POST /api/ai/chat:
+ *
+ *   prepareChatTurn   request → assistant (eligibility, on/off) → session (same user AND assistant)
+ *                     → model (user's choice / remembered choice / default, Auto per message, with
+ *                     reasons) → billing (assistant price → platform price; exempt roles and free
+ *                     assistants pay nothing; 402 before the turn when the balance is too low)
+ *                     → history (+ current state of its cards) → the user's message is stored
+ *   completeChatTurn  runChatTurn with the profile and the chosen model (its own provider) → charge
+ *                     tokens × that model's price → reply with per-message usage columns, session
+ *                     totals and the cards it prepared; its GenUI blocks are stored with it
+ *                     (ChatBlock rows, meta.ui) and returned as `blocks`. Never throws: failures become a stored,
+ *                     friendly failure reply and an error outcome.
+ */
+import { db } from "@/lib/core/db";
+import { ChatTurnError, runChatTurn, type ChatLanguage, type ChatTurnDeps, type ChatTurnEvent, type RunChatTurnInput } from "@/lib/ai/chat-engine";
+import { historyActionIds, latestReplyWithBlocks, type ActionStates, type StoredChatMessage } from "@/lib/ai/chat-history";
+import { clientBlock } from "@/lib/ai/chat-blocks";
+import { replyUiMeta } from "@/lib/genui/present";
+import { blocksForMessages, saveTurnBlocks } from "@/lib/genui/store";
+import { resolveBlockContext } from "@/lib/genui/interactions";
+import type { BlockTurnContext } from "@/lib/genui/types";
+import { actorRoleOf, resolveChatAssistant, type ChatAccount } from "@/lib/ai/chat-assistant";
+import { recordUsageCredits } from "@/lib/ai/runtime";
+import { maskSecrets } from "@/lib/ai/tools/executors";
+import { chatBilling } from "@/lib/ai/assistants/billing";
+import { ModelChoiceError, preferredModelOf, resolveModel } from "@/lib/ai/assistants/models";
+import { expireStaleProposals } from "@/lib/ai/assistants/actions";
+import { ACTION_STATES, ASSISTANT_ACTOR_ROLE, type ActionState, type AssistantBilling, type AssistantKey, type AssistantProfile, type ChatUsage, type ModelSelection, type ModelTier, type SessionUsage } from "@/lib/ai/assistants/types";
+import { chargeChatTokens, dailyFreeAllowance, ensureWelcomeGrant, nextFreeReset, type DailyFreeAllowance } from "@/lib/payments/credits";
+import { classifyAiFailure, recordAiFailure, resolveAiIncident } from "@/lib/ai/ai-incident";
+import { chatSendWait } from "@/lib/ai/chat-throttle";
+import { trackRunningTurn } from "@/lib/ai/chat-stop";
+import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
+import { parseObj } from "@/lib/core/format";
+import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
+import { readMemory } from "@/features/memory";
+
+/** Stored messages the engine sees (chat-history.ts replays the latest 14 of them). */
+const HISTORY_LOAD = 20;
+export const GENERIC_FAILURE = "Something went wrong while answering. Please try again.";
+
+/** Body of POST /api/ai/chat. */
+export type ChatTurnRequest = { sessionId?: unknown; message?: unknown; language?: unknown; assistant?: unknown; path?: unknown; model?: unknown; /** BlockTurnContext of a block's prompt action */ context?: unknown };
+
+/** HTTP status and JSON body of a turn — the plain JSON reply, or the last event of the stream. */
+export type TurnOutcome = { status: number; body: Record<string, unknown> };
+
+export type PreparedTurn = {
+  input: Omit<RunChatTurnInput, "onProgress">;
+  account: ChatAccount;
+  key: AssistantKey;
+  profile: AssistantProfile;
+  selection: ModelSelection;
+  billing: AssistantBilling;
+  /** the paying user's daily free messages before this turn (null when the user does not pay) */
+  allowance: DailyFreeAllowance | null;
+  /** this reply is one of today's free messages: not charged, marked meta.usage.free */
+  free: boolean;
+  userMessageId: string;
+};
+
+const fail = (status: number, body: Record<string, unknown>): { outcome: TurnOutcome } => ({ outcome: { status, body } });
+
+function parseLanguage(value: unknown): ChatLanguage {
+  return value === "zh" || value === "ms" ? value : "en";
+}
+
+function splitModelRef(ref: string): { provider: string; model: string } {
+  const separator = ref.indexOf(":");
+  return { provider: ref.slice(0, separator), model: ref.slice(separator + 1) };
+}
+
+/** The tier Auto used for the latest reply of the chat (a short follow-up stays on it). */
+function previousAutoTier(history: StoredChatMessage[]): ModelTier | null {
+  const latest = [...history].reverse().find((message) => message.role === "ASSISTANT" && !parseObj<{ failed?: boolean }>(message.meta, {}).failed);
+  const tier = parseObj<{ usage?: { auto?: { tier?: unknown } } }>(latest?.meta, {}).usage?.auto?.tier;
+  return tier === "fast" || tier === "strong" ? tier : null;
+}
+
+/** Current state of the history's cards (stale proposals expire first). */
+async function historyActionStates(sessionId: string, history: StoredChatMessage[]): Promise<ActionStates> {
+  const ids = historyActionIds(history);
+  if (ids.length === 0) return {};
+  await expireStaleProposals({ chatSessionId: sessionId, id: { in: ids } });
+  const rows = await db.approval.findMany({ where: { id: { in: ids }, chatSessionId: sessionId }, select: { id: true, status: true } });
+  return Object.fromEntries(rows.filter((row) => (ACTION_STATES as readonly string[]).includes(row.status)).map((row) => [row.id, row.status as ActionState]));
+}
+
+function creditsLineFor(billing: AssistantBilling, balanceSen: number, modelLabel: string, allowance: DailyFreeAllowance | null): string {
+  if (!billing.creditsEnabled) return "Credit billing is disabled — usage is free.";
+  if (!billing.charged) return "This user does not pay credits on this assistant.";
+  if (allowance && allowance.freeMessagesLeft > 0) return `This message is free (one of ${allowance.dailyFreeMessages} free messages per day; ${allowance.freeMessagesLeft - 1} left today after it), later ones cost credits. Keep answers efficient; avoid unnecessary tool calls.`;
+  return `The user pays for AI usage with credits: ${billing.senPer1k} sen per 1,000 tokens on ${modelLabel} (balance ${balanceSen} sen ≈ RM ${(balanceSen / 100).toFixed(2)}). Keep answers efficient; avoid unnecessary tool calls.`;
+}
+
+/** Everything before the engine runs; an early refusal comes back as `outcome` (plain JSON with its status). */
+export async function prepareChatTurn(account: ChatAccount, request: ChatTurnRequest): Promise<{ turn: PreparedTurn } | { outcome: TurnOutcome }> {
+  const message = typeof request.message === "string" ? request.message.trim() : "";
+  if (!message) return fail(400, { error: "message is required" });
+  if (message.length > CHAT_MESSAGE_MAX_LENGTH) return fail(400, { error: `message is too long (max ${CHAT_MESSAGE_MAX_LENGTH.toLocaleString("en-MY")} characters)` });
+  // G15: at most one message every few seconds per user — refused before anything is stored or charged
+  const retryAfterMs = chatSendWait(account.id);
+  if (retryAfterMs > 0) return fail(429, { error: "Please wait a moment before sending the next message.", code: "TOO_FAST", retryAfterMs });
+  // the dock's language setting: UI language and the fallback reply language (the engine follows the message)
+  const language = parseLanguage(request.language);
+
+  const resolved = await resolveChatAssistant(account, request);
+  if (!resolved.ok) return fail(resolved.status, resolved.body);
+  const { key, profile } = resolved;
+
+  // Session: must belong to this user AND this assistant (another assistant's chat is "not found")
+  const requestedSession = typeof request.sessionId === "string" ? request.sessionId.trim() : "";
+  const existing = requestedSession ? await db.chatSession.findUnique({ where: { id: requestedSession }, select: { id: true, userId: true, assistant: true, model: true } }) : null;
+  if (requestedSession && (!existing || existing.userId !== account.id || existing.assistant !== key)) return fail(404, { error: "Chat session not found" });
+
+  // A prompt action of a block (GenUI): the block must be in this chat; the model gets a platform line
+  let context: { blockId: string; action: string; note: string } | undefined;
+  if (request.context !== undefined && request.context !== null) {
+    if (!existing) return fail(400, { error: "A block action needs the chat it belongs to.", code: "INVALID_CONTEXT" });
+    const resolved = await resolveBlockContext({ userId: account.id, sessionId: existing.id, context: request.context });
+    if (!resolved.ok) return fail(resolved.status, { error: resolved.error, code: "INVALID_CONTEXT" });
+    const { blockId, action } = request.context as BlockTurnContext;
+    context = { blockId, action, note: resolved.note };
+  }
+
+  // History (with meta, so earlier steps are replayed as an action trace)
+  const history: StoredChatMessage[] = existing
+    ? (await db.chatMessage.findMany({ where: { sessionId: existing.id }, orderBy: { createdAt: "desc" }, take: HISTORY_LOAD, select: { id: true, role: true, content: true, meta: true } }))
+        .reverse()
+        .map((row) => ({ id: row.id, role: row.role as StoredChatMessage["role"], content: row.content, meta: row.meta }))
+    : [];
+  // GenUI: the latest reply's blocks give the model one "UI shown" line (chat-history.ts)
+  const withBlocks = latestReplyWithBlocks(history);
+  if (withBlocks?.id) withBlocks.blocks = await blocksForMessages([withBlocks.id]);
+
+  // Model of this message: the user's choice, else this chat's / their latest chat's choice, else the default
+  let selection: ModelSelection;
+  try {
+    selection = await resolveModel(profile, {
+      requested: typeof request.model === "string" ? request.model : null,
+      preferred: existing?.model ?? (await preferredModelOf(account.id, key)),
+      message,
+      previousTier: previousAutoTier(history),
+    });
+  } catch (e) {
+    if (e instanceof ModelChoiceError) return fail(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
+    throw e;
+  }
+
+  // Credits: this assistant's price for this model; today's free messages first, then the balance
+  // check before the turn (welcome grant on first use)
+  const billing = await chatBilling(account, profile, selection.model);
+  let balanceSen = 0;
+  const allowance = billing.charged ? await dailyFreeAllowance(account.id) : null;
+  const free = (allowance?.freeMessagesLeft ?? 0) > 0;
+  if (billing.charged) {
+    await ensureWelcomeGrant(account.id);
+    balanceSen = (await db.user.findUnique({ where: { id: account.id }, select: { credits: true } }))?.credits ?? 0;
+    if (!free && balanceSen < billing.minimumBalanceSen) {
+      return fail(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
+    }
+  }
+
+  const sessionId = existing
+    ? existing.id
+    : (await db.chatSession.create({ data: { userId: account.id, assistant: key, title: message.slice(0, 60), language, model: selection.requested } })).id;
+  const actionStates = existing ? await historyActionStates(sessionId, history) : {};
+
+  // Persist the user's message — counted right away, so a reply still being written shows up after a page reload
+  const userMessage = await db.chatMessage.create({ data: { sessionId, role: "USER", content: message, ...(context ? { meta: JSON.stringify({ context }) } : {}) } });
+  await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
+
+  const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
+  const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
+  let memoryLines: string[] = [];
+  try {
+    const scope = resolveChatMemoryScope({ assistant: key, account, sessionId });
+    if (scope) memoryLines = factsToPromptLines(await readMemory(scope));
+  } catch {
+    // Memory is optional context. Schema/key errors never block a chat turn.
+    memoryLines = [];
+  }
+  return {
+    turn: {
+      input: {
+        assistant: key,
+        profile,
+        role: ASSISTANT_ACTOR_ROLE[key],
+        accountRole: actorRoleOf(account.role),
+        model: splitModelRef(selection.model),
+        language,
+        history,
+        userMessage: message,
+        ...(context ? { platformNote: context.note } : {}),
+        userId: account.id,
+        userName: account.name || account.email,
+        sessionId,
+        creditsLine: creditsLineFor(billing, balanceSen, modelLabel, allowance),
+        actionStates,
+        siteName,
+        memoryLines,
+      },
+      account,
+      key,
+      profile,
+      selection,
+      billing,
+      allowance,
+      free,
+      userMessageId: userMessage.id,
+    },
+  };
+}
+
+/**
+ * Run the tool loop, charge credits and store the reply with its usage. Never throws.
+ * `stop` (the request / stream abort) and POST /api/ai/chat/stop end the turn before its next AI
+ * call or tool step; the stored reply then says what was done (meta.stopped) and only the AI calls
+ * that completed are charged.
+ */
+export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: ChatTurnEvent) => void, deps?: ChatTurnDeps, stop?: AbortSignal): Promise<TurnOutcome> {
+  const { input, profile, selection, billing } = turn;
+  const { sessionId, userId } = input;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (stop?.aborted) controller.abort();
+  stop?.addEventListener("abort", abort, { once: true });
+  const untrack = trackRunningTurn(sessionId, controller);
+  try {
+    const result = await runChatTurn({ ...input, onProgress, signal: controller.signal }, deps);
+    // G14: the provider answered again — an open AI incident is closed (no read while none is open)
+    if (result.usageLogs.length > 0 && !result.partial) await resolveAiIncident();
+
+    // Credits: tokens × this model's price on this assistant (min 1 sen); exempt roles, free assistants
+    // and today's free messages pay nothing (a free reply is stored with creditsSen 0 and usage.free)
+    const totalTokens = result.promptTokens + result.completionTokens;
+    let creditsSen: number | null = turn.free ? 0 : null;
+    let balanceAfter: number | null = null;
+    // a turn stopped before any AI call completed used no tokens and costs nothing
+    if (billing.charged && !turn.free && totalTokens > 0) {
+      const charge = await chargeChatTokens({
+        userId,
+        tokens: totalTokens,
+        senPer1k: billing.senPer1k,
+        note: `AI chat · ${profile.name} · ${selection.model} · ${totalTokens.toLocaleString("en-MY")} tokens · ${billing.senPer1k} sen/1K · session ${sessionId}`,
+      });
+      creditsSen = charge.chargedSen;
+      balanceAfter = charge.balanceAfter;
+      await recordUsageCredits(result.usageLogs, charge.chargedSen, billing.senPer1k);
+    }
+
+    const costUsd = Math.round(result.costUsd * 1_000_000) / 1_000_000;
+    const usage: ChatUsage = {
+      model: result.model || splitModelRef(selection.model).model,
+      modelRef: selection.model,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
+      totalTokens,
+      creditsSen,
+      priceSenPer1k: billing.charged ? billing.senPer1k : null,
+      costUsd,
+      ...(result.cachedTokens > 0 ? { cachedTokens: result.cachedTokens } : {}),
+      ...(selection.auto ? { auto: { tier: selection.tier, reasons: selection.reasons } } : {}),
+      ...(turn.free ? { free: true } : {}),
+    };
+    // the old top-level fields stay for older readers
+    const meta = {
+      tools: result.tools,
+      ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+      costUsd,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
+      model: usage.model,
+      language: result.language,
+      usage,
+      ...(result.checks.length > 0 ? { engineChecks: result.checks } : {}),
+      ...(result.partial ? { partial: true } : {}),
+      ...(result.stopped ? { stopped: true } : {}),
+      ...(result.mentionedListings ? { mentionedListings: result.mentionedListings } : {}),
+      // GenUI: the reply's blocks in order (ChatBlock rows); replies without `ui` use the legacy adapter
+      ...(result.blocks.length > 0 ? { ui: replyUiMeta(result.blocks) } : {}),
+    };
+    // Secrets (API keys) reach the user once in this response, but are masked everywhere they are stored
+    if (result.secrets.length > 0) {
+      await db.chatMessage.update({ where: { id: turn.userMessageId }, data: { content: maskSecrets(input.userMessage, result.secrets) } });
+    }
+    const reply = await db.chatMessage.create({
+      data: {
+        sessionId,
+        role: "ASSISTANT",
+        content: maskSecrets(result.text, result.secrets),
+        meta: JSON.stringify(maskSecrets(meta, result.secrets)),
+        model: selection.model,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        creditsSen,
+        costUsd,
+      },
+    });
+    const blocks = maskSecrets(result.blocks, result.secrets);
+    if (blocks.length > 0) {
+      // a failed block save must not turn a finished, charged reply into a failure: the dock shows the reply text
+      await saveTurnBlocks({ sessionId, messageId: reply.id, turnId: turn.userMessageId, blocks }).catch((e: unknown) => console.error("saveTurnBlocks", e));
+    }
+    const totals = await db.chatSession.update({
+      where: { id: sessionId },
+      data: {
+        lastMessageAt: new Date(),
+        messageCount: { increment: 1 },
+        promptTokens: { increment: result.promptTokens },
+        completionTokens: { increment: result.completionTokens },
+        creditsSen: { increment: creditsSen ?? 0 },
+        costUsd: { increment: costUsd },
+      },
+      select: { promptTokens: true, completionTokens: true, creditsSen: true, costUsd: true },
+    });
+    const session: SessionUsage = { ...totals, costUsd: Math.round(totals.costUsd * 1_000_000) / 1_000_000 };
+
+    return {
+      status: 200,
+      body: {
+        sessionId,
+        message: { id: reply.id, role: "ASSISTANT", content: result.text, meta, createdAt: reply.createdAt.toISOString() },
+        blocks: blocks.map(clientBlock),
+        usage,
+        session,
+        credits: {
+          enabled: billing.creditsEnabled,
+          exempt: billing.exempt,
+          charged: billing.charged,
+          balanceAfter,
+          chargedSen: creditsSen,
+          free: turn.free,
+          dailyFreeMessages: turn.allowance?.dailyFreeMessages ?? 0,
+          freeMessagesLeft: turn.allowance ? Math.max(0, turn.allowance.freeMessagesLeft - (turn.free ? 1 : 0)) : 0,
+          freeResetsAt: turn.allowance?.freeResetsAt ?? nextFreeReset(),
+        },
+        model: { requested: selection.requested, used: selection.model, auto: selection.auto, tier: selection.tier, reasons: selection.reasons, ...(selection.fallback ? { fallback: selection.fallback } : {}) },
+        actions: result.actions,
+      },
+    };
+  } catch (e) {
+    return failedTurn(turn, e);
+  } finally {
+    untrack();
+    stop?.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * Nothing could be done: a friendly message (the provider's own error only for admins), stored as
+ * the reply so the conversation does not look like it is still being answered after a reload. A
+ * provider failure (G14) says "taking a short break … didn't count", is never charged nor counted as
+ * a free message (no usage on the reply), and opens / updates the AI incident for the admins.
+ */
+async function failedTurn(turn: PreparedTurn, e: unknown): Promise<TurnOutcome> {
+  const known = e instanceof ChatTurnError ? e : null;
+  if (!known) console.error("POST /api/ai/chat", e);
+  const error = known?.message ?? GENERIC_FAILURE;
+  const cause = known ? classifyAiFailure(known.detail, known.notSetUp) : null;
+  if (known && cause) await recordAiFailure({ cause, userId: turn.account.id, detail: known.detail });
+  else if (known) {
+    // not an outage (empty completion, context too long, bad request, unknown): a normal error log, no incident
+    await db.systemLog
+      .create({ data: { level: "ERROR", source: "ai", action: "ai_chat_failed", message: `AI chat reply failed: ${known.detail}`.replace(/\s+/g, " ").slice(0, 500), meta: JSON.stringify({ userId: turn.account.id, sessionId: turn.input.sessionId }) } })
+      .catch(() => {});
+  }
+  const { sessionId } = turn.input;
+  await db.chatMessage
+    .create({ data: { sessionId, role: "ASSISTANT", content: error, meta: JSON.stringify({ failed: true, ...(known ? { failure: known.code } : {}), tools: [], language: known?.language ?? turn.input.language }) } })
+    .then(() => db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 } } }))
+    .catch(() => {});
+  return {
+    status: known ? 503 : 500,
+    body: {
+      error,
+      code: known?.code ?? "CHAT_FAILED",
+      ...(cause ? { cause } : {}),
+      ...(known ? { counted: false } : {}),
+      ...(actorRoleOf(turn.account.role) === "ADMIN" && known?.detail ? { detail: known.detail.slice(0, 300) } : {}),
+    },
+  };
+}

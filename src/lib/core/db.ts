@@ -43,6 +43,7 @@ export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
     log: ['error'],
+    ...(process.env.DIRECT_URL ? { datasources: { db: { url: process.env.DIRECT_URL } } } : {}),
   })
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db

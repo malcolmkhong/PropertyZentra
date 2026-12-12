@@ -1,0 +1,21 @@
+{
+  "tool": "knowledge_search",
+  "args": {
+    "query": "refund policy"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "[S1] Refund policy v2: approved guidance.",
+    "data": {
+      "results": [
+        {
+          "sourceNumber": 1,
+          "title": "Refund policy",
+          "version": 2,
+          "sourcePath": "plans/BUSINESS-PLAN.md#refunds",
+          "sourceUrl": null
+        }
+      ]
+    }
+  }
+}

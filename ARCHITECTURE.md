@@ -7,7 +7,7 @@
 │  - (account) guarded shell for user features                 │
 │  - (admin)   AdminShell with role guard (ADMIN only)         │
 │  - (auth)    split-screen login/register                     │
-│  Client islands: filters, calculators, charts, MapLibre, R3F │
+│  Client islands: filters, calculators, charts, TomTom maps, R3F │
 └───────────────┬─────────────────────────────┬───────────────┘
                 │ server components (SSR)     │ fetch (client interactions)
 ┌───────────────▼─────────────┐   ┌───────────▼──────────────────────┐
@@ -18,14 +18,15 @@
 └───────────────┬─────────────┘   └───────────┬──────────────────────┘
                 │                             │
         ┌───────▼─────────────────────────────▼───────┐
-        │              Prisma → SQLite (db/custom.db) │
+        │   Prisma → SQLite now / Neon Postgres next   │
         └───────▲─────────────────────────────────────┘
                 │
 ┌───────────────┴───────────────────────────────────────┐
 │  AI automation backend (server-only)                  │
 │  - scheduler (instrumentation.ts, 60s tick)           │
 │  - engine: runWorkflow / runAgent                     │
-│  - z-ai-web-dev-sdk: web_search + LLM                 │
+│  - AI provider runtime (src/lib/ai/runtime.ts): LLM   │
+│    + provider web search, or source RSS feeds         │
 │  - output → Approval Center → publish → public pages  │
 └───────────────────────────────────────────────────────┘
 ```
@@ -45,25 +46,92 @@
    projects, articles, market pages). `params`/`searchParams` are awaited (Next 16).
 2. **Client interactions use API routes** (`/api/**`) — filters that mutate URL state use
    SSR round-trips; saves/alerts/inquiries/admin CRUD use JSON endpoints.
-3. **AI output is approval-gated.** Agents write `PENDING` records + `Approval` rows;
-   admin approval applies real state transitions (publish, verify, activate).
+3. **AI output is approval-gated.** Copilots write `PENDING` records + `Approval` rows;
+   admin approval applies real state transitions (publish, verify, activate). The chat assistants
+   turn every write into a confirmation card (an `AI_ACTION` approval: PROPOSED → confirmed by the
+   user, or PENDING for an admin) — see `docs/AI-ASSISTANTS.md`.
 4. **JSON-in-string columns** (SQLite) are parsed with `parseList`/`parseObj` helpers from
    `@/lib/format` — never `JSON.parse` ad hoc in components.
 
 ## Key modules
 
-- `src/lib/auth.ts` / `session.ts` — NextAuth options, guards (`requireAdmin`, `requireAnyUser`).
-- `src/lib/format.ts` — RM/psf/date formatting + JSON parsers + label maps (shared everywhere).
-- `src/components/map/map-view.tsx` — MapLibre wrapper (positron style, markers, popups, radius circles).
+- `src/lib/auth.ts` / `session.ts` — NextAuth options, guards (`requireAdmin`, `requireAnyUser`). `auth-google.ts` — optional Google provider + sign-in checks (env-gated); `user-accounts.ts` — account creation + sign-in eligibility shared by register, credentials and Google. `auth-mode.ts` — migration flag: `nextauth` stays live until Better Auth cutover.
+- `src/lib/format.ts` — RM/psf/date formatting, AI credits / tokens / USD (`formatCredits`,
+  `formatTokens`, `formatTokenCount`, `formatUsd`) + JSON parsers + label maps (shared everywhere).
+  `src/lib/status-badges.ts` — badge classes per domain status (incl. `AI_ACTION_STATUS_BADGE`, the
+  approval lifecycle shared by the Approval Center and the chat cards).
+  **Time zone:** every date and time is Malaysia time (`APP_TIME_ZONE` = Asia/Kuala_Lumpur, fixed
+  +08:00) on any server or browser — show dates with `formatDate` / `formatDateTime`, build
+  `YYYY-MM-DD` values (CSV, `<input type="date">` defaults, month keys) with `malaysiaIsoDate`, and
+  filter a calendar day with `malaysiaDayRange` (start / end instant). Never use `getHours()`,
+  `toISOString().slice(0, 10)` or zone-less `toLocale*` for user-facing dates; a date-time typed by a
+  user or the AI is Malaysia time (`…T15:00+08:00`). This includes AI tool output.
+- `src/lib/media-rules.ts` — image upload limits, accepted types, WebP pipeline settings and
+  `formatBytes` (DB-free, shared by browser and server); `src/lib/webp-client.ts` — browser WebP
+  converter (`convertToWebp`, `webpFile`); `src/lib/media.ts` — server side (`saveWebpUpload`,
+  `encodeWebpLikeClient`), used by both upload routes and the AI `media_upload` tool.
+- DB-free rule modules next to a server-only service (client components may import them):
+  `media-rules.ts` (above), `appointment-rules.ts` (requester cancel statuses and note, used by
+  `services/appointments.ts` and the account viewings page).
+- `src/components/map/map-view.tsx` — TomTom Maps SDK wrapper (style from Admin → Settings → Maps, markers, popups, radius circles, optional live traffic layers).
+- `src/lib/map/tomtom/` — server-side TomTom access: `server.ts` (key + cache), `services.ts` (traffic flow, incidents, routing, place search), `sanitize.ts` (keeps the key out of proxied JSON).
 - `src/components/three/building-3d.tsx` / `house-3d.tsx` — interactive 3D visualisers.
 - `src/components/property/property-card.tsx` — shared card with save + compare actions.
-- `src/lib/automation/engine.ts` — agent implementations + workflow runner (see AI_AGENTS.md).
-- `src/lib/automation/scheduler.ts` — 60s tick executing due SCHEDULE workflows.
+- `src/lib/automation/` — `engine.ts` workflow runner (claim, retry, recovery), `copilots/` agent implementations, `research.ts` sources/feeds, `scheduler.ts` (see AI_AGENTS.md).
+- `src/lib/services/` — business rules shared by the API routes, AI tools and the scheduler (`agents.ts` agent lifecycle and applications, `blog.ts` scheduled publishing, `listings.ts`, `content.ts` (blog + news), `areas.ts`, `projects.ts`, `leads.ts`, `appointments.ts`, `enquiries.ts`, `workflows.ts`, `copilots.ts`, `sources.ts`, `settings.ts`, `profile.ts`, `alerts.ts`, `api-subscriptions.ts`, …). A route and the matching AI tool call the same function — never copy route logic into a tool. Status flows are exported maps (`ENQUIRY_STATUS_FLOW`, `APPOINTMENT_STATUS_FLOW`, `AGENT_STATUS_FLOW`) so the AI preflight checks a move with the same rule.
+- `src/components/genui/blocks/source-list/` — citation chips presented only from `knowledge_search` results. It shows `[S1]` markers, title and version, and has a plain-text fallback.
+- `src/lib/automation/cloud-retention.ts` — R2 archive key/envelope contracts for investor and agent chat retention. Upload remains fail-closed until R2 credentials exist.
+- `src/app/api/jobs/tick/route.ts` — protected Cloudflare Cron entry point. Requires Bearer `CRON_SECRET`; claims due `AiJobLedger` rows in bounded batches.
 - `src/instrumentation.ts` — starts the scheduler in the Node runtime.
+- `src/features/memory/` — centralized memory services. One engine, isolated scopes (`MEMBER`, `INVESTOR`, `AGENT`, `ADMIN`, `VISITOR`). `read-memory.ts` reads active facts with a token cap; `permissions.ts` resolves scope and denies cross-user/cross-role access. The model never calls memory writes as tools.
+- `src/lib/ai/chat-memory-context.ts` — chat-to-memory bridge. Resolves scope from server account data only and formats memory as labelled user-provided context. `chat-turn.ts` calls this fail-soft before the engine; an absent memory table or feature flag never blocks chat.
+- `src/features/knowledge-base/` — role-isolated KB retrieval. `search.ts` filters approved sources before ranking and returns citation-ready chunks. `admin-workflow.ts` imports draft documents, chunks text, publishes approvals and writes `KbChange` audit rows. `knowledge_search` is a registered read tool with `KB1` permission and a fail-soft executor; profiles must enable it explicitly. `/admin/data/knowledge` lists, imports and publishes documents.
+- `src/lib/ai/discovery/` — Cloudflare Workers AI model discovery and catalogue sync. `/admin/ai/models` reads `AiModelCatalogue` and triggers real API discovery; it fails closed when Cloudflare keys are absent.
+- `src/lib/ai/gateway/` — Cloudflare AI Gateway routing contract. Runtime builds flavor-specific base URLs and gateway auth headers. Production routes AI through the Gateway; local dev keeps the existing direct MiniMax/provider adapter via `AI_RUNTIME_MODE=dev-direct`.
+- `src/lib/ai/assistants/` — the three chat assistants (Console / Agent / RumahIQ): contract
+  `types.ts` (client-safe), routing + Auto `routing.ts`, profiles (`defaults.ts`, `profiles.ts`,
+  `store.ts`), `models.ts`, `billing.ts`, card lifecycle `actions.ts`; engine around them in
+  `src/lib/ai/chat-*.ts` (`chat-turn.ts` per request, `chat-engine.ts` tool loop), gate in
+  `src/lib/ai/tools/gate.ts`. Credit prices: `src/lib/credits.ts` + `src/lib/ai/providers/credit-pricing.ts`.
+  See `docs/AI-ASSISTANTS.md` and `AI_AGENTS.md`.
+- `src/components/chat/` — AI assistant dock on the prompt-kit kit (one root mount, one window per
+  assistant); streamed progress, thinking process, cards and kit wiring audit in `docs/AI-CHAT-UI.md`.
+- GenUI (`docs/AI-GENUI.md`): `src/lib/genui/` (contract `types.ts`, React-free `registry.ts`,
+  pipeline `present.ts`, `ChatBlock` store, interactions, legacy adapter, prompt section) and
+  `src/components/genui/` (renderer, lazy `views.ts`, one folder per component under `blocks/<id>/`
+  with a pure `spec.ts` and a client `view.tsx`). Views wrap the site's own components (moved to
+  `src/components/finance/`, `src/components/property/compare/`, `src/components/public/area-table.tsx`
+  so pages and the chat share them). Interactions: `/api/ai/chat/blocks/[id]` (+ `/events`).
+  A fixed bottom bar registers its height with `useDockBottomOffset` (`src/hooks/use-dock-bottom-offset.ts`,
+  CSS variable `--dock-bottom-offset`) so the dock launcher stays above it.
+
+## Code organisation
+
+- **File size limit:** no source file over 500 lines — enforced by ESLint `max-lines` (error) for
+  `src/**` and `prisma/**`; `src/components/ui/**` (copied shadcn / prompt-kit kit) is exempt.
+- **Screens:** a large client component is a folder — `_components/<name>/index.tsx` (state +
+  layout, same export name) with siblings such as `<x>-table.tsx`, `<x>-toolbar.tsx`,
+  `<x>-form-dialog.tsx`, `<x>-delete-dialog.tsx` and `<x>-types.ts`. Consumers import the folder.
+- **Shared UI:** form fields, pagers, filter selects, confirm dialogs, `apiJson`, badge maps and list
+  hooks live in `src/components/{admin,shared}/`, `src/hooks/` and `src/lib/` — see
+  `docs/SHARED-UI.md` before adding a helper to a screen folder.
+- **Pages:** `page.tsx` stays thin (metadata, data loading, composition); sections live in the
+  route's `_components/` folder and stay server components unless they need the browser.
+- **Logic:** business rules in `src/lib/services/`, AI tools by category in
+  `src/lib/ai/tools/executors/`, provider registry in `src/lib/ai/providers/`, wire adapters in
+  `src/lib/ai/adapters/`. Seed data: `prisma/seed.ts` (entry) + `prisma/seed/` (one file per domain).
+- **Server helpers:** request-body parsers (`numberOrNull`, `intOrNull`, `textOrNull`), field
+  allow-lists, `uniqueSlug` / `unique{Property,Project,Area}Slug` and area `amenityColumns` in
+  `src/lib/listing-fields.ts`; `readPagination` in `src/lib/pagination.ts`; `ServiceError` (base of
+  every service's error class), `serviceErrorBody`, `parseChoice`, `toStringList` in
+  `src/lib/services/service-utils.ts`; audit rows through `auditLog` (`src/lib/audit.ts`). A route
+  and the AI tool doing the same write call one service (e.g. `services/api-keys.ts`).
 
 ## Concurrency & safety
 
 - Workflow runs are deduplicated via a global in-flight set (`globalThis`).
+- Chat blocks (`ChatBlock`) have one writer for props (turn, run or approval) and the user for
+  state only; every update is conditional on `rev` (a conflict is detected, never overwritten).
 - Scheduler failures are logged, never fatal (`catch` at every boundary).
 - Admin mutations write `AUDIT` rows to `SystemLog`.
 - The Prisma client is a singleton (`src/lib/db.ts`).

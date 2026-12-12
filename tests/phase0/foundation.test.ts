@@ -1,0 +1,152 @@
+/// <reference types="bun-types" />
+import { describe, expect, test } from "bun:test";
+import { gatewayBaseUrl, gatewayHeaders } from "@/lib/ai/gateway";
+import { rankChunks } from "@/features/knowledge-base";
+import type { KnowledgeSource } from "@/features/knowledge-base";
+import { normalizeScope, canAccessScope, MEMBER_HOME_SEARCH, AGENT_WORK } from "@/features/memory";
+import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
+import { buildSystemPrompt } from "@/lib/ai/prompts";
+import { toolPolicyProblem } from "@/lib/ai/chat-policy";
+import { executeTool } from "@/lib/ai/tools/executors";
+import { toolByName } from "@/lib/ai/tools/catalog";
+import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
+import { authMode, betterAuthConfigured } from "@/lib/auth/auth-mode";
+import { importDocument } from "@/features/knowledge-base";
+import { sourceListSpec } from "@/components/genui/blocks/source-list/spec";
+import { componentSpec } from "@/lib/genui/registry";
+
+describe("Cloudflare AI Gateway config", () => {
+  test("builds flavor-specific base URL", () => {
+    const env = { CLOUDFLARE_AI_GATEWAY_BASE_URL: "https://gateway.ai.cloudflare.com/v1/acc/gw/" };
+    expect(gatewayBaseUrl("openai", env)).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/openai");
+    expect(gatewayBaseUrl("anthropic", env)).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/anthropic");
+  });
+
+  test("adds gateway auth header only when token exists", () => {
+    expect(gatewayHeaders("openai", { CLOUDFLARE_AI_GATEWAY_TOKEN: "abc" })).toEqual({ "cf-aig-authorization": "Bearer abc" });
+    expect(gatewayHeaders("openai", {})).toEqual({});
+  });
+});
+
+describe("centralized memory scope isolation", () => {
+  test("normalizes scope and default access level", () => {
+    const scope = normalizeScope({ scopeType: "MEMBER", scopeId: "u1", assistant: "MEMBER", namespace: MEMBER_HOME_SEARCH });
+    expect(scope.accessLevel).toBe("private");
+    expect(canAccessScope({ id: "u1", role: "USER" }, scope)).toBe(true);
+    expect(canAccessScope({ id: "u2", role: "USER" }, scope)).toBe(false);
+  });
+
+  test("agent scope never grants member access", () => {
+    const scope = normalizeScope({ scopeType: "AGENT", scopeId: "a1", assistant: "AGENT", namespace: AGENT_WORK });
+    expect(canAccessScope({ id: "a1", role: "AGENT" }, scope)).toBe(true);
+    expect(canAccessScope({ id: "a1", role: "USER" }, scope)).toBe(false);
+  });
+});
+
+describe("chat memory prompt plumbing", () => {
+  test("resolves isolated scopes from server account data", () => {
+    expect(resolveChatMemoryScope({ assistant: "AGENT", account: { id: "a1", role: "AGENT" }, sessionId: "s1" })).toMatchObject({ scopeType: "AGENT", namespace: AGENT_WORK });
+    expect(resolveChatMemoryScope({ assistant: "MEMBER", account: { id: "i1", role: "INVESTOR" }, sessionId: "s1" })).toMatchObject({ scopeType: "INVESTOR" });
+    expect(resolveChatMemoryScope({ assistant: "MEMBER", account: { id: "u1", role: "USER" }, sessionId: "s1" })).toMatchObject({ scopeType: "MEMBER", namespace: MEMBER_HOME_SEARCH });
+  });
+
+  test("memory section labels facts as user-provided context", () => {
+    const lines = factsToPromptLines([{ key: "budget_band", value: JSON.stringify("RM500k-RM650k") }]);
+    const prompt = buildSystemPrompt({ assistant: "MEMBER", assistantName: "RumahIQ", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: "", memoryLines: lines, now: new Date("2026-12-13T00:00:00+08:00") });
+    expect(prompt).toContain("# What the assistant remembers");
+    expect(prompt).toContain("user-provided details");
+    expect(prompt).toContain("budget_band: RM500k-RM650k");
+  });
+});
+
+describe("auth migration contract", () => {
+  test("defaults to NextAuth and requires all Better Auth env values", () => {
+    expect(authMode({})).toBe("nextauth");
+    expect(authMode({ AUTH_MODE: "better-auth" })).toBe("better-auth");
+    expect(betterAuthConfigured({ AUTH_MODE: "better-auth" })).toBe(false);
+    expect(betterAuthConfigured({ BETTER_AUTH_SECRET: "s", BETTER_AUTH_URL: "u", GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })).toBe(true);
+  });
+});
+
+describe("knowledge policy and cloud retention contracts", () => {
+  test("verified guidance is a valid lookup reason", () => {
+    expect(toolPolicyProblem({ thought: "Need the approved rule", intent: "lookup", reason: "need_verified_guidance", calls: [{ tool: "knowledge_search", args: { query: "refund policy" } }] })).toBeNull();
+  });
+
+  test("knowledge_search is registered as a read tool", () => {
+    const tool = toolByName("knowledge_search");
+    expect(tool).toMatchObject({ name: "knowledge_search", effect: "read", catalogId: "KB1" });
+    expect(tool?.roles).toContain("USER");
+  });
+
+  test("source-list presents knowledge_search results as citations", () => {
+    const source = sourceListSpec.sources[0];
+    const result = source.present(
+      { tool: "knowledge_search", args: {}, outcome: "EXECUTED", role: "USER", language: "en", result: { summary: "", data: { results: [{ sourceNumber: 1, title: "Help", version: 2, sourcePath: null, sourceUrl: null }] } } },
+      {} as never,
+    );
+    expect(result?.props.sources[0]).toMatchObject({ sourceNumber: 1, title: "Help", version: 2 });
+    expect(componentSpec("source-list")?.id).toBe("source-list");
+  });
+
+  test("knowledge import fails closed before migration", async () => {
+    const result = await importDocument({ title: "Test", text: "Long enough approved guidance text.", scope: "MEMBER", actorId: "admin1" });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("not available");
+  });
+
+  test("archive key and envelope are role-isolated", () => {
+    const key = archiveObjectKey({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", exportedAt: new Date("2026-12-13T00:00:00Z") });
+    expect(key).toBe("agency%201/agent/2026/s1.json");
+    const env = chatArchiveEnvelope({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", messages: [{ role: "user" }], now: new Date("2026-12-13T00:00:00Z") });
+    expect(env.schema).toBe("rumahiq.chat-archive.v1");
+    expect(env.role).toBe("AGENT");
+  });
+
+  test("knowledge_search fails soft when tables are absent", async () => {
+    const result = await executeTool("knowledge_search", { query: "refund policy" }, { userId: "u1", userName: "Nurul", role: "USER" });
+    expect(result.summary).toContain("No verified guidance");
+    expect(result.data).toEqual({ results: [] });
+  });
+
+  test("R2 config fails closed without keys", () => {
+    expect(r2Config({})).toBeNull();
+    expect(r2Config({ R2_BUCKET: "b", R2_ENDPOINT: "https://e", R2_ACCOUNT_ID: "a" })).toMatchObject({ bucket: "b" });
+  });
+});
+
+describe("role-isolated knowledge search", () => {
+  const docs: KnowledgeSource[] = [
+    {
+      id: "kb_public",
+      scope: "ORG",
+      title: "Public help",
+      status: "APPROVED",
+      version: 1,
+      language: "en",
+      accessLevel: "public",
+      chunks: [{ id: "c1", ordinal: 0, text: "Saved searches help you track property listings.", tokenCount: 12 }],
+    },
+    {
+      id: "kb_agent",
+      scope: "AGENT",
+      title: "Agent runbook",
+      status: "APPROVED",
+      version: 1,
+      language: "en",
+      accessLevel: "role",
+      chunks: [{ id: "c2", ordinal: 0, text: "Saved searches belong to the member and stay private.", tokenCount: 12 }],
+    },
+  ];
+
+  test("member sees public docs but not agent docs", () => {
+    const result = rankChunks(docs, { query: "saved searches", scope: { role: "MEMBER", userId: "u1" } });
+    expect(result.map((r) => r.documentId)).toEqual(["kb_public"]);
+  });
+
+  test("agent sees both public and agent docs", () => {
+    const result = rankChunks(docs, { query: "saved searches", scope: { role: "AGENT", userId: "a1" } });
+    expect(result.map((r) => r.documentId)).toContain("kb_public");
+    expect(result.map((r) => r.documentId)).toContain("kb_agent");
+  });
+});
