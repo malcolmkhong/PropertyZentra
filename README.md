@@ -104,3 +104,7 @@ derived from public market-report figures, clearly labelled in the UI and flagge
 (`isSample`) in the database. Connect official NAPIC/JPPH sources via
 **Admin → Research Sources** to operate on live data. Bank rates are indicative — verify
 with each bank before making decisions.
+
+## Repository
+
+PropertyZentra — Property for everyone
