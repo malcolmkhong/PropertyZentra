@@ -1,21 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAgent } from "@/lib/session";
-import { notifyUser } from "@/lib/notify";
-import { auditLog } from "@/lib/audit";
+import { requireAgent } from "@/lib/auth/server/session";
+import { db } from "@/lib/core/db";
+import {
+  AppointmentError,
+  markAppointmentNoShow,
+  proposeAppointmentTime,
+  respondToProposal,
+  respondToViewing,
+} from "@/lib/services/appointments";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const TRANSITIONS: Record<string, string[]> = {
-  REQUESTED: ["SCHEDULED", "DECLINED"],
-  SCHEDULED: ["COMPLETED", "CANCELLED"],
-};
-
 /**
  * PATCH /api/agent/appointments/[id] — manage a viewing request on own listing.
- * body: { status: SCHEDULED|DECLINED|COMPLETED|CANCELLED, responseNote? }
+ * body:
+ *   { status: "PROPOSED", proposedAt: ISO, reason }
+ *   { status: "NO_SHOW" }
+ *   { status: "SCHEDULED"|"DECLINED"|"COMPLETED"|"CANCELLED", reason?, responseNote? }
+ * For a row already PROPOSED, SCHEDULED/DECLINED/CANCELLED respond to that proposal.
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { user, error } = await requireAgent();
@@ -23,61 +27,45 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params;
 
   try {
-    const body = (await req.json().catch(() => null)) as { status?: string; responseNote?: string } | null;
-    const status = body?.status || "";
-    const responseNote = (body?.responseNote || "").trim().slice(0, 1000) || null;
-
-    const appointment = await db.appointment.findUnique({
-      where: { id },
-      select: { id: true, agentId: true, status: true, userId: true, name: true, propertyId: true, preferredAt: true },
+    const body = (await req.json().catch(() => null)) as {
+      status?: string;
+      proposedAt?: string;
+      reason?: string;
+      responseNote?: string;
+      accept?: boolean;
+    } | null;
+    const status = body?.status ?? "";
+    const actor = { id: user.id, role: "AGENT" as const };
+    const current = await db.appointment.findFirst({
+      where: { id, agentId: user.id, kind: "VIEWING" },
+      select: { status: true },
     });
-    if (!appointment) return NextResponse.json({ error: "Viewing request not found." }, { status: 404 });
-    if (appointment.agentId !== user.id) {
-      return NextResponse.json({ error: "You can only manage viewing requests on your own listings." }, { status: 403 });
+    if (!current) throw new AppointmentError("Viewing request not found.", 404);
+
+    let result: { status: string };
+    if (status === "PROPOSED") {
+      result = await proposeAppointmentTime(id, {
+        proposedAt: body?.proposedAt,
+        reason: body?.reason ?? body?.responseNote,
+      }, actor);
+    } else if (status === "NO_SHOW") {
+      result = await markAppointmentNoShow(id, actor);
+    } else if (current.status === "PROPOSED" && (status === "SCHEDULED" || status === "DECLINED" || status === "CANCELLED")) {
+      result = await respondToProposal(id, {
+        accept: status === "SCHEDULED" ? true : false,
+        status,
+        reason: body?.reason ?? body?.responseNote,
+      }, actor);
+    } else {
+      result = await respondToViewing(id, {
+        status,
+        reason: body?.reason,
+        responseNote: body?.responseNote,
+      }, actor);
     }
-
-    if (!TRANSITIONS[appointment.status]?.includes(status)) {
-      return NextResponse.json(
-        { error: `Cannot change status from ${appointment.status} to ${status}.` },
-        { status: 400 }
-      );
-    }
-
-    // scheduling requires a valid upcoming slot (the requested preferredAt is the slot)
-    if (status === "SCHEDULED" && new Date(appointment.preferredAt).getTime() < Date.now()) {
-      return NextResponse.json(
-        { error: "The requested slot is in the past. Ask the requester to submit a new request with a later time." },
-        { status: 400 }
-      );
-    }
-
-    const updated = await db.appointment.update({
-      where: { id },
-      data: { status, responseNote, respondedAt: new Date() },
-      select: { id: true, status: true },
-    });
-
-    if (appointment.userId) {
-      await notifyUser(appointment.userId, {
-        type: "APPOINTMENT",
-        title:
-          status === "SCHEDULED" ? "Viewing confirmed" :
-          status === "DECLINED" ? "Viewing request declined" :
-          status === "COMPLETED" ? "Viewing completed" : "Viewing cancelled",
-        body: responseNote || "Your viewing request status was updated.",
-        link: "/account/viewings",
-      });
-    }
-
-    await auditLog({
-      source: "agent",
-      action: "appointment_status",
-      message: `Viewing request ${id} moved to ${status}`,
-      meta: { agentId: user.id, appointmentId: id, status },
-    });
-
-    return NextResponse.json({ ok: true, status: updated.status });
+    return NextResponse.json({ ok: true, status: result.status });
   } catch (err) {
+    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("PATCH /api/agent/appointments/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the viewing request." }, { status: 500 });
   }

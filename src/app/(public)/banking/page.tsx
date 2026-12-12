@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Landmark, ShieldQuestion } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatDate, parseList } from "@/lib/format";
+import { formatDate, parseList } from "@/lib/core/format";
 import BankComparison, { type ProductView } from "./_components/bank-comparison";
 
 export const metadata: Metadata = {

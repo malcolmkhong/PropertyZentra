@@ -1,0 +1,275 @@
+{
+  "tool": "bank_rates_get",
+  "args": {},
+  "role": "USER",
+  "result": {
+    "summary": "13 active home-loan product(s) from 10 bank(s), sorted by rate, lowest first — all 13 product(s). Lowest: Bank Islam Bank Islam Home Financing-i and HSBC Malaysia HSBC Home Loan at 3.70%.\n1. Bank Islam — Bank Islam Home Financing-i (Islamic): 3.70% – 4.10%, margin up to 90%, up to 35 years · id cmx2s24rr00oyrjhadd9z4tps\n2. HSBC Malaysia — HSBC Home Loan (Conventional): 3.70% – 4.10%, margin up to 90%, up to 35 years · id cmx2s24rt00p1rjhaotulaedz\n3. Standard Chartered Malaysia — SC Home Loan (Conventional): 3.72% – 4.15%, margin up to 90%, up to 35 years · id cmx2s24rv00p4rjhamn35l5t8\n4. AmBank — AmHome Flexi (Conventional): 3.75% – 4.25%, margin up to 90%, up to 35 years · id cmx2s24ro00osrjha61r0ty2c\n5. Public Bank — Public Bank Home Loan (Conventional): 3.78% – 4.18%, margin up to 90%, up to 35 years · id cmx2s24ri00ohrjhaft7z7nh2\n6. CIMB Bank — CIMB HomeSTEP-i (Islamic) (Islamic): 3.79% – 4.15%, margin up to 90%, up to 35 years · id cmx2s24rd00ocrjhafk2ygwwc\n7. Alliance Bank — Alliance Home Loan (Conventional): 3.80% – 4.20%, margin up to 90%, up to 35 years · id cmx2s24rp00ovrjha3vi629xx\n8. Public Bank — Public Islamic Home Financing-i (Islamic): 3.82% – 4.20%, margin up to 90%, up to 35 years · id cmx2s24rk00ojrjha3em4076z\n9. Hong Leong Bank — HLB Mortgage Plus (Conventional): 3.82% – 4.30%, margin up to 90%, up to 35 years · id cmx2s24rm00oprjhakqnnvag2\n10. CIMB Bank — CIMB Home Flexi Loan (Conventional): 3.85% – 4.25%, margin up to 90%, up to 35 years · id cmx2s24rg00oerjha6xl3o5qy\n11. RHB Bank — RHB Home Plus (Conventional): 3.85% – 4.35%, margin up to 90%, up to 35 years · id cmx2s24rl00omrjha540e9fso\n12. Maybank — Maybank Home Loan (Conventional): 3.88% – 4.28%, margin up to 90%, up to 35 years · id cmx2s24rb00o7rjhajtgjifes\n13. Maybank — HouzKEY (Islamic) (Islamic): 3.95% – 4.35%, margin up to 100%, up to 35 years · id cmx2s24rb00o9rjha9pmys6i1",
+    "table": {
+      "columns": [
+        "Bank",
+        "Product",
+        "Type",
+        "Rate"
+      ],
+      "rows": [
+        [
+          "Bank Islam",
+          "Bank Islam Home Financing-i",
+          "Islamic",
+          "3.70% – 4.10%"
+        ],
+        [
+          "HSBC Malaysia",
+          "HSBC Home Loan",
+          "Conventional",
+          "3.70% – 4.10%"
+        ],
+        [
+          "Standard Chartered Malaysia",
+          "SC Home Loan",
+          "Conventional",
+          "3.72% – 4.15%"
+        ],
+        [
+          "AmBank",
+          "AmHome Flexi",
+          "Conventional",
+          "3.75% – 4.25%"
+        ],
+        [
+          "Public Bank",
+          "Public Bank Home Loan",
+          "Conventional",
+          "3.78% – 4.18%"
+        ],
+        [
+          "CIMB Bank",
+          "CIMB HomeSTEP-i (Islamic)",
+          "Islamic",
+          "3.79% – 4.15%"
+        ],
+        [
+          "Alliance Bank",
+          "Alliance Home Loan",
+          "Conventional",
+          "3.80% – 4.20%"
+        ],
+        [
+          "Public Bank",
+          "Public Islamic Home Financing-i",
+          "Islamic",
+          "3.82% – 4.20%"
+        ],
+        [
+          "Hong Leong Bank",
+          "HLB Mortgage Plus",
+          "Conventional",
+          "3.82% – 4.30%"
+        ],
+        [
+          "CIMB Bank",
+          "CIMB Home Flexi Loan",
+          "Conventional",
+          "3.85% – 4.25%"
+        ],
+        [
+          "RHB Bank",
+          "RHB Home Plus",
+          "Conventional",
+          "3.85% – 4.35%"
+        ],
+        [
+          "Maybank",
+          "Maybank Home Loan",
+          "Conventional",
+          "3.88% – 4.28%"
+        ],
+        [
+          "Maybank",
+          "HouzKEY (Islamic)",
+          "Islamic",
+          "3.95% – 4.35%"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "loan_products",
+      "total": 13,
+      "banks": 10,
+      "type": null,
+      "bank": null,
+      "rows": [
+        {
+          "id": "cmx2s24rr00oyrjhadd9z4tps",
+          "bank": "Bank Islam",
+          "bankCode": "BIMB",
+          "name": "Bank Islam Home Financing-i",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.7,
+          "rateTo": 4.1,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-17T04:38:08.295Z"
+        },
+        {
+          "id": "cmx2s24rt00p1rjhaotulaedz",
+          "bank": "HSBC Malaysia",
+          "bankCode": "HSBC",
+          "name": "HSBC Home Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.7,
+          "rateTo": 4.1,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-16T04:38:08.297Z"
+        },
+        {
+          "id": "cmx2s24rv00p4rjhamn35l5t8",
+          "bank": "Standard Chartered Malaysia",
+          "bankCode": "SCB",
+          "name": "SC Home Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.72,
+          "rateTo": 4.15,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-15T04:38:08.299Z"
+        },
+        {
+          "id": "cmx2s24ro00osrjha61r0ty2c",
+          "bank": "AmBank",
+          "bankCode": "AMBANK",
+          "name": "AmHome Flexi",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.75,
+          "rateTo": 4.25,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-19T04:38:08.292Z"
+        },
+        {
+          "id": "cmx2s24ri00ohrjhaft7z7nh2",
+          "bank": "Public Bank",
+          "bankCode": "PBB",
+          "name": "Public Bank Home Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.78,
+          "rateTo": 4.18,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-22T04:38:08.286Z"
+        },
+        {
+          "id": "cmx2s24rd00ocrjhafk2ygwwc",
+          "bank": "CIMB Bank",
+          "bankCode": "CIMB",
+          "name": "CIMB HomeSTEP-i (Islamic)",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.79,
+          "rateTo": 4.15,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-23T04:38:08.280Z"
+        },
+        {
+          "id": "cmx2s24rp00ovrjha3vi629xx",
+          "bank": "Alliance Bank",
+          "bankCode": "ALLIANCE",
+          "name": "Alliance Home Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.8,
+          "rateTo": 4.2,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-18T04:38:08.293Z"
+        },
+        {
+          "id": "cmx2s24rk00ojrjha3em4076z",
+          "bank": "Public Bank",
+          "bankCode": "PBB",
+          "name": "Public Islamic Home Financing-i",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.82,
+          "rateTo": 4.2,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-22T04:38:08.287Z"
+        },
+        {
+          "id": "cmx2s24rm00oprjhakqnnvag2",
+          "bank": "Hong Leong Bank",
+          "bankCode": "HLB",
+          "name": "HLB Mortgage Plus",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.82,
+          "rateTo": 4.3,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-20T04:38:08.290Z"
+        },
+        {
+          "id": "cmx2s24rg00oerjha6xl3o5qy",
+          "bank": "CIMB Bank",
+          "bankCode": "CIMB",
+          "name": "CIMB Home Flexi Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.85,
+          "rateTo": 4.25,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-23T04:38:08.283Z"
+        },
+        {
+          "id": "cmx2s24rl00omrjha540e9fso",
+          "bank": "RHB Bank",
+          "bankCode": "RHB",
+          "name": "RHB Home Plus",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.85,
+          "rateTo": 4.35,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-21T04:38:08.289Z"
+        },
+        {
+          "id": "cmx2s24rb00o7rjhajtgjifes",
+          "bank": "Maybank",
+          "bankCode": "MAYBANK",
+          "name": "Maybank Home Loan",
+          "type": "CONVENTIONAL",
+          "typeLabel": "Conventional",
+          "rateFrom": 3.88,
+          "rateTo": 4.28,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-24T04:38:08.278Z"
+        },
+        {
+          "id": "cmx2s24rb00o9rjha9pmys6i1",
+          "bank": "Maybank",
+          "bankCode": "MAYBANK",
+          "name": "HouzKEY (Islamic)",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.95,
+          "rateTo": 4.35,
+          "margin": 100,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-24T04:38:08.279Z"
+        }
+      ]
+    },
+    "link": "/home-loan"
+  }
+}

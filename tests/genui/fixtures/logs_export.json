@@ -1,0 +1,12 @@
+{
+  "tool": "logs_export",
+  "args": {
+    "level": "ERROR",
+    "days": 30
+  },
+  "role": "ADMIN",
+  "result": {
+    "summary": "31 log row(s) match (ERROR, last 30 day(s)). Admin-only CSV download (sign-in required; the download is recorded in the audit log): /api/admin/logs?format=csv&days=30&level=ERROR&date=2026-12-07",
+    "link": "/api/admin/logs?format=csv&days=30&level=ERROR&date=2026-12-07"
+  }
+}

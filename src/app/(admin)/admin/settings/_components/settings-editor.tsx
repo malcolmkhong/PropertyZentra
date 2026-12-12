@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   Bot,
@@ -9,7 +9,6 @@ import {
   Coins,
   Database,
   Loader2,
-  RotateCcw,
   Save,
   ScrollText,
   ShieldCheck,
@@ -20,24 +19,20 @@ import { Button } from "@/components/ui/button";
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  Tooltip, TooltipContent, TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { AI_SETTING_KEYS } from "@/lib/ai-providers";
-import { MAP_SETTING_KEYS } from "@/lib/map-providers";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { formatDateTime } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
+import { AI_CREDIT_PRICE_SETTING_KEYS, AI_SETTING_KEYS } from "@/lib/ai/providers";
+import { MAP_SETTING_KEYS } from "@/lib/map/map-providers";
 import { MATRIX_SETTING_KEY } from "@/lib/ai/permission-catalog";
 import { AiProviderSection } from "./ai-provider-section";
 import { AutomationSection } from "./automation-section";
 import { HeroImageField } from "./hero-image-field";
 import { MapProviderField } from "./map-provider-field";
-import { PaymentsSection } from "./payments-section";
+import { PAYMENT_SETTING_KEYS, PaymentsSection } from "./payments-section";
 import { AiPermissionsSection } from "./ai-permissions-section";
+import { DangerZone } from "./danger-zone";
+import { SettingField as SettingFieldBase } from "./setting-field";
 
 export type SettingRow = {
   key: string;
@@ -46,8 +41,6 @@ export type SettingRow = {
   label: string | null;
   updatedAt: string;
 };
-
-import { SettingField as SettingFieldBase } from "./setting-field";
 
 type SectionDef = {
   id: string;
@@ -59,11 +52,6 @@ type SectionDef = {
   defaultOpen: boolean;
 };
 
-const PAYMENT_KEYS = [
-  "creditsEnabled", "creditsWelcomeGrantSen", "creditsUsdToMyrRate", "creditsExemptRoles", "creditsPackagesSen",
-  "paymentsStripeEnabled", "paymentsStripeSecretKey", "paymentsStripePublishableKey", "paymentsStripeWebhookSecret",
-  "paymentsIpay88Enabled", "paymentsIpay88MerchantCode", "paymentsIpay88MerchantKey", "paymentsIpay88Sandbox",
-];
 
 /** Sections define the layout; any DB row whose key is not listed falls back to General. */
 const SECTION_DEFS: SectionDef[] = [
@@ -72,7 +60,7 @@ const SECTION_DEFS: SectionDef[] = [
     title: "AI provider",
     description: "Provider preset, credentials, model discovery and the usage ledger",
     icon: Bot,
-    keys: [...AI_SETTING_KEYS],
+    keys: [...AI_SETTING_KEYS, ...AI_CREDIT_PRICE_SETTING_KEYS],
     custom: "ai",
     defaultOpen: true,
   },
@@ -126,7 +114,7 @@ const SECTION_DEFS: SectionDef[] = [
     title: "Credits & payments",
     description: "Credit policy, Stripe and iPay88 gateway credentials",
     icon: Coins,
-    keys: [...PAYMENT_KEYS],
+    keys: [...PAYMENT_SETTING_KEYS],
     custom: "payments",
     defaultOpen: false,
   },
@@ -157,13 +145,6 @@ function SettingField({
   );
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
 function SectionShell({
   id,
   title,
@@ -184,6 +165,36 @@ function SectionShell({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(!!defaultOpen);
+
+  /**
+   * A link to "#settings-<id>" (e.g. from the Assistants page) opens this section and scrolls to it.
+   * Sections above it may still be loading (AI provider), so the section is kept in view while the
+   * column changes size during the first 2 seconds.
+   */
+  useEffect(() => {
+    const anchor = `settings-${id}`;
+    let settleObserver: ResizeObserver | null = null;
+    let settleTimer = 0;
+    function openIfTargeted() {
+      const section = document.getElementById(anchor);
+      if (window.location.hash !== `#${anchor}` || !section) return;
+      setOpen(true);
+      settleObserver?.disconnect();
+      window.clearTimeout(settleTimer);
+      settleObserver = new ResizeObserver(() => section.scrollIntoView({ block: "start" }));
+      settleObserver.observe(section.parentElement ?? document.body);
+      settleTimer = window.setTimeout(() => settleObserver?.disconnect(), 2000);
+    }
+    const initialFrame = requestAnimationFrame(openIfTargeted);
+    window.addEventListener("hashchange", openIfTargeted);
+    return () => {
+      cancelAnimationFrame(initialFrame);
+      window.clearTimeout(settleTimer);
+      settleObserver?.disconnect();
+      window.removeEventListener("hashchange", openIfTargeted);
+    };
+  }, [id]);
+
   return (
     <section id={`settings-${id}`} className="scroll-mt-24">
       <Collapsible open={open} onOpenChange={setOpen}>
@@ -224,43 +235,37 @@ function SectionShell({
 export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] }) {
   const [items, setItems] = useState<SettingRow[]>(initialItems);
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(initialItems.map((s) => [s.key, s.value])),
+    Object.fromEntries(initialItems.map((setting) => [setting.key, setting.value])),
   );
   const [saving, setSaving] = useState(false);
   const original = useRef<Record<string, string>>(
-    Object.fromEntries(initialItems.map((s) => [s.key, s.value])),
+    Object.fromEntries(initialItems.map((setting) => [setting.key, setting.value])),
   );
 
   const dirtyKeys = useMemo(
-    () => Object.keys(values).filter((k) => values[k] !== original.current[k]),
+    () => Object.keys(values).filter((key) => values[key] !== original.current[key]),
     [values],
   );
 
   /** bucket rows into sections; unknown keys are appended to General */
   const sections = useMemo(() => {
-    const listed = new Set(SECTION_DEFS.flatMap((s) => s.keys));
+    const listed = new Set(SECTION_DEFS.flatMap((section) => section.keys));
     const buckets = SECTION_DEFS.map((def) => ({
       def,
-      rows: items.filter((r) => def.keys.includes(r.key)),
+      rows: items.filter((row) => def.keys.includes(row.key)),
     }));
-    const leftover = items.filter((r) => !listed.has(r.key));
-    const generalIdx = buckets.findIndex((b) => b.def.id === "general");
-    if (generalIdx >= 0 && leftover.length > 0) buckets[generalIdx].rows = [...buckets[generalIdx].rows, ...leftover];
+    const leftover = items.filter((row) => !listed.has(row.key));
+    const generalIndex = buckets.findIndex((bucket) => bucket.def.id === "general");
+    if (generalIndex >= 0 && leftover.length > 0) buckets[generalIndex].rows = [...buckets[generalIndex].rows, ...leftover];
     return buckets;
   }, [items]);
 
-  function setValue(key: string, v: string) {
-    setValues((prev) => ({ ...prev, [key]: v }));
-  }
-
-  /** update a value without marking it dirty — for results the server already persisted (model sync) */
-  function syncValue(key: string, v: string) {
-    setValues((prev) => ({ ...prev, [key]: v }));
-    original.current = { ...original.current, [key]: v };
+  function setValue(key: string, value: string) {
+    setValues((current) => ({ ...current, [key]: value }));
   }
 
   async function save(scope?: string[]) {
-    const keys = scope ? dirtyKeys.filter((k) => scope.includes(k)) : dirtyKeys;
+    const keys = scope ? dirtyKeys.filter((key) => scope.includes(key)) : dirtyKeys;
     if (keys.length === 0) { toast.info("No changes to save"); return; }
     setSaving(true);
     try {
@@ -270,17 +275,17 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
         body: JSON.stringify({ settings: payload }),
       });
       setItems(data.items);
-      setValues(Object.fromEntries(data.items.map((s) => [s.key, s.value])));
-      original.current = Object.fromEntries(data.items.map((s) => [s.key, s.value]));
+      setValues(Object.fromEntries(data.items.map((setting) => [setting.key, setting.value])));
+      original.current = Object.fromEntries(data.items.map((setting) => [setting.key, setting.value]));
       toast.success(`Saved ${keys.length} setting${keys.length === 1 ? "" : "s"} — change recorded in the audit log`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Save failed");
+    } catch (error) {
+      toast.error(errorMessage(error, "Save failed"));
     } finally {
       setSaving(false);
     }
   }
 
-  function scroll_to(id: string) {
+  function scrollToSection(id: string) {
     document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -293,24 +298,23 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
             Categories
           </p>
           {sections.map(({ def }) => {
-            const sectionKeys = def.keys;
-            const dirty = dirtyKeys.filter((k) => sectionKeys.includes(k)).length;
+            const dirtyCount = dirtyKeys.filter((key) => def.keys.includes(key)).length;
             return (
               <button
                 key={def.id}
                 type="button"
-                onClick={() => scroll_to(def.id)}
+                onClick={() => scrollToSection(def.id)}
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
               >
                 <def.icon className="h-3.5 w-3.5" />
                 <span className="flex-1">{def.title}</span>
-                {dirty > 0 && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label={`${dirty} unsaved`} />}
+                {dirtyCount > 0 && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label={`${dirtyCount} unsaved`} />}
               </button>
             );
           })}
           <button
             type="button"
-            onClick={() => scroll_to("danger")}
+            onClick={() => scrollToSection("danger")}
             className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-destructive/5 hover:text-destructive"
           >
             <TriangleAlert className="h-3.5 w-3.5" />
@@ -322,9 +326,9 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
       {/* Sections */}
       <div className="flex min-w-0 flex-col gap-4">
         {sections.map(({ def, rows }) => {
-          const sectionDirty = dirtyKeys.filter((k) => def.keys.includes(k));
+          const sectionDirty = dirtyKeys.filter((key) => def.keys.includes(key));
           const lastUpdate = rows.length > 0
-            ? rows.reduce((max, r) => (r.updatedAt > max ? r.updatedAt : max), rows[0].updatedAt)
+            ? rows.reduce((latest, row) => (row.updatedAt > latest ? row.updatedAt : latest), rows[0].updatedAt)
             : null;
           return (
             <SectionShell
@@ -347,7 +351,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
               ) : def.custom === "automation" ? (
                 <AutomationSection values={values} setValue={setValue} />
               ) : def.custom === "payments" ? (
-                <PaymentsSection rows={rows.map((r) => ({ key: r.key, label: r.label }))} values={values} setValue={setValue} />
+                <PaymentsSection rows={rows.map((row) => ({ key: row.key, label: row.label }))} values={values} setValue={setValue} />
               ) : def.custom === "hero" ? (
                 <div className="flex flex-col gap-4">
                   <HeroImageField
@@ -408,59 +412,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
           );
         })}
 
-        {/* Danger zone */}
-        <section id="settings-danger" className="scroll-mt-24">
-          <Collapsible>
-            <div className="overflow-hidden rounded-lg border border-destructive/40 bg-card shadow-sm">
-              <CollapsibleTrigger asChild>
-                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-destructive/5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-destructive/10">
-                    <TriangleAlert className="h-4 w-4 text-destructive" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-serif text-sm font-semibold text-destructive">Danger zone</span>
-                    <span className="block truncate text-xs text-muted-foreground">Reset the platform to its seeded demo dataset</span>
-                  </span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-180" />
-                </button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="border-t px-4 py-4">
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive">
-                        <RotateCcw className="h-4 w-4" /> Reset demo data
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle className="font-serif">Reset demo data?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Re-running the seed deletes all users, listings, content, agents and logs, then restores the original demo dataset. This operation must be executed by an operator from the server terminal — it cannot be triggered from the browser.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Close</AlertDialogCancel>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span tabIndex={0}>
-                              <AlertDialogAction disabled className="bg-destructive text-white hover:bg-destructive/90">
-                                Run seed
-                              </AlertDialogAction>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            Run `bun prisma/seed.ts` from the server terminal
-                          </TooltipContent>
-                        </Tooltip>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
-              </CollapsibleContent>
-            </div>
-          </Collapsible>
-        </section>
+        <DangerZone />
       </div>
     </div>
   );

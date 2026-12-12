@@ -1,0 +1,18 @@
+{
+  "tool": "market_stats_get",
+  "args": {
+    "year": 2019
+  },
+  "role": "USER",
+  "result": {
+    "summary": "No market statistics recorded for 2019. Data available: Dec 2024 – Nov 2026 (newer periods exist than the ones asked for). Scopes in use: NATIONAL, STATE, AREA, TYPE.",
+    "data": {
+      "kind": "market_series",
+      "sort": "PERIOD",
+      "latest": false,
+      "total": 0,
+      "rows": []
+    },
+    "link": "/market-intelligence"
+  }
+}

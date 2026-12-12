@@ -1,0 +1,45 @@
+{
+  "tool": "appointments_list",
+  "args": {
+    "limit": 6
+  },
+  "role": "AGENT",
+  "result": {
+    "summary": "Viewing requests, latest slot first: all 1 request(s).\n1. \"Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct\" (/property/solaris-mont-kiara-loft-style-2-1-beside-solaris-precinct-5) — Nurul Huda <user@rumahiq.my>, +6017-601 2250, 28 Nov 2026, 07:00 pm, Completed, reply \"Viewed the unit — client considering offer.\" · id cmx2s24wr00sgrjhahlx1pg6b",
+    "table": {
+      "columns": [
+        "Listing",
+        "Requester",
+        "Preferred at",
+        "Status"
+      ],
+      "rows": [
+        [
+          "Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct",
+          "Nurul Huda",
+          "28 Nov 2026, 07:00 pm",
+          "Completed"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "viewing",
+      "total": 1,
+      "rows": [
+        {
+          "id": "cmx2s24wr00sgrjhahlx1pg6b",
+          "title": "Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct",
+          "slug": "solaris-mont-kiara-loft-style-2-1-beside-solaris-precinct-5",
+          "status": "COMPLETED",
+          "person": "Nurul Huda",
+          "when": "28 Nov 2026, 07:00 pm",
+          "at": "2026-11-28T11:00:00.000Z",
+          "note": null,
+          "reply": "Viewed the unit — client considering offer."
+        }
+      ]
+    },
+    "link": "/agent/appointments"
+  }
+}

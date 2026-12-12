@@ -5,12 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectWithCustom, type SelectOption } from "@/components/shared/select-with-custom";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
-const SWITCH_KEYS = new Set(["aiAutoPublish", "creditsEnabled", "paymentsStripeEnabled", "paymentsIpay88Enabled", "paymentsIpay88Sandbox"]);
+/** Boolean keys rendered as a switch ("true" / "false"). */
+const SWITCH_KEYS = new Set(["creditsEnabled", "paymentsStripeEnabled", "paymentsIpay88Enabled", "paymentsIpay88Sandbox"]);
 
 /** Curated choices for keys that should never be free-typed. */
-const SELECT_KEYS: Record<string, SelectOption[]> = {
+const SELECT_PRESETS: Record<string, SelectOption[]> = {
   currency: [
     { value: "MYR", label: "MYR — Malaysian Ringgit (RM)", hint: "recommended for a Malaysian site" },
     { value: "USD", label: "USD — US Dollar ($)" },
@@ -39,23 +40,29 @@ const NUMBER_PRESETS: Record<string, SelectOption[]> = {
     { value: "2000", label: "2,000 sen — RM 20.00" },
     { value: "5000", label: "5,000 sen — RM 50.00" },
   ],
+  creditsDailyFreeMessages: [
+    { value: "0", label: "Off — every message is charged" },
+    { value: "5", label: "5 messages a day" },
+    { value: "10", label: "10 messages a day", hint: "default" },
+    { value: "20", label: "20 messages a day" },
+  ],
   creditsUsdToMyrRate: [
     { value: "4.30", label: "4.30 — pegged low" },
     { value: "4.40", label: "4.40" },
-    { value: "4.50", label: "4.50", hint: "default" },
-    { value: "4.70", label: "4.70 — pegged high" },
+    { value: "4.50", label: "4.50" },
+    { value: "4.70", label: "4.70 — pegged high", hint: "default" },
   ],
 };
 
 /** Roles that can be exempted from credit deduction (creditsExemptRoles). */
-const ROLE_OPTIONS: { value: string; label: string }[] = [
+const EXEMPT_ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: "ADMIN", label: "ADMIN — platform administrators" },
   { value: "AGENT", label: "AGENT — listing agents" },
   { value: "USER", label: "USER — normal members (not recommended)" },
 ];
 
 function parseRoles(value: string): string[] {
-  return value.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+  return value.split(",").map((role) => role.trim().toUpperCase()).filter(Boolean);
 }
 
 /** One generic settings field (switch / role checkboxes / dropdown / text) used across sections. */
@@ -80,33 +87,33 @@ export function SettingField({
           <Label htmlFor={`set-${rowKey}`} className="cursor-pointer text-sm">{label}</Label>
           <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{rowKey}</p>
         </div>
-        <Switch id={`set-${rowKey}`} checked={checked} onCheckedChange={(v) => onChange(v ? "true" : "false")} />
+        <Switch id={`set-${rowKey}`} checked={checked} onCheckedChange={(checked) => onChange(checked ? "true" : "false")} />
       </div>
     );
   }
 
   // Role exemptions — a checkbox group, not free-typed comma lists
   if (rowKey === "creditsExemptRoles") {
-    const selected = parseRoles(value);
-    const toggle = (role: string) => {
-      const next = selected.includes(role)
-        ? selected.filter((r) => r !== role)
-        : [...selected, role];
-      // keep the canonical order of ROLE_OPTIONS when serialising
-      onChange(ROLE_OPTIONS.map((r) => r.value).filter((r) => next.includes(r)).join(","));
+    const exemptRoles = parseRoles(value);
+    const toggleRole = (role: string) => {
+      const nextRoles = exemptRoles.includes(role)
+        ? exemptRoles.filter((exempt) => exempt !== role)
+        : [...exemptRoles, role];
+      // keep the canonical order of EXEMPT_ROLE_OPTIONS when serialising
+      onChange(EXEMPT_ROLE_OPTIONS.map((option) => option.value).filter((option) => nextRoles.includes(option)).join(","));
     };
     return (
       <div className="grid gap-2">
         <Label>Roles exempt from credit deduction</Label>
         <div className="grid gap-1.5 rounded-lg border bg-muted/30 p-3">
-          {ROLE_OPTIONS.map((role) => {
-            const id = `set-creditsExemptRoles-${role.value}`;
+          {EXEMPT_ROLE_OPTIONS.map((role) => {
+            const checkboxId = `set-creditsExemptRoles-${role.value}`;
             return (
-              <label key={role.value} htmlFor={id} className="flex cursor-pointer items-center gap-2.5 text-sm">
+              <label key={role.value} htmlFor={checkboxId} className="flex cursor-pointer items-center gap-2.5 text-sm">
                 <Checkbox
-                  id={id}
-                  checked={selected.includes(role.value)}
-                  onCheckedChange={() => toggle(role.value)}
+                  id={checkboxId}
+                  checked={exemptRoles.includes(role.value)}
+                  onCheckedChange={() => toggleRole(role.value)}
                   aria-label={`Exempt ${role.value} from credit deduction`}
                 />
                 <span>{role.label}</span>
@@ -115,14 +122,14 @@ export function SettingField({
           })}
         </div>
         <p className="font-mono text-[11px] text-muted-foreground">
-          {rowKey} = {selected.length > 0 ? selected.join(", ") : "(none — every role pays)"}
+          {rowKey} = {exemptRoles.length > 0 ? exemptRoles.join(", ") : "(none — every role pays)"}
         </p>
       </div>
     );
   }
 
   // Curated dropdowns (currency, …) with a custom escape hatch
-  if (SELECT_KEYS[rowKey]) {
+  if (SELECT_PRESETS[rowKey]) {
     return (
       <div className="grid gap-1.5">
         <Label htmlFor={`set-${rowKey}`}>{label}</Label>
@@ -131,7 +138,7 @@ export function SettingField({
           ariaLabel={label}
           value={value}
           onChange={onChange}
-          options={SELECT_KEYS[rowKey]}
+          options={SELECT_PRESETS[rowKey]}
           customItemLabel="Type a custom currency code…"
           customPlaceholder="e.g. EUR"
           selectPlaceholder="Select a currency"

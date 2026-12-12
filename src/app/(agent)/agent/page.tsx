@@ -9,22 +9,18 @@ import {
   Plus,
   Clock3,
 } from "lucide-react";
-import { db } from "@/lib/db";
-import { getFreshUser } from "@/lib/session";
-import { formatRM, timeAgo, labelize, formatDateTime } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { getFreshUser } from "@/lib/auth/server/session";
+import { timeAgo, labelize, formatDateTime } from "@/lib/core/format";
+import { ENQUIRY_STATUS_BADGE } from "@/lib/core/status-badges";
 import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-export const metadata: Metadata = { title: "Dashboard" };
-
-const INQUIRY_BADGE: Record<string, string> = {
-  NEW: "border-bronze-light bg-bronze-100 text-bronze-dark",
-  IN_PROGRESS: "",
-  RESOLVED: "border-transparent bg-muted text-muted-foreground",
-};
+// the layout's template applies to child pages only, so the dashboard (same segment) spells out its title
+export const metadata: Metadata = { title: { absolute: "Dashboard | RumahIQ Agent Hub" } };
 
 export default async function AgentDashboardPage() {
   const user = await getFreshUser();
@@ -69,7 +65,7 @@ export default async function AgentDashboardPage() {
     db.property.groupBy({ by: ["status"], where: { agentId }, _count: { _all: true } }),
   ]);
 
-  const breakdown = Object.fromEntries(listingBreakdown.map((b) => [b.status, b._count._all]));
+  const listingCountByStatus = Object.fromEntries(listingBreakdown.map((group) => [group.status, group._count._all]));
 
   return (
     <div className="flex flex-col gap-6">
@@ -128,25 +124,25 @@ export default async function AgentDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentEnquiries.map((e) => (
-                    <TableRow key={e.id}>
+                  {recentEnquiries.map((enquiry) => (
+                    <TableRow key={enquiry.id}>
                       <TableCell>
-                        <p className="text-sm font-medium">{e.name}</p>
-                        <p className="max-w-[220px] truncate text-xs text-muted-foreground">{e.message}</p>
+                        <p className="text-sm font-medium">{enquiry.name}</p>
+                        <p className="max-w-[220px] truncate text-xs text-muted-foreground">{enquiry.message}</p>
                       </TableCell>
                       <TableCell className="hidden max-w-[200px] md:table-cell">
-                        <p className="truncate text-sm text-muted-foreground">{e.property?.title ?? "—"}</p>
+                        <p className="truncate text-sm text-muted-foreground">{enquiry.property?.title ?? "—"}</p>
                       </TableCell>
                       <TableCell className="hidden sm:table-cell">
-                        <Badge variant="outline" className="text-[10px]">{labelize(e.type)}</Badge>
+                        <Badge variant="outline" className="text-[10px]">{labelize(enquiry.type)}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={`text-[10px] ${INQUIRY_BADGE[e.status] ?? ""}`}>
-                          {labelize(e.status)}
+                        <Badge variant="outline" className={`text-[10px] ${ENQUIRY_STATUS_BADGE[enquiry.status] ?? ""}`}>
+                          {labelize(enquiry.status)}
                         </Badge>
                       </TableCell>
                       <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell">
-                        {timeAgo(e.createdAt)}
+                        {timeAgo(enquiry.createdAt)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -170,16 +166,16 @@ export default async function AgentDashboardPage() {
                 <EmptyState icon={CalendarClock} title="No upcoming viewings" description="Viewing requests will show here." />
               ) : (
                 <ul className="flex flex-col">
-                  {recentAppointments.map((a) => (
-                    <li key={a.id} className="flex items-start gap-3 border-b px-3 py-2.5 last:border-b-0">
+                  {recentAppointments.map((appointment) => (
+                    <li key={appointment.id} className="flex items-start gap-3 border-b px-3 py-2.5 last:border-b-0">
                       <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-bronze" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{a.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">{a.property?.title}</p>
+                        <p className="truncate text-sm font-medium">{appointment.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{appointment.property?.title}</p>
                         <p className="mt-1 text-xs">
-                          {formatDateTime(a.preferredAt)}
-                          <Badge variant="outline" className={`ml-2 text-[10px] ${a.status === "SCHEDULED" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : INQUIRY_BADGE[a.status] ?? ""}`}>
-                            {labelize(a.status)}
+                          {formatDateTime(appointment.preferredAt)}
+                          <Badge variant="outline" className={`ml-2 text-[10px] ${appointment.status === "SCHEDULED" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : ENQUIRY_STATUS_BADGE[appointment.status] ?? ""}`}>
+                            {labelize(appointment.status)}
                           </Badge>
                         </p>
                       </div>
@@ -194,11 +190,11 @@ export default async function AgentDashboardPage() {
             <h3 className="mb-3 font-serif text-lg font-semibold">Listing status</h3>
             <div className="grid grid-cols-2 gap-3">
               {(["ACTIVE", "PENDING", "REJECTED", "SOLD", "RENTED", "INACTIVE"] as const)
-                .filter((s) => breakdown[s])
-                .map((s) => (
-                  <div key={s} className="rounded-lg border bg-card p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{labelize(s)}</p>
-                    <p className="mt-1 font-serif text-xl font-semibold">{breakdown[s] ?? 0}</p>
+                .filter((status) => listingCountByStatus[status])
+                .map((status) => (
+                  <div key={status} className="rounded-lg border bg-card p-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{labelize(status)}</p>
+                    <p className="mt-1 font-serif text-xl font-semibold">{listingCountByStatus[status] ?? 0}</p>
                   </div>
                 ))}
             </div>

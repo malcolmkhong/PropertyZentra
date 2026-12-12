@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import { getFreshUser } from "@/lib/session";
-import { labelize } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { getFreshUser } from "@/lib/auth/server/session";
+import { labelize } from "@/lib/core/format";
+import { AGENT_LISTING_STATUS_BADGE } from "@/lib/core/status-badges";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -9,15 +10,6 @@ import { BarChart3, Eye, Inbox, CalendarClock } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const metadata: Metadata = { title: "Performance" };
-
-const STATUS_BADGE: Record<string, string> = {
-  ACTIVE: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  PENDING: "border-bronze-light bg-bronze-100 text-bronze-dark",
-  SOLD: "border-transparent bg-charcoal text-white",
-  RENTED: "border-transparent bg-charcoal-light text-white",
-  INACTIVE: "border-transparent bg-muted text-muted-foreground",
-  REJECTED: "border-destructive/40 bg-destructive/10 text-destructive",
-};
 
 export default async function AgentPerformancePage() {
   const user = await getFreshUser();
@@ -78,22 +70,22 @@ export default async function AgentPerformancePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {listings.map((l) => (
-                <TableRow key={l.id}>
+              {listings.map((listing) => (
+                <TableRow key={listing.id}>
                   <TableCell>
-                    <a href={`/property/${l.slug}`} target="_blank" rel="noreferrer" className="block max-w-[320px] truncate text-sm font-medium hover:underline" title={l.title}>
-                      {l.title}
+                    <a href={`/property/${listing.slug}`} target="_blank" rel="noreferrer" className="block max-w-[320px] truncate text-sm font-medium hover:underline" title={listing.title}>
+                      {listing.title}
                     </a>
-                    <p className="text-xs text-muted-foreground">{labelize(l.listingType)}</p>
+                    <p className="text-xs text-muted-foreground">{labelize(listing.listingType)}</p>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[l.status] ?? ""}`}>
-                      {labelize(l.status)}
+                    <Badge variant="outline" className={`text-[10px] ${AGENT_LISTING_STATUS_BADGE[listing.status] ?? ""}`}>
+                      {labelize(listing.status)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{l.viewCount.toLocaleString()}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l._count.inquiries}</TableCell>
-                  <TableCell className="text-right tabular-nums">{l._count.appointments}</TableCell>
+                  <TableCell className="text-right tabular-nums">{listing.viewCount.toLocaleString()}</TableCell>
+                  <TableCell className="text-right tabular-nums">{listing._count.inquiries}</TableCell>
+                  <TableCell className="text-right tabular-nums">{listing._count.appointments}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

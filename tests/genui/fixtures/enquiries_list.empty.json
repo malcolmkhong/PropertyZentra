@@ -1,0 +1,25 @@
+{
+  "tool": "enquiries_list",
+  "args": {},
+  "role": "USER",
+  "result": {
+    "summary": "No enquiries.",
+    "table": {
+      "columns": [
+        "Type",
+        "From",
+        "Status",
+        "Listing",
+        "Replies"
+      ],
+      "rows": []
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "enquiry",
+      "total": 0,
+      "rows": []
+    },
+    "link": "/account/enquiries"
+  }
+}

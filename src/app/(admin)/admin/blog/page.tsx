@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { BlogManager } from "./_components/blog-manager";
 
 export const metadata: Metadata = {
@@ -19,37 +19,37 @@ export default async function AdminBlogPage() {
     db.blogPost.count(),
   ]);
 
-  const items = posts.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    title: p.title,
-    excerpt: p.excerpt,
-    content: p.content,
-    cover: p.cover,
-    category: p.category,
-    tags: p.tags,
-    author: p.author,
-    status: p.status,
-    scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null,
-    version: p.version,
-    seoTitle: p.seoTitle,
-    seoDescription: p.seoDescription,
-    readingMinutes: p.readingMinutes,
-    references: p.references,
-    relatedAreas: p.relatedAreas,
-    views: p.views,
-    publishedAt: p.publishedAt ? p.publishedAt.toISOString() : null,
-    createdAt: p.createdAt.toISOString(),
-    updatedAt: p.updatedAt.toISOString(),
-    versions: p.versions.map((v) => ({
-      id: v.id,
-      version: v.version,
-      title: v.title,
-      content: v.content,
-      editedBy: v.editedBy,
-      createdAt: v.createdAt.toISOString(),
+  const items = posts.map((post) => ({
+    id: post.id,
+    slug: post.slug,
+    title: post.title,
+    excerpt: post.excerpt,
+    content: post.content,
+    cover: post.cover,
+    category: post.category,
+    tags: post.tags,
+    author: post.author,
+    status: post.status,
+    scheduledAt: post.scheduledAt ? post.scheduledAt.toISOString() : null,
+    version: post.version,
+    seoTitle: post.seoTitle,
+    seoDescription: post.seoDescription,
+    readingMinutes: post.readingMinutes,
+    references: post.references,
+    relatedAreas: post.relatedAreas,
+    views: post.views,
+    publishedAt: post.publishedAt ? post.publishedAt.toISOString() : null,
+    createdAt: post.createdAt.toISOString(),
+    updatedAt: post.updatedAt.toISOString(),
+    versions: post.versions.map((version) => ({
+      id: version.id,
+      version: version.version,
+      title: version.title,
+      content: version.content,
+      editedBy: version.editedBy,
+      createdAt: version.createdAt.toISOString(),
     })),
   }));
 
-  return <BlogManager initialItems={items} initialTotal={total} categories={categoryRows.map((c) => c.category)} />;
+  return <BlogManager initialItems={items} initialTotal={total} categories={categoryRows.map((row) => row.category)} />;
 }

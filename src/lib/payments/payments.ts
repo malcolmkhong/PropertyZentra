@@ -9,8 +9,8 @@
  * state instead of failing silently.
  */
 import crypto from "crypto";
-import { db } from "@/lib/db";
-import { applyCreditEvent } from "@/lib/credits";
+import { db } from "@/lib/core/db";
+import { applyCreditEventInTransaction } from "@/lib/payments/credits";
 
 async function getSetting(key: string): Promise<string> {
   const row = await db.setting.findUnique({ where: { key }, select: { value: true } });
@@ -85,19 +85,12 @@ export async function fulfillOrder(orderId: string, providerRef: string): Promis
       where: { id: orderId },
       data: { status: "PAID", providerRef: providerRef.slice(0, 200), paidAt: new Date() },
     });
-    const user = await tx.user.findUnique({ where: { id: order.userId }, select: { credits: true } });
-    if (!user) throw new Error("Order user not found");
-    const next = user.credits + order.creditsSen;
-    await tx.user.update({ where: { id: order.userId }, data: { credits: next } });
-    await tx.creditTransaction.create({
-      data: {
-        userId: order.userId,
-        delta: order.creditsSen,
-        balanceAfter: next,
-        reason: "PURCHASE",
-        note: `${order.gateway} purchase ${order.reference}`,
-        orderId: order.id,
-      },
+    await applyCreditEventInTransaction(tx, {
+      userId: order.userId,
+      delta: order.creditsSen,
+      reason: "PURCHASE",
+      note: `${order.gateway} purchase ${order.reference}`,
+      orderId: order.id,
     });
     return { fulfilled: true, alreadyPaid: false };
   });
@@ -118,15 +111,15 @@ export async function markOrderFailed(orderId: string, note: string): Promise<vo
 // ---------------------------------------------------------------------------
 
 export async function createStripeCheckout(args: { orderId: string; origin: string }): Promise<{ url: string }> {
-  const cfg = await readStripeConfig();
-  if (!cfg.enabled) throw new Error("Stripe is not configured — add the secret key in Admin → Settings → Credits & payments");
+  const config = await readStripeConfig();
+  if (!config.enabled) throw new Error("Stripe is not configured — add the secret key in Admin → Settings → Credits & payments");
   const order = await db.paymentOrder.findUnique({ where: { id: args.orderId } });
   if (!order) throw new Error("Order not found");
   if (order.status !== "PENDING") throw new Error("This order is no longer pending");
   if (order.gateway !== "STRIPE") throw new Error("Order was created for a different gateway");
 
   const { Stripe } = await import("stripe");
-  const stripe = new Stripe(cfg.secretKey);
+  const stripe = new Stripe(config.secretKey);
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     currency: "myr",
@@ -201,8 +194,8 @@ export type Ipay88Request = {
 
 /** Build the signed form-post payload for an iPay88 order. */
 export async function createIpay88Request(args: { orderId: string; origin: string }): Promise<Ipay88Request> {
-  const cfg = await readIpay88Config();
-  if (!cfg.enabled) throw new Error("iPay88 is not configured — add the merchant code and key in Admin → Settings → Credits & payments");
+  const config = await readIpay88Config();
+  if (!config.enabled) throw new Error("iPay88 is not configured — add the merchant code and key in Admin → Settings → Credits & payments");
   const order = await db.paymentOrder.findUnique({ where: { id: args.orderId }, include: { user: { select: { name: true, email: true, phone: true } } } });
   if (!order) throw new Error("Order not found");
   if (order.status !== "PENDING") throw new Error("This order is no longer pending");
@@ -210,9 +203,9 @@ export async function createIpay88Request(args: { orderId: string; origin: strin
 
   const paymentId = "2"; // credit card (MOLPay/iPay88 standard payment id)
   const amount = (order.amountSen / 100).toFixed(2); // "123.50"
-  const signature = ipay88RequestSignature(cfg, paymentId, order.reference, amount, order.currency);
+  const signature = ipay88RequestSignature(config, paymentId, order.reference, amount, order.currency);
   const params: Record<string, string> = {
-    MerchantCode: cfg.merchantCode,
+    MerchantCode: config.merchantCode,
     PaymentId: paymentId,
     RefNo: order.reference.slice(0, 20),
     Amount: amount,
@@ -228,16 +221,16 @@ export async function createIpay88Request(args: { orderId: string; origin: strin
     CallbackURL: `${args.origin}/api/webhooks/ipay88`,
     Timeout: "",
   };
-  return { gatewayUrl: cfg.gatewayUrl, params };
+  return { gatewayUrl: config.gatewayUrl, params };
 }
 
 /** Server-to-server requery as a secondary trust signal when signatures don't match. */
 export async function ipay88Requery(refNo: string, amountSen: number): Promise<string | null> {
   try {
-    const cfg = await readIpay88Config();
-    if (!cfg.enabled) return null;
+    const config = await readIpay88Config();
+    if (!config.enabled) return null;
     const amount = (amountSen / 100).toFixed(2);
-    const url = `${cfg.requeryUrl}?MerchantCode=${encodeURIComponent(cfg.merchantCode)}&RefNo=${encodeURIComponent(refNo)}&Amount=${encodeURIComponent(amount)}`;
+    const url = `${config.requeryUrl}?MerchantCode=${encodeURIComponent(config.merchantCode)}&RefNo=${encodeURIComponent(refNo)}&Amount=${encodeURIComponent(amount)}`;
     const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15000) });
     const text = (await res.text()).trim();
     return text || null;

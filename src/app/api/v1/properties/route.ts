@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parsePropertyFilters, queryProperties } from "@/app/(public)/properties/_components/property-query";
+import { parsePropertyFilters } from "@/lib/property/client/property-filters";
+import { queryProperties } from "@/lib/services/property-search";
 
 export const dynamic = "force-dynamic";
 

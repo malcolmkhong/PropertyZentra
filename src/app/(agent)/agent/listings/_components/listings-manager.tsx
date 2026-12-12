@@ -4,20 +4,14 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { formatRM, labelize } from "@/lib/format";
+import { formatRM, labelize, parseList } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
+import { AGENT_LISTING_STATUS_BADGE } from "@/lib/core/status-badges";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { StatusTabs } from "@/components/shared/status-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,51 +56,37 @@ type Listing = {
   _count: { inquiries: number; appointments: number };
 };
 
-const STATUS_BADGE: Record<string, string> = {
-  ACTIVE: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  PENDING: "border-bronze-light bg-bronze-100 text-bronze-dark",
-  SOLD: "border-transparent bg-charcoal text-white",
-  RENTED: "border-transparent bg-charcoal-light text-white",
-  INACTIVE: "border-transparent bg-muted text-muted-foreground",
-  REJECTED: "border-destructive/40 bg-destructive/10 text-destructive",
-};
-
 const TABS = ["ALL", "ACTIVE", "PENDING", "REJECTED", "INACTIVE", "SOLD", "RENTED"] as const;
 
 export function ListingsManager({ listings }: { listings: Listing[] }) {
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("ALL");
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Listing | null>(null);
   const [pending, startTransition] = useTransition();
 
   const filtered = useMemo(() => {
-    return listings.filter((l) => {
-      if (tab !== "ALL" && l.status !== tab) return false;
-      if (q) {
-        const needle = q.toLowerCase();
-        const hay = `${l.title} ${l.area?.name ?? ""}`.toLowerCase();
-        if (!hay.includes(needle)) return false;
+    return listings.filter((listing) => {
+      if (tab !== "ALL" && listing.status !== tab) return false;
+      if (search) {
+        const searchedText = `${listing.title} ${listing.area?.name ?? ""}`.toLowerCase();
+        if (!searchedText.includes(search.toLowerCase())) return false;
       }
       return true;
     });
-  }, [listings, tab, q]);
+  }, [listings, tab, search]);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { ALL: listings.length };
-    for (const l of listings) c[l.status] = (c[l.status] ?? 0) + 1;
-    return c;
+    const countByStatus: Record<string, number> = { ALL: listings.length };
+    for (const listing of listings) countByStatus[listing.status] = (countByStatus[listing.status] ?? 0) + 1;
+    return countByStatus;
   }, [listings]);
 
   async function setStatus(listing: Listing, status: string) {
-    const res = await fetch(`/api/agent/listings/${listing.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      toast.error(data?.error || "Could not update the listing.");
+    try {
+      await apiJson(`/api/agent/listings/${listing.id}`, { method: "PATCH", body: JSON.stringify({ status }) }, "Could not update the listing.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not update the listing."));
       return;
     }
     toast.success(`Listing marked ${labelize(status).toLowerCase()}`);
@@ -115,12 +95,13 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    const res = await fetch(`/api/agent/listings/${deleteTarget.id}`, { method: "DELETE" });
-    const data = await res.json().catch(() => null);
-    setDeleteTarget(null);
-    if (!res.ok) {
-      toast.error(data?.error || "Could not delete the listing.");
+    try {
+      await apiJson(`/api/agent/listings/${deleteTarget.id}`, { method: "DELETE" }, "Could not delete the listing.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not delete the listing."));
       return;
+    } finally {
+      setDeleteTarget(null);
     }
     toast.success("Listing deleted");
     startTransition(() => router.refresh());
@@ -143,24 +124,10 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
       </div>
 
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter listings by status">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                tab === t ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              {t === "ALL" ? "All" : labelize(t)} ({counts[t] ?? 0})
-            </button>
-          ))}
-        </div>
+        <StatusTabs tabs={TABS} active={tab} onSelect={setTab} counts={counts} ariaLabel="Filter listings by status" />
         <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
           placeholder="Search title or area…"
           className="max-w-xs"
           aria-label="Search listings"
@@ -198,16 +165,10 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
               </TableRow>
             </TableHeader>
             <TableBody className={pending ? "opacity-60" : undefined}>
-              {filtered.map((l) => {
-                let cover: string | undefined;
-                try {
-                  const images: string[] = JSON.parse(l.images || "[]");
-                  cover = images[0];
-                } catch {
-                  cover = undefined;
-                }
+              {filtered.map((listing) => {
+                const cover = parseList<string>(listing.images)[0];
                 return (
-                  <TableRow key={l.id}>
+                  <TableRow key={listing.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <div className="hidden h-11 w-16 shrink-0 overflow-hidden rounded-md bg-muted sm:block">
@@ -221,84 +182,84 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
                         </div>
                         <div className="min-w-0">
                           <Link
-                            href={`/property/${l.slug}`}
+                            href={`/property/${listing.slug}`}
                             target="_blank"
                             className="block max-w-[280px] truncate text-sm font-medium hover:underline"
-                            title={l.title}
+                            title={listing.title}
                           >
-                            {l.title}
+                            {listing.title}
                           </Link>
                           <p className="text-xs text-muted-foreground">
-                            {labelize(l.listingType)} · {l.area?.name ?? labelize(l.propertyType)}
+                            {labelize(listing.listingType)} · {listing.area?.name ?? labelize(listing.propertyType)}
                           </p>
-                          {l.status === "REJECTED" && l.reviewNote && (
-                            <p className="mt-0.5 max-w-[280px] truncate text-xs text-destructive" title={l.reviewNote}>
-                              {l.reviewNote}
+                          {listing.status === "REJECTED" && listing.reviewNote && (
+                            <p className="mt-0.5 max-w-[280px] truncate text-xs text-destructive" title={listing.reviewNote}>
+                              {listing.reviewNote}
                             </p>
                           )}
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden whitespace-nowrap md:table-cell">
-                      <p className="text-sm font-medium">{formatRM(l.price)}</p>
-                      <p className="text-[10px] text-muted-foreground">{l.listingType === "SALE" ? "asking" : "per month"}</p>
+                      <p className="text-sm font-medium">{formatRM(listing.price)}</p>
+                      <p className="text-[10px] text-muted-foreground">{listing.listingType === "SALE" ? "asking" : "per month"}</p>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[l.status] ?? ""}`}>
-                        {labelize(l.status)}
+                      <Badge variant="outline" className={`text-[10px] ${AGENT_LISTING_STATUS_BADGE[listing.status] ?? ""}`}>
+                        {labelize(listing.status)}
                       </Badge>
-                      {l.status === "PENDING" && (
+                      {listing.status === "PENDING" && (
                         <p className="mt-0.5 text-[10px] text-muted-foreground">in review</p>
                       )}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <Inbox className="h-3.5 w-3.5" /> {l._count.inquiries}
+                        <Inbox className="h-3.5 w-3.5" /> {listing._count.inquiries}
                       </span>
                       <span className="ml-3 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <CalendarClock className="h-3.5 w-3.5" /> {l._count.appointments}
+                        <CalendarClock className="h-3.5 w-3.5" /> {listing._count.appointments}
                       </span>
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                        <Eye className="h-3.5 w-3.5" /> {l.viewCount.toLocaleString()}
+                        <Eye className="h-3.5 w-3.5" /> {listing.viewCount.toLocaleString()}
                       </span>
                     </TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label={`Actions for ${l.title}`}>
+                          <Button variant="ghost" size="icon" aria-label={`Actions for ${listing.title}`}>
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-52">
-                          <DropdownMenuLabel>{labelize(l.status)}</DropdownMenuLabel>
+                          <DropdownMenuLabel>{labelize(listing.status)}</DropdownMenuLabel>
                           <DropdownMenuItem asChild>
-                            <Link href={`/agent/listings/${l.id}/edit`}>
+                            <Link href={`/agent/listings/${listing.id}/edit`}>
                               <Pencil className="mr-2 h-4 w-4" /> Edit listing
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          {l.status === "ACTIVE" && (
-                            <DropdownMenuItem onClick={() => setStatus(l, "INACTIVE")}>Deactivate</DropdownMenuItem>
+                          {listing.status === "ACTIVE" && (
+                            <DropdownMenuItem onClick={() => setStatus(listing, "INACTIVE")}>Deactivate</DropdownMenuItem>
                           )}
-                          {l.status === "INACTIVE" && (
-                            <DropdownMenuItem onClick={() => setStatus(l, "ACTIVE")}>Reactivate</DropdownMenuItem>
+                          {listing.status === "INACTIVE" && (
+                            <DropdownMenuItem onClick={() => setStatus(listing, "ACTIVE")}>Reactivate</DropdownMenuItem>
                           )}
-                          {(l.status === "ACTIVE" || l.status === "INACTIVE") &&
-                            (l.listingType === "SALE" ? (
-                              <DropdownMenuItem onClick={() => setStatus(l, "SOLD")}>Mark as sold</DropdownMenuItem>
+                          {(listing.status === "ACTIVE" || listing.status === "INACTIVE") &&
+                            (listing.listingType === "SALE" ? (
+                              <DropdownMenuItem onClick={() => setStatus(listing, "SOLD")}>Mark as sold</DropdownMenuItem>
                             ) : (
-                              <DropdownMenuItem onClick={() => setStatus(l, "RENTED")}>Mark as rented</DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => setStatus(listing, "RENTED")}>Mark as rented</DropdownMenuItem>
                             ))}
-                          {(l.status === "PENDING" || l.status === "REJECTED") && (
-                            <DropdownMenuItem onClick={() => setStatus(l, "INACTIVE")}>Withdraw</DropdownMenuItem>
+                          {(listing.status === "PENDING" || listing.status === "REJECTED") && (
+                            <DropdownMenuItem onClick={() => setStatus(listing, "INACTIVE")}>Withdraw</DropdownMenuItem>
                           )}
-                          {["PENDING", "REJECTED", "INACTIVE"].includes(l.status) && (
+                          {["PENDING", "REJECTED", "INACTIVE"].includes(listing.status) && (
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
-                                onClick={() => setDeleteTarget(l)}
+                                onClick={() => setDeleteTarget(listing)}
                                 className="text-destructive focus:text-destructive"
                               >
                                 <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -316,23 +277,18 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
         )}
       </div>
 
-      <AlertDialog open={deleteTarget != null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this listing?</AlertDialogTitle>
-            <AlertDialogDescription>
-              &ldquo;{deleteTarget?.title}&rdquo; will be permanently removed. Listings with customer enquiries cannot be
-              deleted — deactivate them instead to keep the communication history.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-white hover:bg-destructive/90">
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteTarget != null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete this listing?"
+        description={
+          <>
+            &ldquo;{deleteTarget?.title}&rdquo; will be permanently removed. Listings with customer enquiries cannot be
+            deleted — deactivate them instead to keep the communication history.
+          </>
+        }
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

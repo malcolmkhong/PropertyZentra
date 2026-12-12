@@ -1,12 +1,14 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
-import { db } from "@/lib/db";
-import { auditLog } from "@/lib/audit";
+import { db } from "@/lib/core/db";
+import { auditLog } from "@/lib/core/audit";
+import { isSignInBlocked } from "@/lib/auth/server/user-accounts";
+import { findGoogleAccount, googleProviders, googleSignIn } from "@/lib/auth/server/auth-google";
 
+// No database adapter: JWT sessions only. Google accounts are matched by
+// verified email in `googleSignIn` (src/lib/auth/server/auth-google.ts) instead.
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(db) as never,
   session: { strategy: "jwt" },
   pages: { signIn: "/login", error: "/login" },
   secret: process.env.NEXTAUTH_SECRET || "rumahiq-dev-secret-change-me",
@@ -46,17 +48,7 @@ export const authOptions: NextAuthOptions = {
           });
           return null;
         }
-        // Account-level suspension blocks sign-in entirely (RBAC boundary).
-        if (user.status !== "ACTIVE") {
-          await auditLog({
-            source: "auth",
-            action: "signin.blocked",
-            level: "WARN",
-            message: `Blocked sign-in attempt — account ${email} is ${user.status}`,
-            meta: { email, userId: user.id, role: user.role, reason: `ACCOUNT_${user.status}` },
-          });
-          return null;
-        }
+        if (await isSignInBlocked(user, "credentials")) return null;
         return {
           id: user.id,
           email: user.email,
@@ -66,10 +58,24 @@ export const authOptions: NextAuthOptions = {
         } as never;
       },
     }),
+    ...googleProviders(),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }) {
-      if (user) {
+    async signIn({ account, profile }) {
+      return account?.provider === "google" ? googleSignIn(profile) : true;
+    },
+    async jwt({ token, user, account, trigger }) {
+      if (account?.provider === "google" && token.email) {
+        // `user` is the Google profile here — swap in the RumahIQ account.
+        const dbUser = await findGoogleAccount(token.email);
+        if (dbUser) {
+          token.id = dbUser.id;
+          token.role = dbUser.role;
+          token.name = dbUser.name;
+          token.email = dbUser.email;
+          token.picture = dbUser.avatar ?? token.picture;
+        }
+      } else if (user) {
         token.id = (user as { id?: string }).id;
         token.role = (user as { role?: string }).role ?? "USER";
       }

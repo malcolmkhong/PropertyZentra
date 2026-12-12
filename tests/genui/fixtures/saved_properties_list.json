@@ -1,0 +1,119 @@
+{
+  "tool": "saved_properties_list",
+  "args": {
+    "limit": 6
+  },
+  "role": "USER",
+  "result": {
+    "summary": "Your saved listings, newest saved first: all 3 listing(s).\n1. \"Setia Sky Residences — Tower B High Floor with Direct KLCC Park View\" — RM 2,150,000 · for sale · Condominium · 3 bd / 3 ba · 1,821 sqft · RM 1,181 psf · Freehold · KLCC, Kuala Lumpur · id cmx2s249g0021rjha7it61vdk · slug setia-sky-residences-tower-b-high-floor-with-direct-klcc-park-view-1 · /property/setia-sky-residences-tower-b-high-floor-with-direct-klcc-park-view-1\n2. \"Bangsar — Renovated 2-Storey Terrace at Jalan Tempinis (Bukit Bandaraya)\" — RM 2,150,000 · for sale · Terrace House · 4 bd / 4 ba · 2,300 sqft · RM 935 psf · Freehold · Bangsar, Kuala Lumpur · id cmx2s249s002frjhakrwyghfn · slug bangsar-renovated-2-storey-terrace-at-jalan-tempinis-bukit-bandaraya-8 · /property/bangsar-renovated-2-storey-terrace-at-jalan-tempinis-bukit-bandaraya-8\n3. \"The Waverly Tropicana — Golf Course Facing 2+1\" — RM 745,000 · for sale · Condominium · 3 bd / 2 ba · 1,250 sqft · RM 596 psf · Freehold · Petaling Jaya, Petaling Jaya · id cmx2s24a0002prjhar236tg8e · slug the-waverly-tropicana-golf-course-facing-2-1-13 · /property/the-waverly-tropicana-golf-course-facing-2-1-13",
+    "data": {
+      "kind": "property_cards",
+      "items": [
+        {
+          "id": "cmx2s249g0021rjha7it61vdk",
+          "slug": "setia-sky-residences-tower-b-high-floor-with-direct-klcc-park-view-1",
+          "title": "Setia Sky Residences — Tower B High Floor with Direct KLCC Park View",
+          "price": "RM 2,150,000",
+          "city": "KLCC",
+          "state": "Kuala Lumpur",
+          "bedrooms": 3,
+          "bathrooms": 3,
+          "propertyType": "Condominium",
+          "listingType": "SALE",
+          "builtUpSqft": 1821,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/a7847166c92d.jpg",
+          "priceValue": 2150000,
+          "originalPrice": 2280000,
+          "psf": 1180.6699615595826,
+          "propertyTypeCode": "CONDOMINIUM",
+          "tenureCode": "FREEHOLD",
+          "carParks": 2,
+          "address": "KLCC, Kuala Lumpur",
+          "areaName": "KLCC",
+          "projectName": "Setia Sky Residences",
+          "verification": "VERIFIED",
+          "featured": true,
+          "latitude": 3.155384032879677,
+          "longitude": 101.7071087554337
+        },
+        {
+          "id": "cmx2s249s002frjhakrwyghfn",
+          "slug": "bangsar-renovated-2-storey-terrace-at-jalan-tempinis-bukit-bandaraya-8",
+          "title": "Bangsar — Renovated 2-Storey Terrace at Jalan Tempinis (Bukit Bandaraya)",
+          "price": "RM 2,150,000",
+          "city": "Bangsar",
+          "state": "Kuala Lumpur",
+          "bedrooms": 4,
+          "bathrooms": 4,
+          "propertyType": "Terrace House",
+          "listingType": "SALE",
+          "builtUpSqft": 2300,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/eeda8d2867c7.jpg",
+          "priceValue": 2150000,
+          "originalPrice": null,
+          "psf": 934.7826086956521,
+          "propertyTypeCode": "TERRACE",
+          "tenureCode": "FREEHOLD",
+          "carParks": 3,
+          "address": "Bangsar, Kuala Lumpur",
+          "areaName": "Bangsar",
+          "projectName": null,
+          "verification": "AGENT_SUBMITTED",
+          "featured": true,
+          "latitude": 3.137625878556631,
+          "longitude": 101.672399930283
+        },
+        {
+          "id": "cmx2s24a0002prjhar236tg8e",
+          "slug": "the-waverly-tropicana-golf-course-facing-2-1-13",
+          "title": "The Waverly Tropicana — Golf Course Facing 2+1",
+          "price": "RM 745,000",
+          "city": "Petaling Jaya",
+          "state": "Selangor",
+          "bedrooms": 3,
+          "bathrooms": 2,
+          "propertyType": "Condominium",
+          "listingType": "SALE",
+          "builtUpSqft": 1250,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/a7847166c92d.jpg",
+          "priceValue": 745000,
+          "originalPrice": null,
+          "psf": 596,
+          "propertyTypeCode": "CONDOMINIUM",
+          "tenureCode": "FREEHOLD",
+          "carParks": 2,
+          "address": "Petaling Jaya, Petaling Jaya",
+          "areaName": "Petaling Jaya",
+          "projectName": "The Waverly, Tropicana",
+          "verification": "AGENT_SUBMITTED",
+          "featured": false,
+          "latitude": 3.13441969753243,
+          "longitude": 101.6282611182365
+        }
+      ],
+      "total": 3,
+      "offset": 0
+    },
+    "images": [
+      {
+        "url": "/uploads/seed/a7847166c92d.jpg",
+        "alt": "Setia Sky Residences — Tower B High Floor with Direct KLCC Park View"
+      },
+      {
+        "url": "/uploads/seed/eeda8d2867c7.jpg",
+        "alt": "Bangsar — Renovated 2-Storey Terrace at Jalan Tempinis (Bukit Bandaraya)"
+      },
+      {
+        "url": "/uploads/seed/a7847166c92d.jpg",
+        "alt": "The Waverly Tropicana — Golf Course Facing 2+1"
+      }
+    ],
+    "link": "/account/saved-properties"
+  }
+}

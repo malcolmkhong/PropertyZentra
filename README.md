@@ -11,7 +11,7 @@ backend that runs behind the scenes.
 bun install                # install dependencies
 cp .env.example .env       # configure DATABASE_URL / NEXTAUTH_SECRET
 bun run db:push            # create/update the SQLite schema
-bun prisma/seed.ts         # seed areas, projects, listings, market data, content, AI config
+bun prisma/seed.ts --yes         # seed areas, projects, listings, market data, content, AI config
 bun run dev                # start on http://localhost:3000
 ```
 
@@ -63,8 +63,9 @@ Public browsing needs no account. Registration only gates personal features
 - **Honest data.** Seeded transactions/market statistics carry `isSample` flags and visible
   "sample data" disclaimers; bank rates are marked indicative with `lastVerified` + official
   source links. Restricted portals are research targets only — never crawled.
-- **Grey-and-white vector maps.** MapLibre GL + OpenFreeMap positron style. No satellite
-  imagery, ever. Amenity markers, radius circles, price pins.
+- **TomTom vector maps.** One renderer everywhere via the TomTom Maps SDK: standard styles
+  from light to dark to satellite, amenity markers, radius circles, price pins and live
+  traffic layers. The API key never reaches the browser.
 - **Interactive 3D.** React Three Fiber building visualiser with floor selection, drag-rotate
   and zoom, clearly labelled as illustrative models.
 - **Correct financial math.** Amortisation, DSR, stamp-duty tiers and yield formulas are
@@ -93,7 +94,7 @@ bun run dev        # development server (port 3000)
 bun run lint       # eslint
 bun run db:push    # push prisma schema
 bun run db:generate# regenerate prisma client
-bun prisma/seed.ts # reseed demo content
+bun prisma/seed.ts --yes # reseed demo content
 ```
 
 ## Data disclaimer

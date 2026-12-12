@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAgent } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireAgent } from "@/lib/auth/server/session";
+import { ProfileError, updateAgentProfile } from "@/lib/services/profile";
 
 export const dynamic = "force-dynamic";
 
@@ -50,36 +51,12 @@ export async function PUT(req: NextRequest) {
 
     if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
 
-    const name = (body.name || "").trim();
-    if (name.length < 2 || name.length > 80) {
-      return NextResponse.json({ error: "Name must be 2-80 characters." }, { status: 400 });
-    }
-
-    const phone = (body.phone || "").trim();
-    if (phone && phone.length > 40) {
-      return NextResponse.json({ error: "Phone number is too long." }, { status: 400 });
-    }
-
-    const agency = (body.agency || "").trim();
-    const license = (body.license || "").trim();
-    const bio = (body.bio || "").trim().slice(0, 2000);
-    const avatar = (body.avatar || "").trim();
-
-    await db.user.update({
-      where: { id: user.id },
-      data: {
-        name,
-        phone: phone || null,
-        agency: agency || null,
-        license: license || null,
-        bio: bio || null,
-        avatar: avatar || null,
-      },
-      select: { id: true },
-    });
+    // rules in src/lib/services/profile.ts
+    await updateAgentProfile(user.id, body);
 
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (err instanceof ProfileError) return NextResponse.json({ error: err.message }, { status: 400 });
     console.error("PUT /api/agent/profile failed:", err);
     return NextResponse.json({ error: "Failed to update your profile. Please try again." }, { status: 500 });
   }

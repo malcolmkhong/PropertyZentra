@@ -8,8 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 import { useFilterNav, type FilterValues } from "./filter-nav";
+import { SaveSearchButton } from "./save-search-button";
 
 const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "newest", label: "Newest first" },
@@ -24,10 +25,13 @@ export function ResultsToolbar({
   total,
   view,
   values,
+  areaName,
 }: {
   total: number;
   view: "grid" | "list";
   values: FilterValues;
+  /** the chosen area's name (the saved search's suggested name spells it right) */
+  areaName?: string;
 }) {
   const { update } = useFilterNav(values);
 
@@ -38,7 +42,8 @@ export function ResultsToolbar({
         {total === 1 ? "property" : "properties"} found
       </p>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <SaveSearchButton values={values} areaName={areaName} />
         <div className="flex overflow-hidden rounded-md border" role="group" aria-label="View mode">
           <button
             type="button"
@@ -74,8 +79,8 @@ export function ResultsToolbar({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SORT_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            {SORT_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>

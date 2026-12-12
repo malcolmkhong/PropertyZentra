@@ -1,0 +1,9 @@
+{
+  "tool": "ui_show",
+  "args": {
+    "component": "follow-ups",
+    "options": { "chips": ["Show condos in Mont Kiara", "Compare KLCC and Bangsar", "Cheapest home loan rates?"] }
+  },
+  "role": "USER",
+  "result": { "summary": "Shown to the user." }
+}

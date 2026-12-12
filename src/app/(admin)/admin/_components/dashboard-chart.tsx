@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 
-export type ListingsChartData = { month: string; count: number }[];
+type ListingsChartData = { month: string; count: number }[];
 
 /** Client island: listings added per month (last 12 months). */
 export function ListingsChart({ data }: { data: ListingsChartData }) {

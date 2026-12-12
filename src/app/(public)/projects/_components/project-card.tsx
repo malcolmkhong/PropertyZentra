@@ -2,8 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, Building2, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatPsfShort, labelize, TENURE_LABELS } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatPsfShort, labelize, TENURE_LABELS } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 
 export type ProjectCardData = {
   id: string;
@@ -81,18 +81,5 @@ export function ProjectCard({ project, className }: { project: ProjectCardData; 
         </div>
       </div>
     </Link>
-  );
-}
-
-export function ProjectCardSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
-      <div className="aspect-[16/10] animate-pulse bg-muted" />
-      <div className="space-y-3 p-4">
-        <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
-        <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
-        <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
-      </div>
-    </div>
   );
 }

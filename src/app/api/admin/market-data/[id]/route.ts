@@ -1,32 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
-
-const ALLOWED_SCOPES = ["NATIONAL", "STATE", "AREA", "TYPE"];
-
-function num(v: unknown): number | null {
-  if (v === null || v === undefined || v === "") return null;
-  const n = typeof v === "number" ? v : parseFloat(String(v));
-  return Number.isFinite(n) ? n : null;
-}
-function int(v: unknown): number | null {
-  const n = num(v);
-  return n === null ? null : Math.round(n);
-}
-function str(v: unknown): string | null {
-  if (v === null || v === undefined) return null;
-  const s = String(v).trim();
-  return s === "" ? null : s;
-}
-function isValidPeriod(period: string): boolean {
-  return /^\d{4}-\d{2}$/.test(period);
-}
-async function audit(action: string, message: string, meta: Record<string, unknown>) {
-  await db.systemLog.create({
-    data: { level: "AUDIT", source: "admin", action, message, meta: JSON.stringify(meta) },
-  });
-}
+import { db } from "@/lib/core/db";
+import { requireAdminFresh } from "@/lib/auth/server/session";
+import { auditLog } from "@/lib/core/audit";
+import { errorMessage } from "@/lib/core/api-client";
+import { DEFAULT_MARKET_DATA_SOURCE, MARKET_STAT_SCOPES, intOrNull, isMarketPeriod, numberOrNull, textOrNull } from "@/lib/property/server/listing-fields";
 
 /** PATCH /api/admin/market-data/[id] — partial update. */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -44,39 +22,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const data: Prisma.MarketStatisticUpdateInput = {};
 
     if ("period" in body) {
-      const v = str(body.period);
-      if (!v || !isValidPeriod(v)) {
+      const v = textOrNull(body.period);
+      if (!v || !isMarketPeriod(v)) {
         return NextResponse.json({ error: "Invalid period — expected YYYY-MM (e.g. 2025-06)" }, { status: 400 });
       }
       data.period = v;
     }
     if ("scope" in body) {
-      const v = str(body.scope);
-      if (!v || !ALLOWED_SCOPES.includes(v)) return NextResponse.json({ error: "Invalid scope" }, { status: 400 });
+      const v = textOrNull(body.scope);
+      if (!v || !(MARKET_STAT_SCOPES as readonly string[]).includes(v)) return NextResponse.json({ error: "Invalid scope" }, { status: 400 });
       data.scope = v;
     }
     if ("scopeValue" in body) {
-      const v = str(body.scopeValue);
+      const v = textOrNull(body.scopeValue);
       if (!v) return NextResponse.json({ error: "Scope value cannot be empty" }, { status: 400 });
       data.scopeValue = v;
     }
     if ("medianPrice" in body) {
-      const v = num(body.medianPrice);
+      const v = numberOrNull(body.medianPrice);
       if (v === null || v < 0) return NextResponse.json({ error: "Median price must be a non-negative number" }, { status: 400 });
       data.medianPrice = v;
     }
     if ("medianPsf" in body) {
-      const v = num(body.medianPsf);
+      const v = numberOrNull(body.medianPsf);
       if (v === null || v < 0) return NextResponse.json({ error: "Median psf must be a non-negative number" }, { status: 400 });
       data.medianPsf = v;
     }
     if ("volume" in body) {
-      const v = int(body.volume);
+      const v = intOrNull(body.volume);
       if (v === null || v < 0) return NextResponse.json({ error: "Volume must be a non-negative integer" }, { status: 400 });
       data.volume = v;
     }
-    if ("yoyChange" in body) data.yoyChange = num(body.yoyChange);
-    if ("source" in body) data.source = str(body.source) ?? "NAPIC (sample)";
+    if ("yoyChange" in body) data.yoyChange = numberOrNull(body.yoyChange);
+    if ("source" in body) data.source = textOrNull(body.source) ?? DEFAULT_MARKET_DATA_SOURCE;
     if ("verified" in body) data.verified = Boolean(body.verified);
 
     if (Object.keys(data).length === 0) {
@@ -98,16 +76,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const updated = await db.marketStatistic.update({ where: { id }, data });
-    await audit("update", `Market data updated by ${user.name}`, {
-      id,
-      period: updated.period,
-      scope: updated.scope,
-      scopeValue: updated.scopeValue,
-    });
+    await auditLog({ source: "admin", action: "update", message: `Market data updated by ${user.name}`, meta: { id, period: updated.period, scope: updated.scope, scopeValue: updated.scopeValue } });
     return NextResponse.json({ item: updated });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to update market data" },
+      { error: errorMessage(err, "Failed to update market data") },
       { status: 500 }
     );
   }
@@ -127,16 +100,11 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     if (!existing) return NextResponse.json({ error: "Market data point not found" }, { status: 404 });
 
     await db.marketStatistic.delete({ where: { id } });
-    await audit("delete", `Market data deleted by ${user.name}`, {
-      id,
-      period: existing.period,
-      scope: existing.scope,
-      scopeValue: existing.scopeValue,
-    });
+    await auditLog({ source: "admin", action: "delete", message: `Market data deleted by ${user.name}`, meta: { id, period: existing.period, scope: existing.scope, scopeValue: existing.scopeValue } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to delete market data" },
+      { error: errorMessage(err, "Failed to delete market data") },
       { status: 500 }
     );
   }

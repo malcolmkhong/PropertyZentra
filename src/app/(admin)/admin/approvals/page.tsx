@@ -1,37 +1,46 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
+import { getSessionUser } from "@/lib/auth/server/session";
+import { APPROVAL_STATUSES, withAssistantNames, withRequesterNames } from "@/lib/approvals/approvals";
+import { expireStaleProposals } from "@/lib/ai/assistants/actions";
 import { ApprovalsManager } from "./_components/approvals-manager";
 
 export const metadata: Metadata = {
   title: "Approval Center",
-  description: "Review AI-drafted listings, articles and data batches before they go live.",
+  description: "Review AI-drafted listings, articles, data batches and AI assistant requests before they take effect.",
 };
 export const dynamic = "force-dynamic";
 
 export default async function AdminApprovalsPage() {
-  const [pending, counts] = await Promise.all([
+  await expireStaleProposals();
+  const [pending, statusGroups, me] = await Promise.all([
     db.approval.findMany({ where: { status: "PENDING" }, orderBy: { requestedAt: "desc" }, take: 100 }),
     db.approval.groupBy({ by: ["status"], _count: { _all: true } }),
+    getSessionUser(),
   ]);
 
-  const items = pending.map((a) => ({
-    id: a.id,
-    type: a.type,
-    refId: a.refId,
-    title: a.title,
-    summary: a.summary,
-    payload: a.payload,
-    submittedBy: a.submittedBy,
-    source: a.source,
-    status: a.status,
-    notes: a.notes,
-    requestedAt: a.requestedAt.toISOString(),
-    resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
-    resolvedBy: a.resolvedBy,
+  const items = withAssistantNames(await withRequesterNames(pending)).map((approval) => ({
+    id: approval.id,
+    type: approval.type,
+    refId: approval.refId,
+    title: approval.title,
+    summary: approval.summary,
+    payload: approval.payload,
+    submittedBy: approval.submittedBy,
+    requester: approval.requester,
+    assistant: approval.assistant,
+    chatSessionId: approval.chatSessionId,
+    source: approval.source,
+    status: approval.status,
+    notes: approval.notes,
+    outcome: approval.outcome,
+    requestedAt: approval.requestedAt.toISOString(),
+    resolvedAt: approval.resolvedAt ? approval.resolvedAt.toISOString() : null,
+    resolvedBy: approval.resolvedBy,
   }));
 
-  const countsByStatus: Record<string, number> = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
-  for (const row of counts) countsByStatus[row.status] = row._count._all;
+  const countsByStatus: Record<string, number> = Object.fromEntries(APPROVAL_STATUSES.map((s) => [s, 0]));
+  for (const group of statusGroups) countsByStatus[group.status] = group._count._all;
 
-  return <ApprovalsManager initialItems={items} initialCounts={countsByStatus} />;
+  return <ApprovalsManager initialItems={items} initialCounts={countsByStatus} currentUserId={me?.id ?? ""} />;
 }

@@ -3,14 +3,16 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { formatDate, formatDateTime, labelize } from "@/lib/format";
+import { formatDate, formatDateTime, labelize } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
+import { StatusTabs } from "@/components/shared/status-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Building2, CheckCircle2, XCircle, ShieldBan, ShieldCheck, Clock3, Inbox, CalendarClock } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
-type Row = {
+type AgentRow = {
   id: string;
   name: string;
   email: string;
@@ -40,33 +42,30 @@ export function AgentsManager({
   agents,
   counts,
 }: {
-  agents: Row[];
+  agents: AgentRow[];
   counts: Record<string, number>;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("PENDING");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [rejectTarget, setRejectTarget] = useState<Row | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<AgentRow | null>(null);
   const [rejectNote, setRejectNote] = useState("");
-  const [suspendTarget, setSuspendTarget] = useState<Row | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<AgentRow | null>(null);
   const [, startTransition] = useTransition();
 
-  const filtered = useMemo(() => agents.filter((a) => a.agentStatus === tab), [agents, tab]);
+  const filtered = useMemo(() => agents.filter((agent) => agent.agentStatus === tab), [agents, tab]);
 
-  async function action(agent: Row, act: string, note?: string, successMsg?: string) {
+  async function updateAgent(agent: AgentRow, action: string, note: string | undefined, successMessage: string) {
     setBusyId(agent.id);
-    const res = await fetch(`/api/admin/agents/${agent.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: act, note }),
-    });
-    const data = await res.json().catch(() => null);
-    setBusyId(null);
-    if (!res.ok) {
-      toast.error(data?.error || "Action failed.");
+    try {
+      await apiJson(`/api/admin/agents/${agent.id}`, { method: "PATCH", body: JSON.stringify({ action, note }) }, "Action failed.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Action failed."));
       return;
+    } finally {
+      setBusyId(null);
     }
-    toast.success(successMsg ?? `Agent ${act}d`);
+    toast.success(successMessage);
     startTransition(() => router.refresh());
   }
 
@@ -79,21 +78,7 @@ export function AgentsManager({
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter agents by lifecycle status">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-              tab === t ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            {labelize(t)} ({counts[t] ?? 0})
-          </button>
-        ))}
-      </div>
+      <StatusTabs tabs={TABS} active={tab} onSelect={setTab} counts={counts} ariaLabel="Filter agents by lifecycle status" />
 
       {filtered.length === 0 ? (
         <div className="rounded-lg border bg-card px-6 py-14 text-center">
@@ -106,88 +91,88 @@ export function AgentsManager({
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {filtered.map((a) => (
-            <li key={a.id} className={cn("rounded-lg border bg-card p-4", busyId === a.id && "opacity-60")}>
+          {filtered.map((agent) => (
+            <li key={agent.id} className={cn("rounded-lg border bg-card p-4", busyId === agent.id && "opacity-60")}>
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{a.name}</p>
-                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[a.agentStatus] ?? ""}`}>
-                      {labelize(a.agentStatus)}
+                    <p className="font-medium">{agent.name}</p>
+                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[agent.agentStatus] ?? ""}`}>
+                      {labelize(agent.agentStatus)}
                     </Badge>
                     <Badge variant="outline" className="text-[10px]">
-                      {a.role}
+                      {agent.role}
                     </Badge>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{a.email}{a.phone ? ` · ${a.phone}` : ""}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{agent.email}{agent.phone ? ` · ${agent.phone}` : ""}</p>
                   <div className="mt-2 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
-                    <p><span className="font-medium text-foreground">Agency:</span> {a.agency ?? "—"}</p>
-                    <p><span className="font-medium text-foreground">License:</span> {a.license ?? "—"}</p>
-                    <p><span className="font-medium text-foreground">Applied:</span> {a.agentAppliedAt ? formatDate(a.agentAppliedAt) : "—"}</p>
-                    <p><span className="font-medium text-foreground">Reviewed:</span> {a.agentReviewedAt ? formatDateTime(a.agentReviewedAt) : "—"}</p>
+                    <p><span className="font-medium text-foreground">Agency:</span> {agent.agency ?? "—"}</p>
+                    <p><span className="font-medium text-foreground">License:</span> {agent.license ?? "—"}</p>
+                    <p><span className="font-medium text-foreground">Applied:</span> {agent.agentAppliedAt ? formatDate(agent.agentAppliedAt) : "—"}</p>
+                    <p><span className="font-medium text-foreground">Reviewed:</span> {agent.agentReviewedAt ? formatDateTime(agent.agentReviewedAt) : "—"}</p>
                   </div>
-                  {a.bio && <p className="mt-2 max-w-prose text-xs text-muted-foreground">{a.bio.slice(0, 220)}{a.bio.length > 220 ? "…" : ""}</p>}
-                  {a.agentStatus === "REJECTED" && a.agentReviewNote && (
-                    <p className="mt-2 max-w-prose text-xs text-destructive">Last rejection note: {a.agentReviewNote}</p>
+                  {agent.bio && <p className="mt-2 max-w-prose text-xs text-muted-foreground">{agent.bio.slice(0, 220)}{agent.bio.length > 220 ? "…" : ""}</p>}
+                  {agent.agentStatus === "REJECTED" && agent.agentReviewNote && (
+                    <p className="mt-2 max-w-prose text-xs text-destructive">Last rejection note: {agent.agentReviewNote}</p>
                   )}
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1"><Building2 className="h-3.5 w-3.5" /> {a._count.listings} listings</span>
-                    <span className="inline-flex items-center gap-1"><Inbox className="h-3.5 w-3.5" /> {a._count.inquiriesAsAgent} enquiries</span>
-                    <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" /> {a._count.appointmentsAsAgent} viewings</span>
+                    <span className="inline-flex items-center gap-1"><Building2 className="h-3.5 w-3.5" /> {agent._count.listings} listings</span>
+                    <span className="inline-flex items-center gap-1"><Inbox className="h-3.5 w-3.5" /> {agent._count.inquiriesAsAgent} enquiries</span>
+                    <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" /> {agent._count.appointmentsAsAgent} viewings</span>
                   </div>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  {a.agentStatus === "PENDING" && (
+                  {agent.agentStatus === "PENDING" && (
                     <>
                       <Button
                         size="sm"
                         className="bg-bronze text-white hover:bg-bronze-dark"
-                        disabled={busyId === a.id}
-                        onClick={() => action(a, "approve", undefined, `${a.name} is now an approved agent`)}
+                        disabled={busyId === agent.id}
+                        onClick={() => updateAgent(agent, "approve", undefined, `${agent.name} is now an approved agent`)}
                       >
                         <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={busyId === a.id}
+                        disabled={busyId === agent.id}
                         onClick={() => {
                           setRejectNote("");
-                          setRejectTarget(a);
+                          setRejectTarget(agent);
                         }}
                       >
                         <XCircle className="mr-1.5 h-4 w-4" /> Reject
                       </Button>
                     </>
                   )}
-                  {a.agentStatus === "APPROVED" && (
+                  {agent.agentStatus === "APPROVED" && (
                     <Button
                       size="sm"
                       variant="outline"
                       className="text-destructive"
-                      disabled={busyId === a.id}
-                      onClick={() => setSuspendTarget(a)}
+                      disabled={busyId === agent.id}
+                      onClick={() => setSuspendTarget(agent)}
                     >
                       <ShieldBan className="mr-1.5 h-4 w-4" /> Suspend
                     </Button>
                   )}
-                  {a.agentStatus === "SUSPENDED" && (
+                  {agent.agentStatus === "SUSPENDED" && (
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={busyId === a.id}
-                      onClick={() => action(a, "reinstate", undefined, `${a.name} reinstated`)}
+                      disabled={busyId === agent.id}
+                      onClick={() => updateAgent(agent, "reinstate", undefined, `${agent.name} reinstated`)}
                     >
                       <ShieldCheck className="mr-1.5 h-4 w-4" /> Reinstate
                     </Button>
                   )}
-                  {a.agentStatus === "REJECTED" && (
+                  {agent.agentStatus === "REJECTED" && (
                     <Button
                       size="sm"
                       className="bg-bronze text-white hover:bg-bronze-dark"
-                      disabled={busyId === a.id}
-                      onClick={() => action(a, "approve", undefined, `${a.name} is now an approved agent`)}
+                      disabled={busyId === agent.id}
+                      onClick={() => updateAgent(agent, "approve", undefined, `${agent.name} is now an approved agent`)}
                     >
                       <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve now
                     </Button>
@@ -210,7 +195,7 @@ export function AgentsManager({
             <Textarea
               rows={3}
               value={rejectNote}
-              onChange={(e) => setRejectNote(e.target.value)}
+              onChange={(event) => setRejectNote(event.target.value)}
               placeholder="Reason (optional but recommended) — e.g. license could not be verified…"
               className="mt-3"
               aria-label="Rejection note"
@@ -224,7 +209,7 @@ export function AgentsManager({
                 onClick={() => {
                   const target = rejectTarget;
                   setRejectTarget(null);
-                  if (target) void action(target, "reject", rejectNote.trim() || undefined, "Application rejected");
+                  if (target) void updateAgent(target, "reject", rejectNote.trim() || undefined, "Application rejected");
                 }}
               >
                 <XCircle className="mr-1.5 h-4 w-4" /> Reject
@@ -253,7 +238,7 @@ export function AgentsManager({
                 onClick={() => {
                   const target = suspendTarget;
                   setSuspendTarget(null);
-                  if (target) void action(target, "suspend", undefined, "Agent suspended and listings deactivated");
+                  if (target) void updateAgent(target, "suspend", undefined, "Agent suspended and listings deactivated");
                 }}
               >
                 <ShieldBan className="mr-1.5 h-4 w-4" /> Suspend agent

@@ -185,9 +185,9 @@ export function ContactForm({ agentName }: { agentName?: string }) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {TOPICS.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
+              {TOPICS.map((topicOption) => (
+                <SelectItem key={topicOption} value={topicOption}>
+                  {topicOption}
                 </SelectItem>
               ))}
             </SelectContent>

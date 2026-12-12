@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { LogsViewer } from "./_components/logs-viewer";
 
 export const metadata: Metadata = {
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminLogsPage() {
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-  const [items, total, failed24h, blocked24h, suspendedAccounts, lastFailed] = await Promise.all([
+  const [items, total, failed24h, blocked24h, nonActiveAccounts, lastSignInEvent] = await Promise.all([
     db.systemLog.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     db.systemLog.count(),
     db.systemLog.count({ where: { source: "auth", action: "signin.failed", createdAt: { gte: since24h } } }),
@@ -20,22 +20,22 @@ export default async function AdminLogsPage() {
     db.systemLog.findFirst({ where: { source: "auth", action: { startsWith: "signin." } }, orderBy: { createdAt: "desc" } }),
   ]);
 
-  const rows = items.map((l) => ({
-    id: l.id,
-    level: l.level,
-    source: l.source,
-    action: l.action,
-    message: l.message,
-    meta: l.meta,
-    createdAt: l.createdAt.toISOString(),
+  const rows = items.map((log) => ({
+    id: log.id,
+    level: log.level,
+    source: log.source,
+    action: log.action,
+    message: log.message,
+    meta: log.meta,
+    createdAt: log.createdAt.toISOString(),
   }));
 
   const security = {
     failed24h,
     blocked24h,
-    suspendedAccounts,
-    lastEventAt: lastFailed?.createdAt.toISOString() ?? null,
-    lastEventMessage: lastFailed?.message ?? null,
+    nonActiveAccounts,
+    lastEventAt: lastSignInEvent?.createdAt.toISOString() ?? null,
+    lastEventMessage: lastSignInEvent?.message ?? null,
   };
 
   return <LogsViewer initialItems={rows} initialTotal={total} security={security} />;

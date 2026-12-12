@@ -1,5 +1,5 @@
-import { db } from "@/lib/db";
-import { resolveMapStyle, type ResolvedMapStyle } from "@/lib/map-providers";
+import { db } from "@/lib/core/db";
+import { resolveMapStyle, type ResolvedMapStyle } from "@/lib/map/map-providers";
 import { MapStyleProvider } from "@/components/map/map-style-context";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -15,11 +15,11 @@ export const dynamic = "force-dynamic";
 async function getResolvedMapStyle(): Promise<ResolvedMapStyle | null> {
   try {
     const rows = await db.setting.findMany({
-      where: { key: { in: ["mapProvider", "mapProviderApiKey", "mapCustomStyleUrl"] } },
+      where: { key: { in: ["mapProvider", "mapProviderApiKey"] } },
       select: { key: true, value: true },
     });
     const value = (key: string) => rows.find((r) => r.key === key)?.value ?? "";
-    return resolveMapStyle(value("mapProvider"), value("mapProviderApiKey"), value("mapCustomStyleUrl"));
+    return resolveMapStyle(value("mapProvider"), value("mapProviderApiKey"));
   } catch {
     return null;
   }

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getSessionUser } from "@/lib/auth/server/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,7 @@ export default async function AlertsPage() {
     db.area.findMany({ select: { id: true, name: true, slug: true }, orderBy: { name: "asc" } }),
   ]);
 
-  const activeCount = alerts.filter((a) => a.active).length;
+  const activeCount = alerts.filter((priceAlert) => priceAlert.active).length;
 
   return (
     <>
@@ -62,7 +62,7 @@ export default async function AlertsPage() {
             description="Create an alert on a specific listing or an entire area. When the asking price crosses your target, we email you immediately."
             action={
               areas.length > 0 ? (
-                <NewAlertDialog areas={areas} triggerOnly />
+                <NewAlertDialog areas={areas} />
               ) : (
                 <Button asChild>
                   <Link href="/properties">Browse listings</Link>
@@ -72,29 +72,29 @@ export default async function AlertsPage() {
           />
         ) : (
           <div className="flex flex-col gap-3">
-            {alerts.map((a) => {
-              const p = a.property;
-              const ar = a.area;
-              const currentPrice = p ? p.price : null;
+            {alerts.map((priceAlert) => {
+              const property = priceAlert.property;
+              const area = priceAlert.area;
+              const currentPrice = property ? property.price : null;
               const met =
-                p && currentPrice != null
-                  ? a.condition === "BELOW"
-                    ? currentPrice <= a.targetPrice
-                    : currentPrice >= a.targetPrice
+                property && currentPrice != null
+                  ? priceAlert.condition === "BELOW"
+                    ? currentPrice <= priceAlert.targetPrice
+                    : currentPrice >= priceAlert.targetPrice
                   : null;
               return (
                 <AlertRow
-                  key={a.id}
-                  id={a.id}
-                  kind={p ? "property" : "area"}
-                  label={p ? p.title : ar?.name || "Unknown area"}
-                  href={p ? `/property/${p.slug}` : ar ? `/areas/${ar.slug}` : "/areas"}
-                  targetPrice={a.targetPrice}
-                  condition={a.condition}
-                  active={a.active}
+                  key={priceAlert.id}
+                  id={priceAlert.id}
+                  kind={property ? "property" : "area"}
+                  label={property ? property.title : area?.name || "Unknown area"}
+                  href={property ? `/property/${property.slug}` : area ? `/areas/${area.slug}` : "/areas"}
+                  targetPrice={priceAlert.targetPrice}
+                  condition={priceAlert.condition}
+                  active={priceAlert.active}
                   currentPrice={currentPrice}
                   met={met}
-                  createdAt={a.createdAt.toISOString()}
+                  createdAt={priceAlert.createdAt.toISOString()}
                 />
               );
             })}

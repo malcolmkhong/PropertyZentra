@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-
-const SCOPES = ["NATIONAL", "STATE", "AREA", "TYPE"] as const;
+import { db } from "@/lib/core/db";
+import { MARKET_STAT_SCOPES } from "@/lib/property/server/listing-fields";
 
 /**
  * GET /api/market-data
@@ -22,7 +21,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
 
     const scope = (sp.get("scope") || "NATIONAL").toUpperCase();
-    if (!SCOPES.includes(scope as (typeof SCOPES)[number])) {
+    if (!MARKET_STAT_SCOPES.includes(scope as (typeof MARKET_STAT_SCOPES)[number])) {
       return NextResponse.json(
         { error: "Invalid scope. Must be one of NATIONAL, STATE, AREA, TYPE." },
         { status: 400 },

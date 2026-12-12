@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { db } from "@/lib/db";
-import { readStripeConfig, fulfillOrder, markOrderFailed } from "@/lib/payments";
-import { notifyAdmins } from "@/lib/notify";
+import { db } from "@/lib/core/db";
+import { readStripeConfig, fulfillOrder, markOrderFailed } from "@/lib/payments/payments";
+import { notifyAdmins } from "@/lib/notifications/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
  * webhook secret; the raw payload is preserved on the order for audit.
  */
 export async function POST(req: Request) {
-  const cfg = await readStripeConfig();
-  if (!cfg.enabled) {
+  const config = await readStripeConfig();
+  if (!config.enabled) {
     return NextResponse.json({ error: "Stripe webhook not configured" }, { status: 400 });
   }
   const signature = req.headers.get("stripe-signature");
@@ -23,8 +23,8 @@ export async function POST(req: Request) {
   try {
     const raw = await req.text();
     const { Stripe } = await import("stripe");
-    const stripe = new Stripe(cfg.secretKey);
-    event = stripe.webhooks.constructEvent(raw, signature, cfg.webhookSecret);
+    const stripe = new Stripe(config.secretKey);
+    event = stripe.webhooks.constructEvent(raw, signature, config.webhookSecret);
   } catch (e) {
     console.error("Stripe webhook signature verification failed", e);
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });

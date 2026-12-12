@@ -44,7 +44,15 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "public/**/*.mjs", "prisma/seed.ts", "docs/**", "agent-ctx/**"]
+  // File size limit: split anything over 500 lines into smaller modules.
+  // components/ui is the copied shadcn / prompt-kit kit and stays as upstream ships it.
+  files: ["src/**/*.{ts,tsx}", "prisma/**/*.ts"],
+  ignores: ["src/components/ui/**"],
+  rules: {
+    "max-lines": ["error", { max: 500 }],
+  },
+}, {
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "skills", "public/**/*.mjs", "docs/**", "agent-ctx/**"]
 }];
 
 export default eslintConfig;

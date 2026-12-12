@@ -8,7 +8,7 @@ Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS 4 + shadcn/ui (Ne
 1. **Do NOT modify** these files (shared foundation): `src/app/layout.tsx`, `src/app/globals.css`, `src/components/layout/*`, `src/components/admin/admin-shell.tsx`, `src/components/map/*`, `src/components/three/*`, `src/components/property/property-card.tsx`, `src/lib/*`, `prisma/schema.prisma`, `package.json`, `next.config.ts`. If you need a change there, report it in your final message instead.
 2. **Only create/edit files inside your assigned paths** (listed in your task prompt).
 3. No emojis anywhere. No test files. Do NOT run `bun run dev`, `bun run build`, or `bun run lint` (the coordinator runs lint centrally).
-4. Every page: `export const metadata` (title + description) or `generateMetadata` for dynamic pages. Server components for data fetching (SSR) — query the DB directly via `import { db } from "@/lib/db"`. Use API routes for client-side interactions (filters, saves, forms).
+4. Every page: `export const metadata` (title + description) or `generateMetadata` for dynamic pages. Server components for data fetching (SSR) — query the DB directly via `import { db } from "@/lib/core/db"`. Use API routes for client-side interactions (filters, saves, forms).
 5. Use `"use client"` only where interactivity is needed. Keep pages as server components + small client islands.
 6. Loading/empty/error states are mandatory for data-driven pages. Use `<Suspense>` + skeletons or the shared components.
 7. All monetary values are Malaysian Ringgit. Use helpers from `@/lib/format`.
@@ -19,12 +19,12 @@ Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS 4 + shadcn/ui (Ne
 ## Data layer cheat-sheet
 
 ```ts
-import { db } from "@/lib/db";                    // Prisma client
-import { getSessionUser, requireAdmin, requireAnyUser } from "@/lib/session";
-import { authOptions } from "@/lib/auth";         // pass to getServerSession in API routes if needed
+import { db } from "@/lib/core/db";                    // Prisma client
+import { getSessionUser, requireAdmin, requireAnyUser } from "@/lib/auth/server/session";
+import { authOptions } from "@/lib/auth/server/auth";         // pass to getServerSession in API routes if needed
 import { formatRM, formatPsf, formatSqft, formatDate, formatDateTime, timeAgo,
          parseList, parseObj, labelize,
-         PROPERTY_TYPE_LABELS, TENURE_LABELS, STATUS_LABELS } from "@/lib/format";
+         PROPERTY_TYPE_LABELS, TENURE_LABELS, STATUS_LABELS } from "@/lib/core/format";
 ```
 
 **JSON-string columns** (SQLite has no JSON type — always `parseList`/`parseObj`):
@@ -71,7 +71,7 @@ import { Logo } from "@/components/layout/logo";
 import { EmptyState } from "@/components/shared/empty-state";        // <EmptyState icon={Icon} title description action />
 import { StatCard, StatCardSkeleton } from "@/components/shared/stat-card";  // <StatCard label value sub icon trend />
 import { Pagination, PageSizeSelect } from "@/components/shared/pagination"; // client comps, URL-preserving
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 // Property:
 import { PropertyCard, PropertyCardSkeleton, PropertySaveButton } from "@/components/property/property-card";
 // PropertyCard data: { id, slug, title, price, originalPrice?, psf?, listingType, propertyType, tenure,

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
+import { auditLog } from "@/lib/core/audit";
+import { requireAdminFresh } from "@/lib/auth/server/session";
 import {
   getEntry,
   loadProviderConfigFile,
@@ -8,7 +8,7 @@ import {
   sanitizeEntry,
   setConnection,
 } from "@/lib/ai/provider-config";
-import { AI_PROVIDER_IDS, getAiProvider } from "@/lib/ai-providers";
+import { AI_PROVIDER_IDS, getAiProvider } from "@/lib/ai/providers";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +31,7 @@ export async function POST(req: NextRequest) {
     entry.apiKey = "";
     setConnection(entry, "not_connected", "API key removed — connection not verified.");
     await persistProviderConfigFile(file);
-    await db.systemLog.create({
-      data: {
-        level: "AUDIT", source: "admin", action: "ai_provider_config",
-        message: `API key removed for ${preset?.vendor ?? providerId} by ${user.name}`,
-        meta: JSON.stringify({ providerId, field: "apiKey", apiKeyMask: "(removed)" }),
-      },
-    });
+    await auditLog({ source: "admin", action: "ai_provider_config", message: `API key removed for ${preset?.vendor ?? providerId} by ${user.name}`, meta: { providerId, field: "apiKey", apiKeyMask: "(removed)" } });
     return NextResponse.json({ ok: true, providerId, provider: sanitizeEntry(entry) });
   } catch (e) {
     console.error("POST /api/admin/ai/provider-config/remove-key", e);

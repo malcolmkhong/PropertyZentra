@@ -10,12 +10,16 @@ import { SettingField } from "./setting-field";
 
 const STRIPE_KEYS = ["paymentsStripeEnabled", "paymentsStripeSecretKey", "paymentsStripePublishableKey", "paymentsStripeWebhookSecret"];
 const IPAY88_KEYS = ["paymentsIpay88Enabled", "paymentsIpay88MerchantCode", "paymentsIpay88MerchantKey", "paymentsIpay88Sandbox"];
-const POLICY_KEYS = ["creditsEnabled", "creditsWelcomeGrantSen", "creditsUsdToMyrRate", "creditsExemptRoles"];
+const POLICY_KEYS = ["creditsEnabled", "creditsWelcomeGrantSen", "creditsDailyFreeMessages", "creditsUsdToMyrRate", "creditsExemptRoles"];
+
+/** Every setting key edited in the Credits & payments section. */
+export const PAYMENT_SETTING_KEYS = [...POLICY_KEYS, "creditsPackagesSen", ...STRIPE_KEYS, ...IPAY88_KEYS];
 
 const LABELS: Record<string, string> = {
   creditsEnabled: "Credit system enabled",
   creditsWelcomeGrantSen: "Welcome grant (sen)",
-  creditsUsdToMyrRate: "USD→MYR rate for usage billing",
+  creditsDailyFreeMessages: "Free AI messages per member per day (Malaysia time; 0 = off)",
+  creditsUsdToMyrRate: "USD→MYR rate (AI credit price floor)",
   creditsExemptRoles: "Roles exempt from deduction",
   paymentsStripeEnabled: "Stripe enabled",
   paymentsStripeSecretKey: "Stripe secret key (sk_...)",
@@ -27,9 +31,9 @@ const LABELS: Record<string, string> = {
   paymentsIpay88Sandbox: "iPay88 sandbox mode",
 };
 
-type PkgRow = { credits: string; price: string };
+type PackageRow = { credits: string; price: string };
 
-function parsePackages(raw: string): PkgRow[] {
+function parsePackages(raw: string): PackageRow[] {
   return (raw ?? "")
     .split(",")
     .map((p) => p.trim())
@@ -40,7 +44,7 @@ function parsePackages(raw: string): PkgRow[] {
     });
 }
 
-function serializePackages(rows: PkgRow[]): string {
+function serializePackages(rows: PackageRow[]): string {
   return rows
     .filter((r) => r.credits.trim() !== "" && r.price.trim() !== "")
     .map((r) => `${Number(r.credits)}:${Number(r.price)}`)
@@ -55,9 +59,9 @@ function senToRm(sen: string): string {
 
 /** Structured editor for creditsPackagesSen ("creditsSen:priceSen" pairs). */
 function CreditPackagesEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [rows, setRows] = useState<PkgRow[]>(() => parsePackages(value));
+  const [rows, setRows] = useState<PackageRow[]>(() => parsePackages(value));
 
-  function update(next: PkgRow[]) {
+  function update(next: PackageRow[]) {
     setRows(next);
     onChange(serializePackages(next));
   }
@@ -107,7 +111,7 @@ function CreditPackagesEditor({ value, onChange }: { value: string; onChange: (v
                     Buyer pays <span className="font-semibold text-foreground">{senToRm(row.price)}</span> → gets{" "}
                     <span className="font-semibold text-foreground">{senToRm(row.credits)}</span> credit
                     {row.credits !== row.price && (
-                      <> ({row.price > 0 ? `${Math.round((Number(row.credits) / Number(row.price)) * 100) / 100}× value` : "—"})</>
+                      <> ({Number(row.price) > 0 ? `${Math.round((Number(row.credits) / Number(row.price)) * 100) / 100}× value` : "—"})</>
                     )}
                   </span>
                 ) : (
@@ -163,7 +167,7 @@ export function PaymentsSection({
   values: Record<string, string>;
   setValue: (key: string, v: string) => void;
 }) {
-  const present = (key: string) => rows.some((r) => r.key === key);
+  const hasSetting = (key: string) => rows.some((r) => r.key === key);
   const stripeConfigured = (values["paymentsStripeSecretKey"] ?? "").trim().length > 0;
   const ipay88Configured = (values["paymentsIpay88MerchantCode"] ?? "").trim().length > 0 && (values["paymentsIpay88MerchantKey"] ?? "").trim().length > 0;
 
@@ -173,11 +177,11 @@ export function PaymentsSection({
       <div className="flex flex-col gap-3">
         <p className="text-sm font-semibold">Credit policy</p>
         <div className="grid gap-3 md:grid-cols-2">
-          {POLICY_KEYS.filter(present).map((k) => (
+          {POLICY_KEYS.filter(hasSetting).map((k) => (
             <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} />
           ))}
         </div>
-        {present("creditsPackagesSen") && (
+        {hasSetting("creditsPackagesSen") && (
           <CreditPackagesEditor value={values["creditsPackagesSen"] ?? ""} onChange={(v) => setValue("creditsPackagesSen", v)} />
         )}
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
@@ -197,7 +201,7 @@ export function PaymentsSection({
           </Badge>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          {STRIPE_KEYS.filter(present).map((k) => (
+          {STRIPE_KEYS.filter(hasSetting).map((k) => (
             <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} secret={k.endsWith("SecretKey") || k.endsWith("Secret")} />
           ))}
         </div>
@@ -219,7 +223,7 @@ export function PaymentsSection({
           </Badge>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          {IPAY88_KEYS.filter(present).map((k) => (
+          {IPAY88_KEYS.filter(hasSetting).map((k) => (
             <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} secret={k === "paymentsIpay88MerchantKey"} />
           ))}
         </div>

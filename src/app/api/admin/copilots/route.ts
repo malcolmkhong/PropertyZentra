@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
+import { NextResponse } from "next/server";
+import { db } from "@/lib/core/db";
+import { requireAdminFresh } from "@/lib/auth/server/session";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/admin/ai-agents — list of registered agents with usage stats
+// GET /api/admin/copilots — list of registered agents with usage stats
 export async function GET() {
   const { error } = await requireAdminFresh();
   if (error) return error;

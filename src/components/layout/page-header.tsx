@@ -1,5 +1,5 @@
 import { Breadcrumbs, type Crumb } from "./breadcrumbs";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
 /**
  * Consistent page header band used across all public pages.

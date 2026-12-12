@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Building2, ChevronLeft, ChevronRight, Expand } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
 /**
  * Image gallery island: main image + thumbnails + dialog lightbox with

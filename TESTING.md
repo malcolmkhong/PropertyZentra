@@ -14,7 +14,7 @@ bunx tsc --noEmit     # TypeScript — 0 errors
 
 ```bash
 bun run db:push                     # schema in sync
-bun prisma/seed.ts                  # reseeds; prints per-table counts
+bun prisma/seed.ts --yes                  # reseeds; prints per-table counts
 ```
 
 Expected seed: 5 users · 16 areas · 20 projects · 54 properties · 176 transactions ·

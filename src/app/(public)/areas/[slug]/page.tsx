@@ -14,8 +14,8 @@ import {
   SearchX,
   TrendingUp,
 } from "lucide-react";
-import { db } from "@/lib/db";
-import { parseList, formatRM, formatPsfShort } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { parseList, formatRM, formatPsfShort, formatPeriod } from "@/lib/core/format";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Section } from "@/components/layout/section";
 import { StatCard } from "@/components/shared/stat-card";
@@ -23,13 +23,16 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { PropertyCard, type PropertyCardData } from "@/components/property/property-card";
+import { PropertyCard } from "@/components/property/property-card";
 import type { MapMarker } from "@/components/map/map-view";
-import { amenityMarkers } from "./_components/amenity-markers";
-import { AreaMapIsland } from "./_components/area-map-island";
-import { PriceTrendChart, type TrendPoint } from "./_components/price-trend-chart";
+import { amenityMarkers, type AmenityItem } from "@/components/map/amenity-markers";
+import { MapCard } from "@/components/map/map-card";
+import { MapLegend } from "@/components/map/map-legend";
+import { MARKER_KIND_STYLE, type MarkerKind } from "@/components/map/marker-kinds";
+import { MedianPsfTrendChart, type MedianPsfPoint } from "@/components/public/median-psf-trend-chart";
+import { TransactionTable } from "@/components/public/transaction-table";
+import { toPropertyCardData } from "@/components/public/property-card-data";
 import { SaveAreaButton } from "./_components/save-area-button";
-import { TransactionTable } from "./_components/transaction-table";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -42,12 +45,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-type Amenity = { name: string; distanceKm: number; type?: string };
-
 const AMENITY_SECTIONS: { key: keyof Pick<
   import("@prisma/client").Area,
   "transit" | "education" | "shopping" | "healthcare" | "groceries" | "parks"
->; kind: NonNullable<MapMarker["kind"]>; label: string }[] = [
+>; kind: MarkerKind; label: string }[] = [
   { key: "transit", kind: "transit", label: "Transit" },
   { key: "education", kind: "education", label: "Education" },
   { key: "shopping", kind: "shopping", label: "Shopping" },
@@ -56,30 +57,14 @@ const AMENITY_SECTIONS: { key: keyof Pick<
   { key: "parks", kind: "parks", label: "Parks" },
 ];
 
-const LEGEND_COLORS: Record<string, string> = {
-  area: "#252B30",
-  transit: "#3C454D",
-  education: "#6D747B",
-  shopping: "#6D747B",
-  healthcare: "#B42318",
-  groceries: "#6D747B",
-  parks: "#5D7B5A",
-};
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function periodLabel(period: string): string {
-  const [y, m] = period.split("-");
-  const idx = parseInt(m ?? "", 10) - 1;
-  return `${MONTHS[idx] ?? m ?? ""} ${(y ?? "").slice(2)}`;
-}
+const MAP_LEGEND: { kind: MarkerKind; label: string }[] = [{ kind: "area", label: "Area" }, ...AMENITY_SECTIONS];
 
 export default async function AreaDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const area = await db.area.findUnique({ where: { slug } });
   if (!area) notFound();
 
-  const [listings, listingCount, transactions, txCount, projects, stats] = await Promise.all([
+  const [listings, listingCount, transactions, transactionCount, projects, stats] = await Promise.all([
     db.property.findMany({
       where: { areaId: area.id, status: "ACTIVE" },
       orderBy: { postedAt: "desc" },
@@ -92,7 +77,9 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
     db.marketStatistic.findMany({ where: { scope: "AREA", scopeValue: slug }, orderBy: { period: "asc" } }),
   ]);
 
-  const statPoints: TrendPoint[] = stats.slice(-12).map((s) => ({ label: periodLabel(s.period), psf: s.medianPsf }));
+  const trendPoints: MedianPsfPoint[] = stats
+    .slice(-12)
+    .map((stat) => ({ label: formatPeriod(stat.period, { short: true }), psf: stat.medianPsf }));
 
   // rental yield derived from avg monthly rent psf x 12 / median psf
   const yieldPct =
@@ -100,10 +87,10 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
       ? (area.avgRentPsf * 12 * 100) / area.medianPsf
       : area.rentalYield;
 
-  const amenityCategories = AMENITY_SECTIONS.map((s) => ({
-    kind: s.kind,
-    label: s.label,
-    items: parseList<Amenity>(area[s.key]),
+  const amenityCategories = AMENITY_SECTIONS.map((section) => ({
+    kind: section.kind,
+    label: section.label,
+    items: parseList<AmenityItem>(area[section.key]),
   }));
 
   const areaMarker: MapMarker = {
@@ -114,33 +101,10 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
   };
   const markers: MapMarker[] = [
     areaMarker,
-    ...amenityMarkers(
-      { lat: area.latitude, lng: area.longitude },
-      amenityCategories.map((c) => ({ kind: c.kind, items: c.items }))
-    ),
+    ...amenityMarkers({ lat: area.latitude, lng: area.longitude }, amenityCategories),
   ];
 
-  const listingCards: PropertyCardData[] = listings.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    title: p.title,
-    price: p.price,
-    originalPrice: p.originalPrice,
-    psf: p.builtUp > 0 ? p.price / p.builtUp : undefined,
-    listingType: p.listingType,
-    propertyType: p.propertyType,
-    tenure: p.tenure,
-    bedrooms: p.bedrooms,
-    bathrooms: p.bathrooms,
-    carParks: p.carParks,
-    builtUp: p.builtUp,
-    address: p.address,
-    images: p.images,
-    featured: p.featured,
-    verification: p.verification,
-    status: p.status,
-    areaName: area.name,
-  }));
+  const listingCards = listings.map((listing) => toPropertyCardData(listing, { areaName: area.name }));
 
   return (
     <>
@@ -218,18 +182,8 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
         title="Location & amenities"
         description="The shaded circle marks a 1.5 km radius around the area centre. Click any marker for details."
       >
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {[{ kind: "area", label: "Area" }, ...AMENITY_SECTIONS].map((l) => (
-            <span
-              key={l.kind}
-              className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground"
-            >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: LEGEND_COLORS[l.kind] }} aria-hidden />
-              {l.label}
-            </span>
-          ))}
-        </div>
-        <AreaMapIsland markers={markers} center={[area.longitude, area.latitude]} zoom={14} radiusKm={1.5} height={420} />
+        <MapLegend items={MAP_LEGEND} />
+        <MapCard markers={markers} center={[area.longitude, area.latitude]} zoom={14} radiusKm={1.5} height={420} />
         <p className="mt-2 text-xs text-muted-foreground">
           Amenity markers are plotted at their approximate recorded distance from the area centre — positions are indicative.
         </p>
@@ -243,27 +197,27 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
           defaultValue="item-0"
           className="rounded-lg border bg-card px-4 shadow-sm"
         >
-          {amenityCategories.map((cat, i) => (
-            <AccordionItem key={cat.kind} value={`item-${i}`}>
+          {amenityCategories.map((category, categoryIndex) => (
+            <AccordionItem key={category.kind} value={`item-${categoryIndex}`}>
               <AccordionTrigger className="text-sm font-medium hover:no-underline">
                 <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: LEGEND_COLORS[cat.kind] }} aria-hidden />
-                  {cat.label}
-                  <span className="text-xs font-normal text-muted-foreground">({cat.items.length})</span>
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: MARKER_KIND_STYLE[category.kind].color }} aria-hidden />
+                  {category.label}
+                  <span className="text-xs font-normal text-muted-foreground">({category.items.length})</span>
                 </span>
               </AccordionTrigger>
               <AccordionContent>
-                {cat.items.length === 0 ? (
+                {category.items.length === 0 ? (
                   <p className="text-sm text-muted-foreground">—</p>
                 ) : (
                   <ul className="grid gap-2 sm:grid-cols-2">
-                    {cat.items.map((item, idx) => (
+                    {category.items.map((item, itemIndex) => (
                       <li
-                        key={`${item.name}-${idx}`}
+                        key={`${item.name}-${itemIndex}`}
                         className="flex items-center justify-between gap-2 rounded-md border border-border/70 px-3 py-2"
                       >
                         <span className="min-w-0 text-sm">
-                          {"type" in item && item.type ? (
+                          {item.type ? (
                             <Badge variant="secondary" className="mr-2 align-middle text-[10px]">
                               {item.type}
                             </Badge>
@@ -285,8 +239,8 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
 
       {/* price trend */}
       <Section title="Price trend" description={`Median psf by month for ${area.name}, last 12 periods.`}>
-        {statPoints.length > 0 ? (
-          <PriceTrendChart points={statPoints} />
+        {trendPoints.length > 0 ? (
+          <MedianPsfTrendChart points={trendPoints} />
         ) : (
           <EmptyState
             icon={ReceiptText}
@@ -300,24 +254,14 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
       <Section
         title="Transaction records"
         description={
-          txCount > 0
-            ? `Showing ${Math.min(10, txCount)} of ${txCount.toLocaleString("en-MY")} recorded transactions in ${area.name}, latest first.`
+          transactionCount > 0
+            ? `Showing ${Math.min(10, transactionCount)} of ${transactionCount.toLocaleString("en-MY")} recorded transactions in ${area.name}, latest first.`
             : undefined
         }
       >
         {transactions.length > 0 ? (
           <>
-            <TransactionTable
-              rows={transactions.map((t) => ({
-                id: t.id,
-                date: t.date,
-                price: t.price,
-                psf: t.psf,
-                size: t.size,
-                propertyType: t.propertyType,
-                isSample: t.isSample,
-              }))}
-            />
+            <TransactionTable rows={transactions} />
             <p className="mt-3 text-xs text-muted-foreground">
               Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
             </p>
@@ -343,8 +287,8 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
       >
         {listingCards.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {listingCards.map((p) => (
-              <PropertyCard key={p.id} property={p} />
+            {listingCards.map((card) => (
+              <PropertyCard key={card.id} property={card} />
             ))}
           </div>
         ) : (
@@ -365,17 +309,17 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
       {projects.length > 0 && (
         <Section title="Popular projects here" description={`Residential buildings in ${area.name}.`}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {projects.map((p) => (
+            {projects.map((project) => (
               <Link
-                key={p.id}
-                href={`/projects/${p.slug}`}
+                key={project.id}
+                href={`/projects/${project.slug}`}
                 className="group overflow-hidden rounded-lg border bg-card shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="relative aspect-[16/9] overflow-hidden bg-muted">
-                  {p.image ? (
+                  {project.image ? (
                     <Image
-                      src={p.image}
-                      alt={p.name}
+                      src={project.image}
+                      alt={project.name}
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                       className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
@@ -387,14 +331,14 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="line-clamp-1 font-serif text-sm font-semibold leading-snug group-hover:text-bronze-dark">
-                      {p.name}
+                      {project.name}
                     </h3>
-                    {p.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-bronze" aria-label="Verified project" />}
+                    {project.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-bronze" aria-label="Verified project" />}
                   </div>
-                  <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{p.developer}</p>
+                  <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{project.developer}</p>
                   <div className="mt-3 flex items-center justify-between border-t pt-3 text-xs">
-                    <span className="font-medium text-foreground">{formatPsfShort(p.medianPsf)}</span>
-                    <span className="text-muted-foreground">{p.completionYear ?? "—"}</span>
+                    <span className="font-medium text-foreground">{formatPsfShort(project.medianPsf)}</span>
+                    <span className="text-muted-foreground">{project.completionYear ?? "—"}</span>
                   </div>
                 </div>
               </Link>

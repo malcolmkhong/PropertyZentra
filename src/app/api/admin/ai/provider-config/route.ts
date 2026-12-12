@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { auditLog } from "@/lib/core/audit";
+import { requireAdminFresh } from "@/lib/auth/server/session";
 import {
+  applyProviderPatch,
   getEntry,
   loadProviderConfigFile,
   persistProviderConfigFile,
   sanitizeEntry,
-  setConnection,
+  type ProviderPatchUpdate,
 } from "@/lib/ai/provider-config";
-import { AI_PROVIDER_IDS, getAiProvider } from "@/lib/ai-providers";
+import { AI_PROVIDER_IDS, getAiProvider } from "@/lib/ai/providers";
+import { errorMessage } from "@/lib/core/api-client";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +34,8 @@ export async function GET() {
     return NextResponse.json({
       providers,
       global: {
-        aiProvider: global.aiProvider ?? "builtin-zai",
+        // empty / unsupported → the settings UI shows "Choose an AI provider"
+        aiProvider: global.aiProvider ?? "",
         aiNetworkAccess: global.aiNetworkAccess ?? "false",
         aiCustomFlavor: global.aiCustomFlavor ?? "openai",
       },
@@ -57,60 +61,25 @@ export async function PUT(req: NextRequest) {
     if (!(AI_PROVIDER_IDS as readonly string[]).includes(providerId)) {
       return NextResponse.json({ error: "Unknown providerId" }, { status: 400 });
     }
-    const patch = body.patch ?? {};
-    const updates: { field: string; masked?: string }[] = [];
-
     const { file } = await loadProviderConfigFile();
     const { entry } = getEntry(file, providerId);
     const preset = getAiProvider(providerId);
 
-    if (patch.baseUrl !== undefined) {
-      const v = String(patch.baseUrl).trim();
-      if (v !== "" && (!/^https:\/\/\S+$/i.test(v) || v.length > 500)) {
-        return NextResponse.json({ error: "Base URL must be empty or a https URL (max 500 characters)" }, { status: 400 });
-      }
-      if (entry.baseUrl !== v) {
-        entry.baseUrl = v;
-        updates.push({ field: "baseUrl" });
-      }
-    }
-    if (patch.apiKey !== undefined) {
-      const v = String(patch.apiKey).trim();
-      if (v.length > 500) {
-        return NextResponse.json({ error: "API key must be at most 500 characters" }, { status: 400 });
-      }
-      if (entry.apiKey !== v) {
-        entry.apiKey = v;
-        updates.push({ field: "apiKey", masked: v ? `${v.slice(0, 4)}…${v.slice(-4)}` : "(removed)" });
-        // A new key is unverified until the next fetch/test
-        setConnection(entry, "not_connected", v ? "API key updated — fetch models to verify." : "API key removed.");
-      }
-    }
-    if (patch.selectedModel !== undefined) {
-      const v = String(patch.selectedModel).trim();
-      if (v.length > 200) {
-        return NextResponse.json({ error: "Model id must be at most 200 characters" }, { status: 400 });
-      }
-      if (entry.selectedModel !== v) {
-        entry.selectedModel = v;
-        updates.push({ field: "selectedModel" });
-      }
+    let updates: ProviderPatchUpdate[];
+    try {
+      updates = applyProviderPatch(entry, body.patch ?? {});
+    } catch (e) {
+      return NextResponse.json({ error: errorMessage(e, "Invalid patch") }, { status: 400 });
     }
 
     await persistProviderConfigFile(file);
     if (updates.length > 0 && preset) {
-      await db.systemLog.create({
-        data: {
-          level: "AUDIT", source: "admin", action: "ai_provider_config",
-          message: `AI provider config updated for ${preset.vendor}: ${updates.map((u) => u.field).join(", ")} by ${user.name}`,
-          meta: JSON.stringify({
-            providerId,
-            fields: updates.map((u) => u.field),
-            // never store key material in the audit log
-            apiKeyMask: updates.find((u) => u.field === "apiKey")?.masked ?? null,
-          }),
-        },
-      });
+      await auditLog({ source: "admin", action: "ai_provider_config", message: `AI provider config updated for ${preset.vendor}: ${updates.map((u) => u.field).join(", ")} by ${user.name}`, meta: {
+        providerId,
+        fields: updates.map((u) => u.field),
+        // never store key material in the audit log
+        apiKeyMask: updates.find((u) => u.field === "apiKey")?.masked ?? null,
+      } });
     }
     return NextResponse.json({ ok: true, providerId, provider: sanitizeEntry(entry) });
   } catch (e) {

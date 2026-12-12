@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isGoogleAuthEnabled } from "@/lib/auth/server/auth-google";
 import { RegisterForm } from "./_components/register-form";
 
 export const metadata: Metadata = {
@@ -25,7 +26,7 @@ export default function RegisterPage() {
           </div>
         }
       >
-        <RegisterForm />
+        <RegisterForm googleEnabled={isGoogleAuthEnabled()} />
       </Suspense>
       <p className="text-center text-sm text-muted-foreground">
         Public browsing needs no account —{" "}

@@ -1,0 +1,60 @@
+{
+  "tool": "appointments_list",
+  "args": {},
+  "role": "USER",
+  "result": {
+    "summary": "Viewing requests, latest slot first: all 2 request(s).\n1. \"M Suites Ampang Hilir — City View 2+1 with Balcony\" (/property/m-suites-ampang-hilir-city-view-2-1-with-balcony-22) — Nurul Huda, 3 Dec 2026, 06:00 pm, Scheduled, note \"Preferring a morning slot before work.\", reply \"Confirmed — meet at the condo lobby.\" · id cmx2s24wr00serjha8gbvhf5r\n2. \"Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct\" (/property/solaris-mont-kiara-loft-style-2-1-beside-solaris-precinct-5) — Nurul Huda, 28 Nov 2026, 07:00 pm, Completed, reply \"Viewed the unit — client considering offer.\" · id cmx2s24wr00sgrjhahlx1pg6b",
+    "table": {
+      "columns": [
+        "Listing",
+        "Requester",
+        "Preferred at",
+        "Status"
+      ],
+      "rows": [
+        [
+          "M Suites Ampang Hilir — City View 2+1 with Balcony",
+          "Nurul Huda",
+          "3 Dec 2026, 06:00 pm",
+          "Scheduled"
+        ],
+        [
+          "Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct",
+          "Nurul Huda",
+          "28 Nov 2026, 07:00 pm",
+          "Completed"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "viewing",
+      "total": 2,
+      "rows": [
+        {
+          "id": "cmx2s24wr00serjha8gbvhf5r",
+          "title": "M Suites Ampang Hilir — City View 2+1 with Balcony",
+          "slug": "m-suites-ampang-hilir-city-view-2-1-with-balcony-22",
+          "status": "SCHEDULED",
+          "person": "Nurul Huda",
+          "when": "3 Dec 2026, 06:00 pm",
+          "at": "2026-12-03T10:00:00.000Z",
+          "note": "Preferring a morning slot before work.",
+          "reply": "Confirmed — meet at the condo lobby."
+        },
+        {
+          "id": "cmx2s24wr00sgrjhahlx1pg6b",
+          "title": "Solaris Mont Kiara — Loft-Style 2+1 beside Solaris Precinct",
+          "slug": "solaris-mont-kiara-loft-style-2-1-beside-solaris-precinct-5",
+          "status": "COMPLETED",
+          "person": "Nurul Huda",
+          "when": "28 Nov 2026, 07:00 pm",
+          "at": "2026-11-28T11:00:00.000Z",
+          "note": null,
+          "reply": "Viewed the unit — client considering offer."
+        }
+      ]
+    },
+    "link": "/account/viewings"
+  }
+}

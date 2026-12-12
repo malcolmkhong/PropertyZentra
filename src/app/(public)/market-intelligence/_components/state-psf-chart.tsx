@@ -10,18 +10,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/components/public/chart-style";
 
 export type StatePsfPoint = {
   state: string;
   psf: number;
 };
-
-const tooltipStyle = {
-  borderRadius: 8,
-  border: "1px solid #E2E4E5",
-  boxShadow: "0 1px 3px rgba(37,43,48,0.08)",
-  fontSize: 12,
-} as const;
 
 /** Small horizontal bar chart: median psf by state (latest period). */
 export default function StatePsfChart({ data }: { data: StatePsfPoint[] }) {
@@ -49,7 +43,7 @@ export default function StatePsfChart({ data }: { data: StatePsfPoint[] }) {
           axisLine={{ stroke: "#E2E4E5" }}
         />
         <Tooltip
-          contentStyle={tooltipStyle}
+          contentStyle={CHART_TOOLTIP_STYLE}
           cursor={{ fill: "rgba(168,139,99,0.08)" }}
           formatter={(v) => [`RM ${Number(v).toLocaleString("en-MY")} psf`, "Median psf"]}
         />

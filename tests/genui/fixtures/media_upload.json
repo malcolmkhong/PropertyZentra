@@ -1,0 +1,26 @@
+{
+  "tool": "media_upload",
+  "args": {
+    "url": "https://images.example.com/klcc-skyline.jpg",
+    "name": "klcc skyline"
+  },
+  "role": "ADMIN",
+  "result": {
+    "summary": "Image saved as /uploads/ai-klcc-skyline-1796650000000.webp (1920×1080 WebP, 284.6 KB; source 1.2 MB image/jpeg).",
+    "data": {
+      "kind": "summary",
+      "item": {
+        "url": "/uploads/ai-klcc-skyline-1796650000000.webp",
+        "bytes": 291430,
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "images": [
+      {
+        "url": "/uploads/ai-klcc-skyline-1796650000000.webp",
+        "alt": "klcc-skyline"
+      }
+    ]
+  }
+}

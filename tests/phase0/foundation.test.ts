@@ -12,6 +12,8 @@ import { toolByName } from "@/lib/ai/tools/catalog";
 import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
 import { authMode, betterAuthConfigured } from "@/lib/auth/auth-mode";
 import { importDocument } from "@/features/knowledge-base";
+import { maskMemoryValue, getAdminMemory } from "@/features/memory";
+import { CONSENT_TYPES, getConsents, setConsent } from "@/features/consent";
 import { sourceListSpec } from "@/components/genui/blocks/source-list/spec";
 import { componentSpec } from "@/lib/genui/registry";
 
@@ -56,6 +58,31 @@ describe("chat memory prompt plumbing", () => {
     expect(prompt).toContain("# What the assistant remembers");
     expect(prompt).toContain("user-provided details");
     expect(prompt).toContain("budget_band: RM500k-RM650k");
+  });
+});
+
+describe("admin memory governance", () => {
+  test("memory values are masked in list views", () => {
+    expect(maskMemoryValue('{"budget":"RM500k"}')).toBe("•••• (19 chars)");
+  });
+
+  test("detail access requires a support reason", async () => {
+    const result = await getAdminMemory("mem1", "admin1", "");
+    expect(result).toMatchObject({ ok: false, error: "A support reason is required" });
+  });
+});
+
+describe("consent governance", () => {
+  test("all PDPA consent types are exposed", async () => {
+    const consents = await getConsents("u1");
+    expect(consents.map((c) => c.consentType)).toEqual([...CONSENT_TYPES]);
+    expect(consents.every((c) => c.status === "MISSING")).toBe(true);
+  });
+
+  test("consent update fails closed before migration", async () => {
+    const result = await setConsent("u1", "AI_MEMORY", true, "2026-12-13");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("not available");
   });
 });
 

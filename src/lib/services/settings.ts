@@ -1,0 +1,52 @@
+/**
+ * Platform settings writes — one rule for PUT /api/admin/settings and the AI settings
+ * tools (settings_write, setting_update): only existing keys, never the rows owned by
+ * the AI provider section, every value through the shared validators, one AUDIT row
+ * with secret values masked.
+ */
+import { ServiceError } from "./service-utils";
+import { db } from "@/lib/core/db";
+import { auditLog } from "@/lib/core/audit";
+import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, auditSettingValue, validateSettingValue } from "@/lib/settings/settings-validation";
+
+/** A refused save; message is safe to show (HTTP 400). */
+export class SettingsError extends ServiceError {}
+
+export type SettingsActor = { name: string; via?: "ai_chat" };
+
+/** Validate and store { key, value } pairs; all-or-nothing. Returns the saved pairs and the previous values. */
+export async function saveSettings(list: { key?: unknown; value?: unknown }[], actor: SettingsActor) {
+  const requested = list
+    .map((s) => ({ key: String(s.key ?? "").trim(), value: s.value === undefined || s.value === null ? "" : String(s.value) }))
+    .filter((s) => s.key);
+  if (requested.length === 0) throw new SettingsError("settings must be a non-empty array of { key, value }");
+
+  const known = await db.setting.findMany({ where: { key: { in: requested.map((s) => s.key) } }, select: { key: true, value: true } });
+  const previous = new Map(known.map((s) => [s.key, s.value]));
+  const invalid = requested.filter((s) => !previous.has(s.key)).map((s) => s.key);
+  if (invalid.length > 0) throw new SettingsError(`Unknown settings keys: ${invalid.join(", ")}`);
+  // API keys + the provider config blob are managed by the AI provider section only
+  const blocked = requested.filter((s) => BLOCKED_SETTING_KEYS.has(s.key)).map((s) => s.key);
+  if (blocked.length > 0) throw new SettingsError(blocked.map((key) => `${key} is managed in ${BLOCKED_SETTING_OWNERS[key]}`).join("; ") + " and cannot be saved here");
+  for (const item of requested) {
+    const violation = validateSettingValue(item.key, item.value);
+    if (violation) throw new SettingsError(violation);
+  }
+
+  for (const item of requested) {
+    await db.setting.update({ where: { key: item.key }, data: { value: item.value } });
+  }
+  await auditLog({
+    source: "admin",
+    action: "settings_update",
+    message: `Settings updated: ${requested.map((s) => s.key).join(", ")}`,
+    meta: {
+      keys: requested.map((s) => s.key),
+      // secrets and credential-like values are redacted from the audit log
+      values: Object.fromEntries(requested.map((s) => [s.key, auditSettingValue(s.key, s.value)])),
+      by: actor.name,
+      ...(actor.via ? { via: actor.via } : {}),
+    },
+  });
+  return { saved: requested, previous: Object.fromEntries(requested.map((s) => [s.key, previous.get(s.key) ?? ""])) };
+}

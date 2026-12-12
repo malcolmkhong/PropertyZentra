@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
 /**
  * Client island that wraps a server-rendered saved-property card.
@@ -27,21 +28,17 @@ export function RemoveSavedPropertyButton({
     if (pending) return;
     setPending(true); // optimistic feedback — card dims immediately
     try {
-      const res = await fetch(`/api/saved-properties?propertyId=${encodeURIComponent(propertyId)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setPending(false);
-        toast.error(data?.error || "Could not remove this property.");
-        return;
-      }
+      await apiJson(
+        `/api/saved-properties?propertyId=${encodeURIComponent(propertyId)}`,
+        { method: "DELETE" },
+        "Could not remove this property."
+      );
       setRemoved(true);
       toast.success("Removed from saved properties", { description: title });
       router.refresh();
-    } catch {
+    } catch (error) {
       setPending(false);
-      toast.error("Network error — please try again.");
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     }
   };
 

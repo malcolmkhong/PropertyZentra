@@ -2,18 +2,17 @@ import Link from "next/link";
 import Image from "next/image";
 import { BadgeCheck, Bath, BedDouble, Car, MapPin, Ruler } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { parseList, formatSqft, formatRM } from "@/lib/format";
-import type { PropertyListItem } from "./property-query";
+import { parseList, formatSqft, formatRM, labelize } from "@/lib/core/format";
+import type { PropertyListItem } from "@/lib/services/property-search";
 
 /**
  * Horizontal list-row variant of the property card for the list view.
  * Server component — same data shape as PropertyCard.
  */
 export function PropertyListRow({ property }: { property: PropertyListItem }) {
-  const images = parseList<string>(property.images);
-  const img = images[0];
+  const coverImage = parseList<string>(property.images)[0];
   const isRent = property.listingType === "RENT";
-  const reduced = property.originalPrice != null && property.originalPrice > property.price;
+  const isPriceReduced = property.originalPrice != null && property.originalPrice > property.price;
 
   return (
     <Link
@@ -21,9 +20,9 @@ export function PropertyListRow({ property }: { property: PropertyListItem }) {
       className="group flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm transition-shadow hover:shadow-md sm:flex-row"
     >
       <div className="relative h-44 w-full shrink-0 overflow-hidden bg-muted sm:h-auto sm:w-56 lg:w-64">
-        {img ? (
+        {coverImage ? (
           <Image
-            src={img}
+            src={coverImage}
             alt={property.title}
             fill
             sizes="(max-width: 640px) 100vw, 256px"
@@ -41,7 +40,7 @@ export function PropertyListRow({ property }: { property: PropertyListItem }) {
               Featured
             </Badge>
           )}
-          {reduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Price Reduced</Badge>}
+          {isPriceReduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Price Reduced</Badge>}
         </div>
       </div>
 
@@ -59,7 +58,7 @@ export function PropertyListRow({ property }: { property: PropertyListItem }) {
                 {formatRM(property.price)}
                 {isRent && <span className="text-xs font-normal text-muted-foreground"> /mo</span>}
               </p>
-              {reduced && property.originalPrice != null && (
+              {isPriceReduced && property.originalPrice != null && (
                 <p className="text-xs text-muted-foreground line-through">{formatRM(property.originalPrice)}</p>
               )}
             </div>
@@ -83,7 +82,7 @@ export function PropertyListRow({ property }: { property: PropertyListItem }) {
           </div>
           <div className="mt-2.5 flex items-center justify-between border-t pt-2.5 text-xs">
             <span className="text-muted-foreground">
-              {property.project?.name ?? property.propertyType.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
+              {property.project?.name ?? labelize(property.propertyType)}
             </span>
             <span className="font-medium text-foreground">
               {property.psf ? `${formatRM(property.psf)}/sqft` : ""}

@@ -10,16 +10,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatRM } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatRM } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 import {
   loanStampDuty,
   monthlyInstalment,
   motStampDuty,
   spaLegalFees,
-} from "../../home-loan/_components/loan-math";
+} from "@/components/finance/loan-math";
 import { CalcCard, PriceInput, ResultRow } from "./calc-card";
-import { SliderField } from "./slider-field";
+import { SliderField } from "@/components/public/slider-field";
 
 const BuyRentChart = dynamic(() => import("./buy-rent-chart"), {
   ssr: false,
@@ -44,12 +44,12 @@ export default function BuyVsRent() {
     const rows: { year: number; buy: number; rent: number }[] = [];
     let rentCumulative = 0;
     let buyCumulative = upfront;
-    for (let y = 1; y <= years; y++) {
+    for (let year = 1; year <= years; year++) {
       buyCumulative += instalment * 12;
-      rentCumulative += rent * Math.pow(1 + rentGrowth / 100, y - 1) * 12;
-      rows.push({ year: y, buy: buyCumulative, rent: rentCumulative });
+      rentCumulative += rent * Math.pow(1 + rentGrowth / 100, year - 1) * 12;
+      rows.push({ year, buy: buyCumulative, rent: rentCumulative });
     }
-    const crossover = rows.find((r) => r.buy <= r.rent)?.year ?? null;
+    const crossover = rows.find((row) => row.buy <= row.rent)?.year ?? null;
     const last = rows[rows.length - 1];
     return { loan, instalment, upfront, rows, crossover, last };
   }, [price, downPct, rate, tenure, rent, rentGrowth, years]);

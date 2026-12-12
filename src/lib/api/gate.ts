@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { resolveApiRule, apiScopeForMethod, type ApiRule } from "./registry";
 import { hashApiKey, keyPrefixOf, safeEqualHex } from "./keys";
 import { isResourceDisabled } from "./resource-state";
@@ -28,13 +28,13 @@ const WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, number[]>();
 function rateLimit(keyId: string, limit: number) {
   const now = Date.now();
-  const arr = (rateBuckets.get(keyId) ?? []).filter((t) => now - t < WINDOW_MS);
-  arr.push(now);
-  rateBuckets.set(keyId, arr);
+  const recentHits = (rateBuckets.get(keyId) ?? []).filter((t) => now - t < WINDOW_MS);
+  recentHits.push(now);
+  rateBuckets.set(keyId, recentHits);
   return {
-    allowed: arr.length <= limit,
-    remaining: Math.max(0, limit - arr.length),
-    resetInSec: Math.max(1, Math.ceil((WINDOW_MS - (now - arr[0])) / 1000)),
+    allowed: recentHits.length <= limit,
+    remaining: Math.max(0, limit - recentHits.length),
+    resetInSec: Math.max(1, Math.ceil((WINDOW_MS - (now - recentHits[0])) / 1000)),
   };
 }
 
@@ -193,20 +193,20 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
       "X-RateLimit-Reset": "0",
     };
   } else {
-    const rl = rateLimit(key.id, RATE_LIMIT_PER_MINUTE);
+    const rateLimitResult = rateLimit(key.id, RATE_LIMIT_PER_MINUTE);
     responseHeaders = {
       "X-RateLimit-Limit": String(RATE_LIMIT_PER_MINUTE),
-      "X-RateLimit-Remaining": String(rl.remaining),
-      "X-RateLimit-Reset": String(rl.resetInSec),
+      "X-RateLimit-Remaining": String(rateLimitResult.remaining),
+      "X-RateLimit-Reset": String(rateLimitResult.resetInSec),
     };
-    if (!rl.allowed) {
+    if (!rateLimitResult.allowed) {
       log(key.id, key.ownerType, 429);
       return {
         response: apiError(
           429,
           "RATE_LIMITED",
           "Rate limit exceeded (120 requests/minute). Retry shortly.",
-          { "Retry-After": String(rl.resetInSec), ...responseHeaders },
+          { "Retry-After": String(rateLimitResult.resetInSec), ...responseHeaders },
         ),
       };
     }

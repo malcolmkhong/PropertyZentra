@@ -1,6 +1,6 @@
 "use client";
 
-import {useState, useEffect} from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
 import {
@@ -24,6 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { malaysiaIsoDate } from "@/lib/core/format";
 
 export type AgentCardInfo = {
   propertyId: string;
@@ -37,13 +39,12 @@ export type AgentCardInfo = {
   avatar?: string | null;
 };
 
-/** Malaysia wa.me number: keep 60 prefix, or add 6 in front of local 01x numbers. */
-function waNumber(phone?: string | null): string | null {
+/** Malaysia wa.me number: keep the 60 country prefix, otherwise prepend 6 (local 01x numbers). */
+function whatsAppNumber(phone?: string | null): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "");
   if (!digits) return null;
   if (digits.startsWith("60")) return digits;
-  if (digits.startsWith("0")) return `6${digits}`;
   return `6${digits}`;
 }
 
@@ -51,29 +52,10 @@ const initials = (name: string) =>
   name
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => w[0])
+    .map((word) => word[0])
     .slice(0, 2)
     .join("")
     .toUpperCase();
-
-async function postInquiry(body: Record<string, unknown>) {
-  const res = await fetch("/api/inquiries", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    let message = "Please try again shortly.";
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data?.error) message = data.error;
-    } catch {
-      // ignore body parse errors
-    }
-    throw new Error(message);
-  }
-}
-
 export function AgentCard({ info }: { info: AgentCardInfo }) {
   const isRent = info.listingType === "RENT";
 
@@ -82,56 +64,56 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
   const [sending, setSending] = useState(false);
 
   // Viewing form
-  const [vName, setVName] = useState("");
-  const [vEmail, setVEmail] = useState("");
-  const [vPhone, setVPhone] = useState("");
-  const [vDate, setVDate] = useState("");
-  const [vTime, setVTime] = useState("10:00");
-  const [vMessage, setVMessage] = useState("");
+  const [viewingName, setViewingName] = useState("");
+  const [viewingEmail, setViewingEmail] = useState("");
+  const [viewingPhone, setViewingPhone] = useState("");
+  const [viewingDate, setViewingDate] = useState("");
+  const [viewingTime, setViewingTime] = useState("10:00");
+  const [viewingMessage, setViewingMessage] = useState("");
 
   // Report form
-  const [rName, setRName] = useState("");
-  const [rEmail, setREmail] = useState("");
-  const [rMessage, setRMessage] = useState("");
+  const [reportName, setReportName] = useState("");
+  const [reportEmail, setReportEmail] = useState("");
+  const [reportMessage, setReportMessage] = useState("");
 
   const submitViewing = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vName.trim() || !vEmail.trim() || !vDate) {
+    if (!viewingName.trim() || !viewingEmail.trim() || !viewingDate) {
       toast.error("Please fill in your name, email and preferred date");
       return;
     }
     setSending(true);
     try {
       // creates a real viewing appointment owned by the listing's agent
-      const res = await fetch("/api/appointments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          propertyId: info.propertyId,
-          name: vName.trim(),
-          email: vEmail.trim(),
-          phone: vPhone.trim() || undefined,
-          preferredAt: new Date(`${vDate}T${vTime || "10:00"}:00`).toISOString(),
-          note: vMessage.trim() || undefined,
-        }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || "Please try again shortly.");
-      }
+      await apiJson(
+        "/api/appointments",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            propertyId: info.propertyId,
+            name: viewingName.trim(),
+            email: viewingEmail.trim(),
+            phone: viewingPhone.trim() || undefined,
+            // the slot is Malaysia time (+08:00) whatever the visitor's own time zone
+            preferredAt: `${viewingDate}T${viewingTime || "10:00"}:00+08:00`,
+            note: viewingMessage.trim() || undefined,
+          }),
+        },
+        "Please try again shortly."
+      );
       toast.success("Viewing request sent", {
         description: `${info.name} will confirm your slot shortly.`,
       });
       setViewingOpen(false);
-      setVName("");
-      setVEmail("");
-      setVPhone("");
-      setVDate("");
-      setVTime("10:00");
-      setVMessage("");
+      setViewingName("");
+      setViewingEmail("");
+      setViewingPhone("");
+      setViewingDate("");
+      setViewingTime("10:00");
+      setViewingMessage("");
     } catch (err) {
       toast.error("Could not send your request", {
-        description: err instanceof Error ? err.message : "Please try again or call the agent directly.",
+        description: errorMessage(err, "Please try again or call the agent directly."),
       });
     } finally {
       setSending(false);
@@ -140,27 +122,34 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
 
   const submitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rMessage.trim()) {
+    if (!reportMessage.trim()) {
       toast.error("Please describe the issue with this listing");
       return;
     }
     setSending(true);
     try {
-      await postInquiry({
-        type: "REPORT",
-        propertyId: info.propertyId,
-        name: rName.trim() || "Anonymous",
-        email: rEmail.trim() || "report@rumahiq.my",
-        message: rMessage.trim(),
-      });
+      await apiJson(
+        "/api/inquiries",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            type: "REPORT",
+            propertyId: info.propertyId,
+            name: reportName.trim() || "Anonymous",
+            email: reportEmail.trim() || "report@rumahiq.my",
+            message: reportMessage.trim(),
+          }),
+        },
+        "Please try again shortly."
+      );
       toast.success("Report submitted", {
         description: "Our moderation team will review this listing.",
       });
       setReportOpen(false);
-      setRMessage("");
+      setReportMessage("");
     } catch (err) {
       toast.error("Could not submit report", {
-        description: err instanceof Error ? err.message : "Please try again later.",
+        description: errorMessage(err, "Please try again later."),
       });
     } finally {
       setSending(false);
@@ -182,13 +171,13 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
     setCurrentUrl(window.location.href);
   }, []);
 
-  const wa = waNumber(info.phone);
-  const waChat = wa
-    ? `https://wa.me/${wa}?text=${encodeURIComponent(
+  const whatsAppPhone = whatsAppNumber(info.phone);
+  const whatsAppChatUrl = whatsAppPhone
+    ? `https://wa.me/${whatsAppPhone}?text=${encodeURIComponent(
         `Hi ${info.name}, I found your listing "${info.propertyTitle}" on RumahIQ and would like to know more.` + (isRent ? " Is it still available for rent?" : " Is it still available for sale?")
       )}`
     : null;
-  const waShare = `https://wa.me/?text=${encodeURIComponent(
+  const whatsAppShareUrl = `https://wa.me/?text=${encodeURIComponent(
     `${info.propertyTitle} — RumahIQ ${currentUrl}`
   )}`;
 
@@ -242,9 +231,9 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
               </a>
             </Button>
           )}
-          {waChat && (
+          {whatsAppChatUrl && (
             <Button variant="outline" asChild>
-              <a href={waChat} target="_blank" rel="noopener noreferrer">
+              <a href={whatsAppChatUrl} target="_blank" rel="noopener noreferrer">
                 <MessageCircle className="mr-2 h-4 w-4" aria-hidden />
                 WhatsApp
               </a>
@@ -260,7 +249,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
             Copy link
           </Button>
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" asChild>
-            <a href={waShare} target="_blank" rel="noopener noreferrer">
+            <a href={whatsAppShareUrl} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-3.5 w-3.5" aria-hidden />
               Share
             </a>
@@ -289,30 +278,30 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="v-name">Name *</Label>
-                <Input id="v-name" value={vName} onChange={(e) => setVName(e.target.value)} required placeholder="Your name" />
+                <Input id="v-name" value={viewingName} onChange={(e) => setViewingName(e.target.value)} required placeholder="Your name" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="v-phone">Phone</Label>
-                <Input id="v-phone" type="tel" value={vPhone} onChange={(e) => setVPhone(e.target.value)} placeholder="01X-XXX XXXX" />
+                <Input id="v-phone" type="tel" value={viewingPhone} onChange={(e) => setViewingPhone(e.target.value)} placeholder="01X-XXX XXXX" />
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="v-email">Email *</Label>
-              <Input id="v-email" type="email" value={vEmail} onChange={(e) => setVEmail(e.target.value)} required placeholder="you@example.com" />
+              <Input id="v-email" type="email" value={viewingEmail} onChange={(e) => setViewingEmail(e.target.value)} required placeholder="you@example.com" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="v-date">Preferred date *</Label>
-                <Input id="v-date" type="date" value={vDate} onChange={(e) => setVDate(e.target.value)} required min={new Date().toISOString().slice(0, 10)} />
+                <Input id="v-date" type="date" value={viewingDate} onChange={(e) => setViewingDate(e.target.value)} required min={malaysiaIsoDate(new Date())} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="v-time">Preferred time</Label>
-                <Input id="v-time" type="time" value={vTime} onChange={(e) => setVTime(e.target.value)} min="07:00" max="21:00" />
+                <Label htmlFor="v-time">Preferred time (Malaysia)</Label>
+                <Input id="v-time" type="time" value={viewingTime} onChange={(e) => setViewingTime(e.target.value)} min="07:00" max="21:00" />
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="v-message">Message</Label>
-              <Textarea id="v-message" rows={3} value={vMessage} onChange={(e) => setVMessage(e.target.value)} placeholder="Anything the agent should know? (optional)" />
+              <Textarea id="v-message" rows={3} value={viewingMessage} onChange={(e) => setViewingMessage(e.target.value)} placeholder="Anything the agent should know? (optional)" />
             </div>
             <Button type="submit" className="w-full bg-bronze text-white hover:bg-bronze-dark" disabled={sending}>
               {sending ? (
@@ -344,11 +333,11 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="r-name">Name</Label>
-                <Input id="r-name" value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Optional" />
+                <Input id="r-name" value={reportName} onChange={(e) => setReportName(e.target.value)} placeholder="Optional" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="r-email">Email</Label>
-                <Input id="r-email" type="email" value={rEmail} onChange={(e) => setREmail(e.target.value)} placeholder="Optional" />
+                <Input id="r-email" type="email" value={reportEmail} onChange={(e) => setReportEmail(e.target.value)} placeholder="Optional" />
               </div>
             </div>
             <div className="space-y-1.5">
@@ -356,8 +345,8 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
               <Textarea
                 id="r-message"
                 rows={4}
-                value={rMessage}
-                onChange={(e) => setRMessage(e.target.value)}
+                value={reportMessage}
+                onChange={(e) => setReportMessage(e.target.value)}
                 required
                 placeholder="e.g. incorrect price, already sold, suspicious photos..."
               />

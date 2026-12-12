@@ -1,0 +1,106 @@
+{
+  "tool": "bank_rates_get",
+  "args": {
+    "type": "ISLAMIC"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "4 active home-loan product(s) from 4 bank(s) (Islamic), sorted by rate, lowest first — all 4 product(s). Lowest: Bank Islam Bank Islam Home Financing-i at 3.70%.\n1. Bank Islam — Bank Islam Home Financing-i (Islamic): 3.70% – 4.10%, margin up to 90%, up to 35 years · id cmx2s24rr00oyrjhadd9z4tps\n2. CIMB Bank — CIMB HomeSTEP-i (Islamic) (Islamic): 3.79% – 4.15%, margin up to 90%, up to 35 years · id cmx2s24rd00ocrjhafk2ygwwc\n3. Public Bank — Public Islamic Home Financing-i (Islamic): 3.82% – 4.20%, margin up to 90%, up to 35 years · id cmx2s24rk00ojrjha3em4076z\n4. Maybank — HouzKEY (Islamic) (Islamic): 3.95% – 4.35%, margin up to 100%, up to 35 years · id cmx2s24rb00o9rjha9pmys6i1",
+    "table": {
+      "columns": [
+        "Bank",
+        "Product",
+        "Type",
+        "Rate"
+      ],
+      "rows": [
+        [
+          "Bank Islam",
+          "Bank Islam Home Financing-i",
+          "Islamic",
+          "3.70% – 4.10%"
+        ],
+        [
+          "CIMB Bank",
+          "CIMB HomeSTEP-i (Islamic)",
+          "Islamic",
+          "3.79% – 4.15%"
+        ],
+        [
+          "Public Bank",
+          "Public Islamic Home Financing-i",
+          "Islamic",
+          "3.82% – 4.20%"
+        ],
+        [
+          "Maybank",
+          "HouzKEY (Islamic)",
+          "Islamic",
+          "3.95% – 4.35%"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "loan_products",
+      "total": 4,
+      "banks": 4,
+      "type": "ISLAMIC",
+      "bank": null,
+      "rows": [
+        {
+          "id": "cmx2s24rr00oyrjhadd9z4tps",
+          "bank": "Bank Islam",
+          "bankCode": "BIMB",
+          "name": "Bank Islam Home Financing-i",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.7,
+          "rateTo": 4.1,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-17T04:38:08.295Z"
+        },
+        {
+          "id": "cmx2s24rd00ocrjhafk2ygwwc",
+          "bank": "CIMB Bank",
+          "bankCode": "CIMB",
+          "name": "CIMB HomeSTEP-i (Islamic)",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.79,
+          "rateTo": 4.15,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-23T04:38:08.280Z"
+        },
+        {
+          "id": "cmx2s24rk00ojrjha3em4076z",
+          "bank": "Public Bank",
+          "bankCode": "PBB",
+          "name": "Public Islamic Home Financing-i",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.82,
+          "rateTo": 4.2,
+          "margin": 90,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-22T04:38:08.287Z"
+        },
+        {
+          "id": "cmx2s24rb00o9rjha9pmys6i1",
+          "bank": "Maybank",
+          "bankCode": "MAYBANK",
+          "name": "HouzKEY (Islamic)",
+          "type": "ISLAMIC",
+          "typeLabel": "Islamic",
+          "rateFrom": 3.95,
+          "rateTo": 4.35,
+          "margin": 100,
+          "maxTenure": 35,
+          "lastVerified": "2026-11-24T04:38:08.279Z"
+        }
+      ]
+    },
+    "link": "/home-loan"
+  }
+}

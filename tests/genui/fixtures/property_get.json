@@ -1,0 +1,89 @@
+{
+  "tool": "property_get",
+  "args": {
+    "slug": "sunway-velocity-two-direct-mall-link-2-bedrooms-20"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "\"Sunway Velocity Two — Direct Mall Link 2 Bedrooms\" (id cmx2s24a80033rjhay3xfvzb1, slug sunway-velocity-two-direct-mall-link-2-bedrooms-20, /property/sunway-velocity-two-direct-mall-link-2-bedrooms-20); RM 598,000 (sale), RM 704 psf; Serviced Residence, Leasehold, 850 sqft built-up; 2 bed / 2 bath / 1 car park(s), floor 29 of 38; furnishing Fully Furnished, condition New, maintenance RM 300/month; Cheras, project Sunway Velocity Two, Cheras, Kuala Lumpur, Kuala Lumpur Kuala Lumpur; agent Tan Wei Jin, status Active, verification Verified, featured, posted 28 Nov 2026, 12:38 pm",
+    "data": {
+      "kind": "property_detail",
+      "item": {
+        "id": "cmx2s24a80033rjhay3xfvzb1",
+        "slug": "sunway-velocity-two-direct-mall-link-2-bedrooms-20",
+        "title": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms",
+        "price": "RM 598,000",
+        "city": "Cheras",
+        "state": "Kuala Lumpur",
+        "bedrooms": 2,
+        "bathrooms": 2,
+        "propertyType": "Serviced Residence",
+        "listingType": "SALE",
+        "builtUpSqft": 850,
+        "tenure": "Leasehold",
+        "status": "ACTIVE",
+        "image": "/uploads/seed/989f14377627.jpg",
+        "priceValue": 598000,
+        "originalPrice": null,
+        "psf": 703.5294117647059,
+        "propertyTypeCode": "SERVICED_RESIDENCE",
+        "tenureCode": "LEASEHOLD",
+        "carParks": 1,
+        "address": "Cheras, Kuala Lumpur",
+        "areaName": "Cheras",
+        "projectName": "Sunway Velocity Two",
+        "verification": "VERIFIED",
+        "featured": true,
+        "latitude": 3.096710760825314,
+        "longitude": 101.7211187088373,
+        "images": [
+          "/uploads/seed/989f14377627.jpg",
+          "/uploads/seed/eeda8d2867c7.jpg",
+          "/uploads/seed/5cf1f76e833a.jpg",
+          "/uploads/seed/placeholder.webp",
+          "/uploads/seed/a7847166c92d.jpg"
+        ],
+        "agent": "Tan Wei Jin",
+        "area": "Cheras",
+        "furnish": "FULLY_FURNISHED",
+        "condition": "NEW",
+        "occupancy": "VACANT",
+        "maintenanceFee": 300,
+        "floor": 29,
+        "totalFloors": 38,
+        "landArea": null,
+        "facilities": [
+          "Swimming Pool",
+          "Wading Pool",
+          "Gymnasium",
+          "Sauna",
+          "Tennis Court",
+          "Squash Court",
+          "Playground",
+          "BBQ Area",
+          "Multipurpose Hall",
+          "Convenience Store"
+        ],
+        "areaSlug": "cheras",
+        "projectSlug": "sunway-velocity-two",
+        "postedAt": "2026-11-28T04:38:07.664Z",
+        "posted": "28 Nov 2026, 12:38 pm"
+      }
+    },
+    "images": [
+      {
+        "url": "/uploads/seed/989f14377627.jpg",
+        "alt": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms"
+      },
+      {
+        "url": "/uploads/seed/eeda8d2867c7.jpg",
+        "alt": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms"
+      },
+      {
+        "url": "/uploads/seed/5cf1f76e833a.jpg",
+        "alt": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms"
+      }
+    ],
+    "link": "/property/sunway-velocity-two-direct-mall-link-2-bedrooms-20"
+  }
+}

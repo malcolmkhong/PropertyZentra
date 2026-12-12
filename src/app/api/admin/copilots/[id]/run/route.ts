@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireAdminFresh } from "@/lib/session";
-import { db } from "@/lib/db";
-import { runAgent, type RunLog } from "@/lib/automation/engine";
+import { requireAdminFresh } from "@/lib/auth/server/session";
+import { db } from "@/lib/core/db";
+import { auditLog } from "@/lib/core/audit";
+import { runAgent, type RunLog } from "@/lib/automation/copilots";
+import { errorMessage } from "@/lib/core/api-client";
 
 export const maxDuration = 300;
 
@@ -20,18 +22,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       } catch { /* malformed saved params are ignored — engine defaults apply */ }
     }
     const items = await runAgent(key, runParams, logs);
-    await db.systemLog.create({
-      data: {
-        level: "AUDIT",
-        source: "admin",
-        action: "agent_run",
-        message: `Agent "${key}" triggered manually by ${user.name} — ${items} item(s) produced`,
-      },
-    });
+    await auditLog({ source: "admin", action: "agent_run", message: `Agent "${key}" triggered manually by ${user.name} — ${items} item(s) produced` });
     return NextResponse.json({ ok: true, items, logs });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Agent execution failed" },
+      { error: errorMessage(e, "Agent execution failed") },
       { status: 400 }
     );
   }

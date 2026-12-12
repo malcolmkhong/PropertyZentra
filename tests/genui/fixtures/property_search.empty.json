@@ -1,0 +1,18 @@
+{
+  "tool": "property_search",
+  "args": {
+    "query": "no-such-listing-zzz"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "No listings matched \"no-such-listing-zzz\".",
+    "data": {
+      "kind": "property_cards",
+      "items": [],
+      "total": 0,
+      "offset": 0
+    },
+    "images": [],
+    "link": "/properties"
+  }
+}

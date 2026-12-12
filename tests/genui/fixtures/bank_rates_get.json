@@ -1,0 +1,97 @@
+{
+  "tool": "bank_rates_get",
+  "args": {},
+  "role": "ADMIN",
+  "result": {
+    "summary": "13 active home-loan product(s) from 10 bank(s), sorted by rate, lowest first — all 13 product(s). Lowest: Bank Islam Bank Islam Home Financing-i and HSBC Malaysia HSBC Home Loan at 3.70%.\n1. Bank Islam — Bank Islam Home Financing-i (Islamic): 3.70% – 4.10%, margin up to 90%, up to 35 years · id cmx2s24rr00oyrjhadd9z4tps\n2. HSBC Malaysia — HSBC Home Loan (Conventional): 3.70% – 4.10%, margin up to 90%, up to 35 years · id cmx2s24rt00p1rjhaotulaedz\n3. Standard Chartered Malaysia — SC Home Loan (Conventional): 3.72% – 4.15%, margin up to 90%, up to 35 years · id cmx2s24rv00p4rjhamn35l5t8\n4. AmBank — AmHome Flexi (Conventional): 3.75% – 4.25%, margin up to 90%, up to 35 years · id cmx2s24ro00osrjha61r0ty2c\n5. Public Bank — Public Bank Home Loan (Conventional): 3.78% – 4.18%, margin up to 90%, up to 35 years · id cmx2s24ri00ohrjhaft7z7nh2\n6. CIMB Bank — CIMB HomeSTEP-i (Islamic) (Islamic): 3.79% – 4.15%, margin up to 90%, up to 35 years · id cmx2s24rd00ocrjhafk2ygwwc\n7. Alliance Bank — Alliance Home Loan (Conventional): 3.80% – 4.20%, margin up to 90%, up to 35 years · id cmx2s24rp00ovrjha3vi629xx\n8. Public Bank — Public Islamic Home Financing-i (Islamic): 3.82% – 4.20%, margin up to 90%, up to 35 years · id cmx2s24rk00ojrjha3em4076z\n9. Hong Leong Bank — HLB Mortgage Plus (Conventional): 3.82% – 4.30%, margin up to 90%, up to 35 years · id cmx2s24rm00oprjhakqnnvag2\n10. CIMB Bank — CIMB Home Flexi Loan (Conventional): 3.85% – 4.25%, margin up to 90%, up to 35 years · id cmx2s24rg00oerjha6xl3o5qy\n11. RHB Bank — RHB Home Plus (Conventional): 3.85% – 4.35%, margin up to 90%, up to 35 years · id cmx2s24rl00omrjha540e9fso\n12. Maybank — Maybank Home Loan (Conventional): 3.88% – 4.28%, margin up to 90%, up to 35 years · id cmx2s24rb00o7rjhajtgjifes\n13. Maybank — HouzKEY (Islamic) (Islamic): 3.95% – 4.35%, margin up to 100%, up to 35 years · id cmx2s24rb00o9rjha9pmys6i1",
+    "table": {
+      "columns": [
+        "Bank",
+        "Product",
+        "Type",
+        "Rate"
+      ],
+      "rows": [
+        [
+          "Bank Islam",
+          "Bank Islam Home Financing-i",
+          "Islamic",
+          "3.70% – 4.10%"
+        ],
+        [
+          "HSBC Malaysia",
+          "HSBC Home Loan",
+          "Conventional",
+          "3.70% – 4.10%"
+        ],
+        [
+          "Standard Chartered Malaysia",
+          "SC Home Loan",
+          "Conventional",
+          "3.72% – 4.15%"
+        ],
+        [
+          "AmBank",
+          "AmHome Flexi",
+          "Conventional",
+          "3.75% – 4.25%"
+        ],
+        [
+          "Public Bank",
+          "Public Bank Home Loan",
+          "Conventional",
+          "3.78% – 4.18%"
+        ],
+        [
+          "CIMB Bank",
+          "CIMB HomeSTEP-i (Islamic)",
+          "Islamic",
+          "3.79% – 4.15%"
+        ],
+        [
+          "Alliance Bank",
+          "Alliance Home Loan",
+          "Conventional",
+          "3.80% – 4.20%"
+        ],
+        [
+          "Public Bank",
+          "Public Islamic Home Financing-i",
+          "Islamic",
+          "3.82% – 4.20%"
+        ],
+        [
+          "Hong Leong Bank",
+          "HLB Mortgage Plus",
+          "Conventional",
+          "3.82% – 4.30%"
+        ],
+        [
+          "CIMB Bank",
+          "CIMB Home Flexi Loan",
+          "Conventional",
+          "3.85% – 4.25%"
+        ],
+        [
+          "RHB Bank",
+          "RHB Home Plus",
+          "Conventional",
+          "3.85% – 4.35%"
+        ],
+        [
+          "Maybank",
+          "Maybank Home Loan",
+          "Conventional",
+          "3.88% – 4.28%"
+        ],
+        [
+          "Maybank",
+          "HouzKEY (Islamic)",
+          "Islamic",
+          "3.95% – 4.35%"
+        ]
+      ]
+    },
+    "link": "/home-loan"
+  }
+}

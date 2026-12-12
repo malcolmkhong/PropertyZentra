@@ -12,10 +12,10 @@
  * - legacy global keys (aiApiKey/aiBaseUrl/aiModel/aiModelsCache) are migrated
  *   into the store once, for the provider that was configured at migration time
  */
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import {
-  BUILTIN_DEFAULT_MODEL,
   cacheForProvider,
+  isAiProviderId,
   isTextModel,
   parseAiModelsCache,
   resolveAiBaseUrl,
@@ -23,7 +23,7 @@ import {
   type AiModelInfo,
   type AiModelsCache,
   type AiProviderPreset,
-} from "@/lib/ai-providers";
+} from "@/lib/ai/providers";
 
 export type ProviderConnectionStatus = "not_connected" | "connected" | "invalid_key" | "error";
 
@@ -51,14 +51,14 @@ function emptyEntry(): ProviderEntry {
 }
 
 function normalizeEntry(v: unknown): ProviderEntry {
-  const e = emptyEntry();
-  if (!v || typeof v !== "object") return e;
+  const entry = emptyEntry();
+  if (!v || typeof v !== "object") return entry;
   const raw = v as Partial<ProviderEntry>;
-  if (typeof raw.apiKey === "string") e.apiKey = raw.apiKey;
-  if (typeof raw.baseUrl === "string") e.baseUrl = raw.baseUrl;
-  if (typeof raw.selectedModel === "string") e.selectedModel = raw.selectedModel;
+  if (typeof raw.apiKey === "string") entry.apiKey = raw.apiKey;
+  if (typeof raw.baseUrl === "string") entry.baseUrl = raw.baseUrl;
+  if (typeof raw.selectedModel === "string") entry.selectedModel = raw.selectedModel;
   if (raw.modelsCache && Array.isArray(raw.modelsCache.models)) {
-    e.modelsCache = {
+    entry.modelsCache = {
       syncedAt: typeof raw.modelsCache.syncedAt === "string" ? raw.modelsCache.syncedAt : null,
       source: raw.modelsCache.source === "api" || raw.modelsCache.source === "static" ? raw.modelsCache.source : null,
       models: raw.modelsCache.models
@@ -67,16 +67,16 @@ function normalizeEntry(v: unknown): ProviderEntry {
     };
   }
   if (raw.connection && typeof raw.connection === "object") {
-    const c = raw.connection as Partial<ProviderEntry["connection"]>;
+    const connection = raw.connection as Partial<ProviderEntry["connection"]>;
     const status: ProviderConnectionStatus =
-      c.status === "connected" || c.status === "invalid_key" || c.status === "error" ? c.status : "not_connected";
-    e.connection = {
+      connection.status === "connected" || connection.status === "invalid_key" || connection.status === "error" ? connection.status : "not_connected";
+    entry.connection = {
       status,
-      checkedAt: typeof c.checkedAt === "string" ? c.checkedAt : null,
-      message: typeof c.message === "string" ? c.message : null,
+      checkedAt: typeof connection.checkedAt === "string" ? connection.checkedAt : null,
+      message: typeof connection.message === "string" ? connection.message : null,
     };
   }
-  return e;
+  return entry;
 }
 
 function normalizeFile(raw: string | null | undefined): ProviderConfigFile {
@@ -85,7 +85,10 @@ function normalizeFile(raw: string | null | undefined): ProviderConfigFile {
       const parsed = JSON.parse(raw) as { providers?: Record<string, unknown> };
       if (parsed && typeof parsed === "object" && parsed.providers && typeof parsed.providers === "object") {
         const providers: Record<string, ProviderEntry> = {};
-        for (const [id, v] of Object.entries(parsed.providers)) providers[id] = normalizeEntry(v);
+        // Slots of providers that no longer exist in the registry are dropped
+        for (const [id, v] of Object.entries(parsed.providers)) {
+          if (isAiProviderId(id)) providers[id] = normalizeEntry(v);
+        }
         return { version: 1, providers };
       }
     } catch {
@@ -122,7 +125,10 @@ export async function loadProviderConfigFile(): Promise<{ file: ProviderConfigFi
     readLegacyRows(),
   ]);
   const file = normalizeFile(row?.value);
-  const selected = resolveAiProvider(legacy.aiProvider).id;
+  // Only migrate legacy keys into a provider the admin actually selected —
+  // never into the dropdown's placeholder preset.
+  if (!isAiProviderId(legacy.aiProvider)) return { file, migrated: false };
+  const selected = legacy.aiProvider;
   let migrated = false;
 
   if (!file.providers[selected]) {
@@ -164,12 +170,48 @@ export function setConnection(entry: ProviderEntry, status: ProviderConnectionSt
   entry.connection = { status, checkedAt: new Date().toISOString(), message: message ? message.slice(0, 400) : null };
 }
 
+export type ProviderPatch = { baseUrl?: unknown; apiKey?: unknown; selectedModel?: unknown };
+export type ProviderPatchUpdate = { field: "baseUrl" | "apiKey" | "selectedModel"; masked?: string };
+
+/**
+ * Validate and apply a patch to one provider entry — shared by
+ * PUT /api/admin/ai/provider-config and the AI ai_provider_update tool.
+ * Throws before mutating anything when the input is invalid.
+ */
+export function applyProviderPatch(entry: ProviderEntry, patch: ProviderPatch): ProviderPatchUpdate[] {
+  const baseUrl = patch.baseUrl !== undefined ? String(patch.baseUrl).trim() : undefined;
+  const apiKey = patch.apiKey !== undefined ? String(patch.apiKey).trim() : undefined;
+  const model = patch.selectedModel !== undefined ? String(patch.selectedModel).trim() : undefined;
+  if (baseUrl !== undefined && baseUrl !== "" && (!/^https:\/\/\S+$/i.test(baseUrl) || baseUrl.length > 500)) {
+    throw new Error("Base URL must be empty or a https URL (max 500 characters)");
+  }
+  if (apiKey !== undefined && apiKey.length > 500) throw new Error("API key must be at most 500 characters");
+  if (model !== undefined && model.length > 200) throw new Error("Model id must be at most 200 characters");
+
+  const updates: ProviderPatchUpdate[] = [];
+  if (baseUrl !== undefined && entry.baseUrl !== baseUrl) {
+    entry.baseUrl = baseUrl;
+    updates.push({ field: "baseUrl" });
+  }
+  if (apiKey !== undefined && entry.apiKey !== apiKey) {
+    entry.apiKey = apiKey;
+    updates.push({ field: "apiKey", masked: apiKey ? `${apiKey.slice(0, 4)}…${apiKey.slice(-4)}` : "(removed)" });
+    // A new key is unverified until the next fetch/test
+    setConnection(entry, "not_connected", apiKey ? "API key updated — fetch models to verify." : "API key removed.");
+  }
+  if (model !== undefined && entry.selectedModel !== model) {
+    entry.selectedModel = model;
+    updates.push({ field: "selectedModel" });
+  }
+  return updates;
+}
+
 /** Masked preview — never the raw key */
 export function maskApiKey(key: string): string {
-  const k = key.trim();
-  if (!k) return "";
-  if (k.length <= 8) return "••••";
-  return `${k.slice(0, 4)}…${k.slice(-4)}`;
+  const trimmedKey = key.trim();
+  if (!trimmedKey) return "";
+  if (trimmedKey.length <= 8) return "••••";
+  return `${trimmedKey.slice(0, 4)}…${trimmedKey.slice(-4)}`;
 }
 
 /** Client-safe projection of one provider entry (no raw key material) */
@@ -192,6 +234,8 @@ export function sanitizeEntry(entry: ProviderEntry) {
  */
 export async function resolveProviderRuntime(providerId?: string): Promise<{
   preset: AiProviderPreset;
+  /** false when no supported provider is saved in the `aiProvider` setting */
+  providerSelected: boolean;
   entry: ProviderEntry;
   file: ProviderConfigFile;
   apiKey: string;
@@ -201,15 +245,17 @@ export async function resolveProviderRuntime(providerId?: string): Promise<{
 }> {
   const { file } = await loadProviderConfigFile();
   const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
-  const preset = resolveAiProvider(providerId ?? selectedRow?.value);
+  const requested = providerId ?? selectedRow?.value;
+  const preset = resolveAiProvider(requested);
   const { entry } = getEntry(file, preset.id);
   return {
     preset,
+    providerSelected: isAiProviderId(requested),
     entry,
     file,
     apiKey: entry.apiKey.trim(),
     baseUrl: resolveAiBaseUrl(preset, entry.baseUrl),
-    selectedModel: entry.selectedModel.trim() || (preset.isBuiltin ? BUILTIN_DEFAULT_MODEL : ""),
+    selectedModel: entry.selectedModel.trim(),
     modelsCache: { ...entry.modelsCache, providerId: preset.id },
   };
 }

@@ -1,21 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAgent } from "@/lib/session";
-import { notifyUser } from "@/lib/notify";
-import { auditLog } from "@/lib/audit";
+import { requireAgent } from "@/lib/auth/server/session";
+import { EnquiryError, updateEnquiry } from "@/lib/services/enquiries";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const FLOW: Record<string, string[]> = {
-  NEW: ["IN_PROGRESS", "RESOLVED"],
-  IN_PROGRESS: ["RESOLVED", "NEW"],
-  RESOLVED: ["IN_PROGRESS"],
-};
-
 /**
- * PATCH /api/agent/enquiries/[id] — lead status transitions on own inbox.
+ * PATCH /api/agent/enquiries/[id] — lead status transitions on own inbox (flow in services/enquiries).
  * body: { status }
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
@@ -25,28 +17,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
   try {
     const body = (await req.json().catch(() => null)) as { status?: string } | null;
-    const status = body?.status || "";
-
-    const inquiry = await db.inquiry.findUnique({ where: { id }, select: { id: true, agentId: true, status: true, userId: true, name: true } });
-    if (!inquiry) return NextResponse.json({ error: "Enquiry not found." }, { status: 404 });
-    if (inquiry.agentId !== user.id) {
-      return NextResponse.json({ error: "You can only manage enquiries directed to you." }, { status: 403 });
-    }
-    if (!FLOW[inquiry.status]?.includes(status)) {
-      return NextResponse.json({ error: `Cannot change status from ${inquiry.status} to ${status}.` }, { status: 400 });
-    }
-
-    const updated = await db.inquiry.update({ where: { id }, data: { status }, select: { id: true, status: true } });
-
-    await auditLog({
-      source: "agent",
-      action: "enquiry_status",
-      message: `Enquiry ${id} moved to ${status}`,
-      meta: { agentId: user.id, inquiryId: id, status },
-    });
-
-    return NextResponse.json({ ok: true, status: updated.status });
+    const { status } = await updateEnquiry(id, { status: body?.status || "" }, { id: user.id, name: user.name, role: "AGENT" });
+    return NextResponse.json({ ok: true, status });
   } catch (err) {
+    if (err instanceof EnquiryError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("PATCH /api/agent/enquiries/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the enquiry." }, { status: 500 });
   }

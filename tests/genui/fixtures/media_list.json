@@ -1,0 +1,50 @@
+{
+  "tool": "media_list",
+  "args": {},
+  "role": "ADMIN",
+  "result": {
+    "summary": "3 uploaded file(s); newest 3: /uploads/hero-agent-cutout.webp (91 KB), /uploads/hero-primary-1795924606904.webp (147 KB), /uploads/hero-secondary-1795924587496.webp (52 KB).",
+    "table": {
+      "columns": [
+        "File",
+        "URL",
+        "Size",
+        "Modified"
+      ],
+      "rows": [
+        [
+          "hero-agent-cutout.webp",
+          "/uploads/hero-agent-cutout.webp",
+          "91 KB",
+          "2 Dec 2026, 12:04 pm"
+        ],
+        [
+          "hero-primary-1795924606904.webp",
+          "/uploads/hero-primary-1795924606904.webp",
+          "147 KB",
+          "29 Nov 2026, 11:56 am"
+        ],
+        [
+          "hero-secondary-1795924587496.webp",
+          "/uploads/hero-secondary-1795924587496.webp",
+          "52 KB",
+          "29 Nov 2026, 11:56 am"
+        ]
+      ]
+    },
+    "images": [
+      {
+        "url": "/uploads/hero-agent-cutout.webp",
+        "alt": "hero-agent-cutout.webp"
+      },
+      {
+        "url": "/uploads/hero-primary-1795924606904.webp",
+        "alt": "hero-primary-1795924606904.webp"
+      },
+      {
+        "url": "/uploads/hero-secondary-1795924587496.webp",
+        "alt": "hero-secondary-1795924587496.webp"
+      }
+    ]
+  }
+}

@@ -15,9 +15,9 @@ export type CsvRow = {
 };
 
 function csvEscape(value: string | number): string {
-  const s = String(value);
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
+  const text = String(value);
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
 }
 
 /**
@@ -32,28 +32,28 @@ export default function CsvDownloadButton({ rows }: { rows: CsvRow[] }) {
     }
     const header = ["Date", "Area", "Property type", "Size (sqft)", "PSF (RM)", "Price (RM)", "Record source"];
     const lines = [header.join(",")];
-    for (const r of rows) {
+    for (const row of rows) {
       lines.push(
         [
-          csvEscape(r.date),
-          csvEscape(r.area),
-          csvEscape(r.type),
-          csvEscape(r.size),
-          csvEscape(r.psf),
-          csvEscape(r.price),
-          csvEscape(r.source),
+          csvEscape(row.date),
+          csvEscape(row.area),
+          csvEscape(row.type),
+          csvEscape(row.size),
+          csvEscape(row.psf),
+          csvEscape(row.price),
+          csvEscape(row.source),
         ].join(","),
       );
     }
     const csv = `\ufeff${lines.join("\r\n")}`;
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "rumahiq-market-report.csv";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = url;
+    downloadLink.download = "rumahiq-market-report.csv";
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    document.body.removeChild(downloadLink);
     URL.revokeObjectURL(url);
     toast.success(`Exported ${rows.length} transaction records to rumahiq-market-report.csv`);
   }

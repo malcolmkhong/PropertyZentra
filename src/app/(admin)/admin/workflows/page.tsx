@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { WorkflowsManager } from "./_components/workflows-manager";
 
 export const metadata: Metadata = {
@@ -12,45 +12,46 @@ export default async function AdminWorkflowsPage() {
   const [workflows, agents, sources] = await Promise.all([
     db.workflow.findMany({
       orderBy: { createdAt: "asc" },
-      include: { runs: { orderBy: { startedAt: "desc" }, take: 5 } },
+      include: { runs: { orderBy: { startedAt: "desc" }, take: 5 }, _count: { select: { runs: true } } },
     }),
     db.aiAgent.findMany({ select: { key: true, name: true }, orderBy: { createdAt: "asc" } }),
     db.researchSource.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
   ]);
 
-  const items = workflows.map((w) => ({
-    id: w.id,
-    name: w.name,
-    description: w.description,
-    trigger: w.trigger,
-    intervalMinutes: w.intervalMinutes,
-    status: w.status,
-    requireApproval: w.requireApproval,
-    timeoutMinutes: w.timeoutMinutes,
-    maxRetries: w.maxRetries,
-    steps: w.steps,
-    sourceNames: w.sourceNames,
-    lastRunAt: w.lastRunAt ? w.lastRunAt.toISOString() : null,
-    nextRunAt: w.nextRunAt ? w.nextRunAt.toISOString() : null,
-    createdAt: w.createdAt.toISOString(),
-    runs: w.runs.map((r) => ({
-      id: r.id,
-      status: r.status,
-      trigger: r.trigger,
-      startedAt: r.startedAt.toISOString(),
-      finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
-      durationMs: r.durationMs,
-      itemsCreated: r.itemsCreated,
-      summary: r.summary,
-      error: r.error,
+  const items = workflows.map((workflow) => ({
+    id: workflow.id,
+    name: workflow.name,
+    description: workflow.description,
+    trigger: workflow.trigger,
+    intervalMinutes: workflow.intervalMinutes,
+    status: workflow.status,
+    requireApproval: workflow.requireApproval,
+    timeoutMinutes: workflow.timeoutMinutes,
+    maxRetries: workflow.maxRetries,
+    steps: workflow.steps,
+    sourceNames: workflow.sourceNames,
+    lastRunAt: workflow.lastRunAt ? workflow.lastRunAt.toISOString() : null,
+    nextRunAt: workflow.nextRunAt ? workflow.nextRunAt.toISOString() : null,
+    createdAt: workflow.createdAt.toISOString(),
+    runs: workflow.runs.map((run) => ({
+      id: run.id,
+      status: run.status,
+      trigger: run.trigger,
+      startedAt: run.startedAt.toISOString(),
+      finishedAt: run.finishedAt ? run.finishedAt.toISOString() : null,
+      durationMs: run.durationMs,
+      itemsCreated: run.itemsCreated,
+      summary: run.summary,
+      error: run.error,
     })),
+    _count: workflow._count,
   }));
 
   return (
     <WorkflowsManager
       initialItems={items}
       agentOptions={agents}
-      sourceOptions={sources.map((s) => s.name)}
+      sourceOptions={sources.map((source) => source.name)}
     />
   );
 }

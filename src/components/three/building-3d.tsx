@@ -3,7 +3,6 @@
 import { useMemo, useState, Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import * as THREE from "three";
 
 export type Building3DProps = {
   floors?: number;
@@ -18,26 +17,28 @@ export type Building3DProps = {
 const CHARCOAL = "#3c454d";
 const BRONZE = "#A88B63";
 const GLASS = "#b9c2c8";
+/** Height of one storey in scene units (tower, crown and camera all use it). */
+const FLOOR_HEIGHT = 0.62;
 
-function Tower({ floors, selected, onSelect }: { floors: number; selected: number | null; onSelect: (f: number | null) => void }) {
-  const floorHeight = 0.62;
-  const slabH = 0.1;
+function Tower({ floors, selected, onSelect }: { floors: number; selected: number | null; onSelect: (floor: number | null) => void }) {
+  const floorHeight = FLOOR_HEIGHT;
+  const slabHeight = 0.1;
   const width = 4.2;
   const depth = 3.2;
-  const group = useMemo(() => {
-    const g: React.ReactElement[] = [];
-    for (let i = 0; i < floors; i++) {
-      const y = i * floorHeight + floorHeight / 2;
-      const isSelected = selected === i + 1;
+  const floorMeshes = useMemo(() => {
+    const meshes: React.ReactElement[] = [];
+    for (let floorIndex = 0; floorIndex < floors; floorIndex++) {
+      const centerY = floorIndex * floorHeight + floorHeight / 2;
+      const isSelected = selected === floorIndex + 1;
       const glassColor = isSelected ? BRONZE : GLASS;
-      g.push(
-        <group key={i} position={[0, y, 0]}>
+      meshes.push(
+        <group key={floorIndex} position={[0, centerY, 0]}>
           {/* glass curtain wall */}
           <mesh
-            onPointerDown={(e) => { e.stopPropagation(); onSelect(isSelected ? null : i + 1); }}
+            onPointerDown={(event) => { event.stopPropagation(); onSelect(isSelected ? null : floorIndex + 1); }}
             castShadow
           >
-            <boxGeometry args={[width, floorHeight - slabH, depth]} />
+            <boxGeometry args={[width, floorHeight - slabHeight, depth]} />
             <meshStandardMaterial
               color={glassColor}
               transparent
@@ -47,17 +48,17 @@ function Tower({ floors, selected, onSelect }: { floors: number; selected: numbe
             />
           </mesh>
           {/* slab */}
-          <mesh position={[0, -(floorHeight - slabH) / 2, 0]} receiveShadow>
-            <boxGeometry args={[width + 0.18, slabH, depth + 0.18]} />
+          <mesh position={[0, -(floorHeight - slabHeight) / 2, 0]} receiveShadow>
+            <boxGeometry args={[width + 0.18, slabHeight, depth + 0.18]} />
             <meshStandardMaterial color={isSelected ? BRONZE : "#e8eaeb"} roughness={0.7} />
           </mesh>
         </group>
       );
     }
-    return g;
+    return meshes;
   }, [floors, selected, onSelect]);
 
-  return <group>{group}</group>;
+  return <group>{floorMeshes}</group>;
 }
 
 function Core() {
@@ -69,24 +70,25 @@ function Core() {
   );
 }
 
-function Context({ floors }: { floors: number }) {
+function Context() {
   // surrounding low-rise urban blocks (illustrative)
   const blocks = useMemo(() => {
-    const arr: { pos: [number, number, number]; size: [number, number, number] }[] = [];
+    const blockList: { pos: [number, number, number]; size: [number, number, number] }[] = [];
     const seeds = [
       [-9, 6.5, -4, 3, 5, 3], [-7, 4.8, 6, 2.6, 3.5, 3], [8, 5.6, -5, 3.2, 4.2, 3.4],
       [9, 4.4, 4, 2.8, 3.2, 2.8], [-6, 3.8, -8, 2.4, 2.8, 2.6], [6, 3.4, 8, 2.5, 2.6, 2.5],
       [-11, 4.0, 3, 2.2, 3, 2.4], [11, 3.6, -2, 2, 2.8, 2.4],
     ];
-    for (const [x, , z, w, h, d] of seeds) arr.push({ pos: [x, h / 2, z], size: [w, h, d] });
-    return arr;
+    for (const [x, , z, blockWidth, blockHeight, blockDepth] of seeds) {
+      blockList.push({ pos: [x, blockHeight / 2, z], size: [blockWidth, blockHeight, blockDepth] });
+    }
+    return blockList;
   }, []);
-  void floors;
   return (
     <group>
-      {blocks.map((b, i) => (
-        <mesh key={i} position={b.pos} castShadow receiveShadow>
-          <boxGeometry args={b.size} />
+      {blocks.map((block, index) => (
+        <mesh key={index} position={block.pos} castShadow receiveShadow>
+          <boxGeometry args={block.size} />
           <meshStandardMaterial color="#d3d7d9" roughness={0.85} />
         </mesh>
       ))}
@@ -120,8 +122,8 @@ function Ground() {
   );
 }
 
-function Crown({ floors, floorHeight }: { floors: number; floorHeight: number }) {
-  const top = floors * floorHeight + 1.4;
+function Crown({ floors }: { floors: number }) {
+  const top = floors * FLOOR_HEIGHT + 1.4;
   return (
     <group position={[0, top, 0]}>
       <mesh castShadow>
@@ -147,12 +149,11 @@ export default function Building3D({
 }: Building3DProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const [rotate, setRotate] = useState(autoRotate);
-  const floorHeight = 0.62;
-  const towerTop = floors * floorHeight;
+  const towerTop = floors * FLOOR_HEIGHT;
 
-  const handleSelect = (f: number | null) => {
-    setSelected(f);
-    onFloorSelect?.(f);
+  const handleSelect = (floor: number | null) => {
+    setSelected(floor);
+    onFloorSelect?.(floor);
   };
 
   return (
@@ -168,8 +169,8 @@ export default function Building3D({
             <Ground />
             <Core />
             <Tower floors={floors} selected={selected} onSelect={handleSelect} />
-            <Crown floors={floors} floorHeight={floorHeight} />
-            <Context floors={floors} />
+            <Crown floors={floors} />
+            <Context />
             <OrbitControls
               makeDefault
               autoRotate={rotate}
@@ -200,7 +201,7 @@ export default function Building3D({
             )}
           </div>
           <button
-            onClick={() => setRotate((r) => !r)}
+            onClick={() => setRotate((isRotating) => !isRotating)}
             className="rounded-md border bg-card/95 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors hover:bg-muted"
             aria-pressed={rotate}
           >

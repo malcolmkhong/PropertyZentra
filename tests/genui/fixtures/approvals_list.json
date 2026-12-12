@@ -1,0 +1,175 @@
+{
+  "tool": "approvals_list",
+  "args": {},
+  "role": "ADMIN",
+  "result": {
+    "summary": "Approval queue: 8 Approved, 42 Pending review, 1 Rejected. Pending review, oldest first: showing 10 of 42 request(s).\n1. Market data: October 2025 market statistics batch — requested by Market Research Agent (copilot), 28 Nov 2026, 12:38 pm · id cmx2s24uw00qzrjhapegktk3u\n2. Listing: Vortex KLCC — Sky Gym Level? (Level) 43 Two Bedroom — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24ui00qqrjhaov5s5gsv\n3. Listing: Pandan Indah — 2-Storey Terrace Owner Listing — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24uj00qrrjha160eg1rg\n4. Listing: Subang USJ 1 — Single Storey Terrace below RM450k — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24uk00qsrjhaqn5woy2x\n5. Listing: Puchong Bandar Kinrara 5 — Corner Terrace New Paint — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24uo00qtrjha8g0rp668\n6. Listing: Cyberjaya Avenue Crest — 1 Bedroom Rental Yield Unit — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24up00qurjhapw85wnh9\n7. Listing: Kajang Hillpark — Semi Furnished 2-Storey Terrace — requested by Property Data Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24uq00qvrjhamxnexugg\n8. News: Review underway on support schemes for ageing high-rise refurbishment — requested by News Research Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24ur00qwrjhaaaqit9y4\n9. News: Selangor announces 2026 home ownership campaign calendar (pending verification) — requested by News Research Agent (copilot), 29 Nov 2026, 12:38 pm · id cmx2s24ur00qxrjhaf3hjeh9h\n10. Blog: KLCC Subsale Market Watch Q4 2025 (Draft in Review) — requested by Blog Writer Agent (copilot), 29 Nov 2026, 12:38 pm; notes: Fact-check flags: Article references Q4 2025 data which is in the future; No data sources provided for median psf figures; Sample size and methodology not speci · id cmx2s24uu00qyrjhaa6n32gmm",
+    "table": {
+      "columns": [
+        "Type",
+        "Title",
+        "Requested by"
+      ],
+      "rows": [
+        [
+          "Market data",
+          "October 2025 market statistics batch",
+          "Market Research Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Vortex KLCC — Sky Gym Level? (Level) 43 Two Bedroom",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Pandan Indah — 2-Storey Terrace Owner Listing",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Subang USJ 1 — Single Storey Terrace below RM450k",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Puchong Bandar Kinrara 5 — Corner Terrace New Paint",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Cyberjaya Avenue Crest — 1 Bedroom Rental Yield Unit",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "Listing",
+          "Kajang Hillpark — Semi Furnished 2-Storey Terrace",
+          "Property Data Agent (copilot)"
+        ],
+        [
+          "News",
+          "Review underway on support schemes for ageing high-rise refurbishment",
+          "News Research Agent (copilot)"
+        ],
+        [
+          "News",
+          "Selangor announces 2026 home ownership campaign calendar (pending verification)",
+          "News Research Agent (copilot)"
+        ],
+        [
+          "Blog",
+          "KLCC Subsale Market Watch Q4 2025 (Draft in Review)",
+          "Blog Writer Agent (copilot)"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "approval",
+      "total": 42,
+      "rows": [
+        {
+          "id": "cmx2s24uw00qzrjhapegktk3u",
+          "title": "October 2025 market statistics batch",
+          "type": "MARKET_DATA",
+          "status": "PENDING",
+          "person": "Market Research Agent (copilot)",
+          "when": "28 Nov 2026, 12:38 pm",
+          "at": "2026-11-28T04:38:08.408Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24ui00qqrjhaov5s5gsv",
+          "title": "Vortex KLCC — Sky Gym Level? (Level) 43 Two Bedroom",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.393Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24uj00qrrjha160eg1rg",
+          "title": "Pandan Indah — 2-Storey Terrace Owner Listing",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.395Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24uk00qsrjhaqn5woy2x",
+          "title": "Subang USJ 1 — Single Storey Terrace below RM450k",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.396Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24uo00qtrjha8g0rp668",
+          "title": "Puchong Bandar Kinrara 5 — Corner Terrace New Paint",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.396Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24up00qurjhapw85wnh9",
+          "title": "Cyberjaya Avenue Crest — 1 Bedroom Rental Yield Unit",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.401Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24uq00qvrjhamxnexugg",
+          "title": "Kajang Hillpark — Semi Furnished 2-Storey Terrace",
+          "type": "PROPERTY",
+          "status": "PENDING",
+          "person": "Property Data Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.402Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24ur00qwrjhaaaqit9y4",
+          "title": "Review underway on support schemes for ageing high-rise refurbishment",
+          "type": "NEWS",
+          "status": "PENDING",
+          "person": "News Research Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.403Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24ur00qxrjhaf3hjeh9h",
+          "title": "Selangor announces 2026 home ownership campaign calendar (pending verification)",
+          "type": "NEWS",
+          "status": "PENDING",
+          "person": "News Research Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.403Z",
+          "outcome": null
+        },
+        {
+          "id": "cmx2s24uu00qyrjhaa6n32gmm",
+          "title": "KLCC Subsale Market Watch Q4 2025 (Draft in Review)",
+          "type": "BLOG",
+          "status": "PENDING",
+          "person": "Blog Writer Agent (copilot)",
+          "when": "29 Nov 2026, 12:38 pm",
+          "at": "2026-11-29T04:38:08.404Z",
+          "outcome": null
+        }
+      ]
+    },
+    "link": "/admin/approvals"
+  }
+}

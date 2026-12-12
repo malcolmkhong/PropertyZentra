@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import { cva, type VariantProps } from "class-variance-authority"
 import { AlertCircle, AlertTriangle, Info } from "lucide-react"
 import React from "react"

@@ -3,16 +3,8 @@
 import { useEffect, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-
-export type PickerItem = {
-  slug: string;
-  title: string;
-  price: number;
-  psf: number | null;
-  listingType: string;
-  address?: string;
-  area?: { name: string; slug: string } | null;
-};
+import { formatRM } from "@/lib/core/format";
+import type { PickerItem } from "@/components/property/compare/compare-types";
 
 /**
  * Command-style property search that queries GET /api/properties (debounced)
@@ -27,16 +19,16 @@ export function PropertyPicker({
   max: number;
   onAdd: (slug: string, title: string) => void;
 }) {
-  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
   const [items, setItems] = useState<PickerItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const full = selected.length >= max;
+  const isFull = selected.length >= max;
 
   useEffect(() => {
-    const t = setTimeout(async () => {
+    const searchTimer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/properties?q=${encodeURIComponent(q)}&pageSize=8`);
+        const res = await fetch(`/api/properties?q=${encodeURIComponent(query)}&pageSize=8`);
         const data = (await res.json()) as { items?: PickerItem[] };
         setItems(data.items ?? []);
       } catch {
@@ -45,14 +37,14 @@ export function PropertyPicker({
         setLoading(false);
       }
     }, 350);
-    return () => clearTimeout(t);
-  }, [q]);
+    return () => clearTimeout(searchTimer);
+  }, [query]);
 
   return (
     <Command shouldFilter={false} className="rounded-lg border">
       <CommandInput
-        value={q}
-        onValueChange={setQ}
+        value={query}
+        onValueChange={setQuery}
         placeholder="Search by title, address or area to add a property..."
         aria-label="Search properties to compare"
       />
@@ -69,18 +61,18 @@ export function PropertyPicker({
         ) : (
           <CommandGroup>
             {items.map((item) => {
-              const already = selected.includes(item.slug);
+              const isSelected = selected.includes(item.slug);
               return (
                 <CommandItem
                   key={item.slug}
                   value={item.slug}
-                  onSelect={() => !already && !full && onAdd(item.slug, item.title)}
-                  disabled={already || full}
-                  aria-label={already ? `${item.title} already selected` : `Add ${item.title} to comparison`}
+                  onSelect={() => !isSelected && !isFull && onAdd(item.slug, item.title)}
+                  disabled={isSelected || isFull}
+                  aria-label={isSelected ? `${item.title} already selected` : `Add ${item.title} to comparison`}
                   className="cursor-pointer aria-disabled:opacity-50"
                 >
                   <Plus
-                    className={already ? "text-muted-foreground" : "text-bronze-dark"}
+                    className={isSelected ? "text-muted-foreground" : "text-bronze-dark"}
                     aria-hidden
                   />
                   <div className="min-w-0 flex-1">
@@ -88,10 +80,10 @@ export function PropertyPicker({
                     <p className="text-xs text-muted-foreground">
                       {item.area?.name ?? item.address ?? ""}
                       {item.area?.name || item.address ? " · " : ""}
-                      RM {Math.round(item.price).toLocaleString("en-MY")}
+                      {formatRM(item.price)}
                       {item.listingType === "RENT" ? "/mo" : ""}
                       {item.psf ? ` · RM ${item.psf}/sqft` : ""}
-                      {already ? " · already selected" : ""}
+                      {isSelected ? " · already selected" : ""}
                     </p>
                   </div>
                 </CommandItem>
@@ -100,7 +92,7 @@ export function PropertyPicker({
           </CommandGroup>
         )}
       </CommandList>
-      {full && (
+      {isFull && (
         <p className="border-t px-4 py-2 text-xs text-muted-foreground">
           Comparison is limited to {max} properties — remove one to add another.
         </p>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { UsersManager } from "./_components/users-manager";
 
 export const metadata: Metadata = { title: "Users" };

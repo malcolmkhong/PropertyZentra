@@ -6,7 +6,7 @@ import { RotateCcw, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { labelize } from "@/lib/format";
+import { labelize } from "@/lib/core/format";
 
 type ProjectFiltersProps = {
   areas: { slug: string; name: string }[];
@@ -20,37 +20,37 @@ export function ProjectFilters({ areas, types }: ProjectFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const q = searchParams.get("q") ?? "";
+  const urlQuery = searchParams.get("q") ?? "";
   const type = searchParams.get("type") ?? "";
   const area = searchParams.get("area") ?? "";
-  const [value, setValue] = useState(q);
+  const [searchInput, setSearchInput] = useState(urlQuery);
 
   // keep the input in sync when the URL changes (back/forward navigation)
   useEffect(() => {
-    setValue(q);
-  }, [q]);
+    setSearchInput(urlQuery);
+  }, [urlQuery]);
 
   const pushParams = useCallback(
     (updates: Record<string, string>) => {
       const params = new URLSearchParams(searchParams.toString());
-      for (const [key, v] of Object.entries(updates)) {
-        if (v) params.set(key, v);
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) params.set(key, value);
         else params.delete(key);
       }
-      const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const queryString = params.toString();
+      router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
     },
     [searchParams, pathname, router]
   );
 
   // debounced search
   useEffect(() => {
-    if (value === q) return;
-    const t = setTimeout(() => pushParams({ q: value.trim() }), 400);
-    return () => clearTimeout(t);
-  }, [value, q, pushParams]);
+    if (searchInput === urlQuery) return;
+    const searchTimer = setTimeout(() => pushParams({ q: searchInput.trim() }), 400);
+    return () => clearTimeout(searchTimer);
+  }, [searchInput, urlQuery, pushParams]);
 
-  const hasFilters = Boolean(q || type || area);
+  const hasFilters = Boolean(urlQuery || type || area);
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 shadow-sm md:flex-row md:items-center">
@@ -58,8 +58,8 @@ export function ProjectFilters({ areas, types }: ProjectFiltersProps) {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           type="search"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search buildings or developers"
           aria-label="Search projects"
           className="h-11 pl-9"
@@ -76,9 +76,9 @@ export function ProjectFilters({ areas, types }: ProjectFiltersProps) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
-            {types.map((t) => (
-              <SelectItem key={t} value={t}>
-                {labelize(t)}
+            {types.map((projectType) => (
+              <SelectItem key={projectType} value={projectType}>
+                {labelize(projectType)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -93,9 +93,9 @@ export function ProjectFilters({ areas, types }: ProjectFiltersProps) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All areas</SelectItem>
-            {areas.map((a) => (
-              <SelectItem key={a.slug} value={a.slug}>
-                {a.name}
+            {areas.map((areaOption) => (
+              <SelectItem key={areaOption.slug} value={areaOption.slug}>
+                {areaOption.name}
               </SelectItem>
             ))}
           </SelectContent>

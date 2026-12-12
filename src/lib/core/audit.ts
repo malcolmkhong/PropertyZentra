@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 
 /**
  * Central audit trail. Important administrative and moderation actions are
@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
  * platform activity (see /admin/logs).
  */
 export async function auditLog(entry: {
-  source: "admin" | "agent" | "auth" | "api" | "scheduler";
+  source: "admin" | "agent" | "auth" | "api" | "scheduler" | "ai_chat";
   action: string;
   message: string;
   meta?: Record<string, unknown>;

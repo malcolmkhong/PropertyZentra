@@ -1,9 +1,10 @@
 import type { RateRecord } from "@prisma/client";
+import { formatDate } from "@/lib/core/format";
 import type { FinancingGuide } from "./financing-guides";
 
 /** Builds the 9 financing guides; interpolates live BNM OPR/SBR from the latest RateRecord. */
 export function buildFinancingGuides(rate: RateRecord | null): FinancingGuide[] {
-  const rateDate = rate ? rate.date.toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" }) : null;
+  const rateDate = rate ? formatDate(rate.date) : null;
   const opr = rate?.opr;
   const sbr = rate?.sbr;
 

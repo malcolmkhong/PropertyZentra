@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
-import { createIpay88Request, createStripeCheckout, gatewayStatus } from "@/lib/payments";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { createIpay88Request, createStripeCheckout, gatewayStatus } from "@/lib/payments/payments";
+import { errorMessage } from "@/lib/core/api-client";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     const request = await createIpay88Request({ orderId: order.id, origin });
     return NextResponse.json({ type: "IPAY88", gatewayUrl: request.gatewayUrl, params: request.params });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Checkout failed";
+    const msg = errorMessage(e, "Checkout failed");
     console.error("POST /api/account/credits/checkout", e);
     return NextResponse.json({ error: msg }, { status: 500 });
   }

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { getFreshUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getFreshUser } from "@/lib/auth/server/session";
+import { parseList, toInputText } from "@/lib/core/format";
 import { ListingForm } from "../../_components/listing-form";
 
 export const metadata: Metadata = { title: "Edit Listing" };
@@ -68,14 +69,6 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
     db.project.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
-  const parseJsonList = (v: string | null): string[] => {
-    try {
-      return JSON.parse(v || "[]");
-    } catch {
-      return [];
-    }
-  };
-
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
       <div>
@@ -116,16 +109,16 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
           carParks: String(listing.carParks),
           builtUp: String(listing.builtUp),
           landArea: listing.landArea ? String(listing.landArea) : "",
-          floor: listing.floor != null ? String(listing.floor) : "",
-          totalFloors: listing.totalFloors != null ? String(listing.totalFloors) : "",
+          floor: toInputText(listing.floor),
+          totalFloors: toInputText(listing.totalFloors),
           tenure: listing.tenure,
           furnish: listing.furnish ?? "",
           condition: listing.condition ?? "",
           occupancy: listing.occupancy ?? "",
           facing: listing.facing ?? "",
-          maintenanceFee: listing.maintenanceFee != null ? String(listing.maintenanceFee) : "",
-          facilities: parseJsonList(listing.facilities),
-          images: parseJsonList(listing.images),
+          maintenanceFee: toInputText(listing.maintenanceFee),
+          facilities: parseList<string>(listing.facilities),
+          images: parseList<string>(listing.images),
           agentPhone: listing.agentPhone ?? "",
           agentWhatsapp: listing.agentWhatsapp ?? "",
           agentEmail: listing.agentEmail ?? "",

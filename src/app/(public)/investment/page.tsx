@@ -89,15 +89,15 @@ export default function InvestmentPage() {
         description="The five risks that quietly erode Malaysian property returns. None of the calculators above can save you from ignoring them."
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {RISKS.map((r) => (
-            <div key={r.title} className="rounded-lg border bg-card p-4 shadow-sm sm:p-6">
+          {RISKS.map((risk) => (
+            <div key={risk.title} className="rounded-lg border bg-card p-4 shadow-sm sm:p-6">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-bronze-50">
-                  <r.icon className="h-4.5 w-4.5 text-bronze-dark" />
+                  <risk.icon className="h-4.5 w-4.5 text-bronze-dark" />
                 </span>
-                <h3 className="font-serif text-base font-semibold">{r.title}</h3>
+                <h3 className="font-serif text-base font-semibold">{risk.title}</h3>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{r.text}</p>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{risk.text}</p>
             </div>
           ))}
         </div>

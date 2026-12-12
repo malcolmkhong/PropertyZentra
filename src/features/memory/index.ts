@@ -7,3 +7,4 @@
 export * from "./types";
 export * from "./permissions";
 export * from "./read-memory";
+export * from "./admin";

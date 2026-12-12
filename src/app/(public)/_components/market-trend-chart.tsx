@@ -9,39 +9,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatRM } from "@/lib/format";
+import { formatRM, formatPeriod } from "@/lib/core/format";
+import { CHART_TOOLTIP_STYLE, compactAxisNumber } from "@/components/public/chart-style";
 
 export type MarketTrendPoint = {
   period: string; // "2025-01"
   value: number; // median price in RM
 };
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function periodLabel(p: string): string {
-  const [y, m] = p.split("-");
-  const idx = Number(m) - 1;
-  return y && idx >= 0 && idx < 12 ? `${MONTHS[idx]} ${y.slice(2)}` : p;
-}
-
-function fullPeriod(p: string): string {
-  const [y, m] = p.split("-");
-  const idx = Number(m) - 1;
-  return y && idx >= 0 && idx < 12 ? `${MONTHS[idx]} ${y}` : p;
-}
-
-function compact(v: number): string {
-  if (Math.abs(v) >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}m`;
-  if (Math.abs(v) >= 1_000) return `${Math.round(v / 1_000)}k`;
-  return `${Math.round(v)}`;
-}
-
-const tooltipStyle = {
-  borderRadius: 8,
-  border: "1px solid #E2E4E5",
-  boxShadow: "0 1px 3px rgba(37,43,48,0.08)",
-  fontSize: 12,
-} as const;
 
 /** National median price trend — bronze area chart over the passed periods (oldest to newest). */
 export function MarketTrendChart({ data, className }: { data: MarketTrendPoint[]; className?: string }) {
@@ -70,7 +44,7 @@ export function MarketTrendChart({ data, className }: { data: MarketTrendPoint[]
           <CartesianGrid stroke="#E2E4E5" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="period"
-            tickFormatter={periodLabel}
+            tickFormatter={(period: string) => formatPeriod(period, { short: true })}
             tick={{ fontSize: 11, fill: "#5D666D" }}
             tickLine={false}
             axisLine={{ stroke: "#E2E4E5" }}
@@ -79,17 +53,17 @@ export function MarketTrendChart({ data, className }: { data: MarketTrendPoint[]
           />
           <YAxis
             domain={["auto", "auto"]}
-            tickFormatter={compact}
+            tickFormatter={compactAxisNumber}
             tick={{ fontSize: 11, fill: "#5D666D" }}
             tickLine={false}
             axisLine={false}
             width={52}
           />
           <Tooltip
-            contentStyle={tooltipStyle}
+            contentStyle={CHART_TOOLTIP_STYLE}
             cursor={{ stroke: "#C9B394", strokeDasharray: "3 3" }}
             formatter={(v) => [formatRM(Number(v)), "Median price"]}
-            labelFormatter={(l) => fullPeriod(String(l))}
+            labelFormatter={(label) => formatPeriod(String(label))}
           />
           <Area
             type="monotone"

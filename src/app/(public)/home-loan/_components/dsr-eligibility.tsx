@@ -4,9 +4,9 @@ import { useState } from "react";
 import { AlertCircle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatRM } from "@/lib/format";
-import { monthlyInstalment, principalForInstalment } from "./loan-math";
-import { SliderField } from "./slider-field";
+import { formatRM } from "@/lib/core/format";
+import { monthlyInstalment, principalForInstalment } from "@/components/finance/loan-math";
+import { SliderField } from "@/components/public/slider-field";
 
 function verdictFor(dsr: number | null): { text: string; icon: typeof CheckCircle2; tone: string } | null {
   if (dsr == null) return null;

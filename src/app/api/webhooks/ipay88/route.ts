@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { readIpay88Config, ipay88VerifyResponse, ipay88Requery, fulfillOrder, markOrderFailed } from "@/lib/payments";
-import { notifyAdmins } from "@/lib/notify";
+import { db } from "@/lib/core/db";
+import { readIpay88Config, ipay88VerifyResponse, ipay88Requery, fulfillOrder, markOrderFailed } from "@/lib/payments/payments";
+import { notifyAdmins } from "@/lib/notifications/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +24,8 @@ function parsePayload(form: URLSearchParams, body: string): Record<string, strin
 }
 
 export async function POST(req: Request) {
-  const cfg = await readIpay88Config();
-  if (!cfg.enabled) {
+  const config = await readIpay88Config();
+  if (!config.enabled) {
     return NextResponse.json({ error: "iPay88 callback not configured" }, { status: 400 });
   }
   const raw = await req.text();
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, note: "failed" });
     }
 
-    const verified = ipay88VerifyResponse(cfg, payload);
+    const verified = ipay88VerifyResponse(config, payload);
     if (verified.ok) {
       const result = await fulfillOrder(order.id, payload.TxnID ?? payload.EpiEqNo ?? refNo);
       if (result.fulfilled) {

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
+import { MARKET_STAT_SCOPES } from "@/lib/property/server/listing-fields";
 
 export const dynamic = "force-dynamic";
 
-const SCOPES = ["NATIONAL", "STATE", "AREA", "TYPE"] as const;
 
 /**
  * GET /api/v1/market-data — public market statistics (scope: market-data:read).
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
 
     const scope = (sp.get("scope") || "NATIONAL").toUpperCase();
-    if (!SCOPES.includes(scope as (typeof SCOPES)[number])) {
+    if (!MARKET_STAT_SCOPES.includes(scope as (typeof MARKET_STAT_SCOPES)[number])) {
       return NextResponse.json(
         {
           error: {

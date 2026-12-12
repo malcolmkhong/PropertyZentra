@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { SourcesManager } from "./_components/sources-manager";
 
 export const metadata: Metadata = {
@@ -11,19 +11,20 @@ export const dynamic = "force-dynamic";
 export default async function AdminSourcesPage() {
   const sources = await db.researchSource.findMany({ orderBy: { name: "asc" } });
 
-  const items = sources.map((s) => ({
-    name: s.name,
-    type: s.type,
-    url: s.url,
-    method: s.method,
-    accessLevel: s.accessLevel,
-    status: s.status,
-    notes: s.notes,
-    reliability: s.reliability,
-    recordsCollected: s.recordsCollected,
-    lastCheckedAt: s.lastCheckedAt ? s.lastCheckedAt.toISOString() : null,
-    lastSyncAt: s.lastSyncAt ? s.lastSyncAt.toISOString() : null,
-    createdAt: s.createdAt.toISOString(),
+  const items = sources.map((source) => ({
+    name: source.name,
+    type: source.type,
+    url: source.url,
+    feedUrl: source.feedUrl,
+    method: source.method,
+    accessLevel: source.accessLevel,
+    status: source.status,
+    notes: source.notes,
+    reliability: source.reliability,
+    recordsCollected: source.recordsCollected,
+    lastCheckedAt: source.lastCheckedAt ? source.lastCheckedAt.toISOString() : null,
+    lastSyncAt: source.lastSyncAt ? source.lastSyncAt.toISOString() : null,
+    createdAt: source.createdAt.toISOString(),
   }));
 
   return <SourcesManager initialItems={items} />;

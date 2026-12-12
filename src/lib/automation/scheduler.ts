@@ -1,15 +1,27 @@
 /**
- * Background scheduler — runs due SCHEDULE workflows every 60 seconds.
+ * Background scheduler — every 60 seconds: runs due SCHEDULE workflows,
+ * publishes blog posts whose scheduled time has passed and sends the new-match
+ * notifications of listings that became ACTIVE (services/new-match-queue.ts).
  * Started from instrumentation.ts (Node runtime only).
  */
-import { db } from "@/lib/db";
-import { runWorkflow } from "@/lib/automation/engine";
+import { db } from "@/lib/core/db";
+import { claimScheduledRun, isWorkflowRunning, recoverInterruptedRuns, startWorkflowRun } from "@/lib/automation/engine";
+import { publishDueScheduledPosts } from "@/lib/services/blog";
+import { drainNewMatchQueue } from "@/lib/services/new-match-queue";
+import { errorMessage } from "@/lib/core/api-client";
+import { runAppointmentLifecycleTick } from "@/lib/services/appointment-lifecycle";
+import { pruneTomTomCache } from "@/lib/map/tomtom/server";
+import { pruneTrafficFeedCache } from "@/lib/map/traffic-feed";
 
-const g = globalThis as unknown as { __rumahiqScheduler?: boolean };
+function logSchedulerError(message: string): void {
+  db.systemLog.create({ data: { level: "ERROR", source: "scheduler", action: "run", message } }).catch(() => {});
+}
+
+const globalState = globalThis as unknown as { __rumahiqScheduler?: boolean };
 
 export function startScheduler() {
-  if (g.__rumahiqScheduler) return;
-  g.__rumahiqScheduler = true;
+  if (globalState.__rumahiqScheduler) return;
+  globalState.__rumahiqScheduler = true;
 
   let ticks = 0;
   const tick = async () => {
@@ -20,18 +32,37 @@ export function startScheduler() {
         take: 2,
       });
       for (const w of due) {
-        runWorkflow(w.id, "SCHEDULE").catch((e) => {
-          db.systemLog
-            .create({
-              data: {
-                level: "ERROR",
-                source: "scheduler",
-                action: "run",
-                message: `Scheduled run failed for "${w.name}": ${e instanceof Error ? e.message : "unknown"}`,
-              },
-            })
+        // claim first: moves nextRunAt forward so this occurrence is taken exactly once
+        if (!(await claimScheduledRun(w.id))) continue;
+        if (isWorkflowRunning(w.id)) {
+          await db.systemLog
+            .create({ data: { level: "INFO", source: "scheduler", action: "skip", message: `Scheduled run of "${w.name}" skipped — the previous run is still going` } })
             .catch(() => {});
-        });
+          continue;
+        }
+        try {
+          const { done } = await startWorkflowRun(w.id, "SCHEDULE");
+          done.catch((e) => logSchedulerError(`Scheduled run failed for "${w.name}": ${errorMessage(e, "unknown")}`));
+        } catch (e) {
+          logSchedulerError(`Scheduled run failed for "${w.name}": ${errorMessage(e, "unknown")}`);
+        }
+      }
+      try {
+        await publishDueScheduledPosts();
+      } catch (e) {
+        logSchedulerError(`Scheduled blog publishing failed: ${errorMessage(e, "unknown")}`);
+      }
+      try {
+        // listings that became ACTIVE since the last tick → saved-search new-match notifications
+        await drainNewMatchQueue();
+      } catch (e) {
+        logSchedulerError(`New-match notifications failed: ${errorMessage(e, "unknown")}`);
+      }
+      try {
+        // viewings: 24h expiry, 24h/2h reminders, and 15-minute no-show marking
+        await runAppointmentLifecycleTick();
+      } catch (e) {
+        logSchedulerError(`Appointment lifecycle tick failed: ${errorMessage(e, "unknown")}`);
       }
       // heartbeat every 15 minutes to keep the log meaningful without spam
       if (ticks % 15 === 1) {
@@ -59,11 +90,30 @@ export function startScheduler() {
           // retention is best-effort
         }
       }
+      // TomTom map caches: drop expired shared rows hourly (every 60 ticks).
+      // Traffic observations are intentionally kept for business insight.
+      if (ticks % 60 === 13) {
+        try {
+          const pruned = await pruneTomTomCache();
+          const trafficPruned = await pruneTrafficFeedCache();
+          const total = pruned + trafficPruned;
+          if (total > 0) {
+            await db.systemLog
+              .create({
+                data: { level: "INFO", source: "scheduler", action: "tick", message: `Pruned ${total} expired map cache row(s)` },
+              })
+              .catch(() => {});
+          }
+        } catch (e) {
+          logSchedulerError(`Map cache prune failed: ${errorMessage(e, "unknown")}`);
+        }
+      }
     } catch {
       // scheduler must never crash the process
     }
   };
 
+  recoverInterruptedRuns().catch(() => {});
   setTimeout(tick, 10000);
   setInterval(tick, 60000);
 }

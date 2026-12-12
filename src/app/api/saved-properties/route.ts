@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
 
 async function resolveUser(idOrEmail: { id: string; email: string }) {
   return (

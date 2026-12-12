@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireAdminFresh } from "@/lib/session";
-import { runOneSourceCheck } from "@/lib/automation/engine";
+import { requireAdminFresh } from "@/lib/auth/server/session";
+import { runOneSourceCheck } from "@/lib/automation/research";
+import { errorMessage } from "@/lib/core/api-client";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { error } = await requireAdminFresh();
@@ -12,7 +13,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Source check failed" },
+      { error: errorMessage(e, "Source check failed") },
       { status: 404 }
     );
   }

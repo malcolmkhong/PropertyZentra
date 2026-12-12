@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Landmark } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatDate } from "@/lib/format";
-import LoanCalculator from "./_components/loan-calculator";
+import { formatDate } from "@/lib/core/format";
+import LoanCalculator from "@/components/finance/loan-calculator";
 import DsrEligibility from "./_components/dsr-eligibility";
 import StampLegal from "./_components/stamp-legal";
 import ScenarioComparison from "./_components/scenario-comparison";

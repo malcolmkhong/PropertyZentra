@@ -1,0 +1,131 @@
+{
+  "tool": "leads_list",
+  "args": {
+    "limit": 6
+  },
+  "role": "AGENT",
+  "result": {
+    "summary": "Leads, last updated first: all 6 lead(s).\n1. Test Lead E2E [Contacted] — phone +6012-999 8888, email —, source Manual, updated 30 Nov 2026, 12:40 pm · id cmx2s4cjw0004rjizp8gcngl3\n2. Ahmad Zulkifli [New] — phone +6012-649 3371, email ahmad.zulkifli@gmail.com, source Referral, interest \"3-bedroom condo in Mont Kiara, budget around RM 700k\", notes \"Referred by a past client. Call back Thursday evening.\", updated 30 Nov 2026, 07:50 am · id cmx2s24870007rjhae7dzynmz\n3. Priya Darshini [Contacted] — phone +6019-220 8456, email priya.d@outlook.com, source Walk-in, interest \"First-time buyer, looking at Cheras serviced residences under RM 450k\", notes \"Visited booth at Sunway Velocity fair. Sent 4 listing links via WhatsApp.\", updated 29 Nov 2026, 12:38 am · id cmx2s24880009rjhatmf80hh4\n4. Kevin Wong [Qualified] — phone +6013-771 2290, email kevin.wong@propertyfund.my, source Portal, interest \"KLCC 2-bed for investment, rental yield above 4% preferred\", notes \"Pre-approved loan. Wants to view The Horizon Bangsar South this weekend.\", updated 27 Nov 2026, 12:38 pm · id cmx2s2489000brjhamzgna3gb\n5. Siti Noor Aisyah [Converted] — phone +6011-905 6634, email —, source Referral, interest \"Petaling Jaya terrace for own stay, RM 600-650k\", notes \"Deal closed — introduced to Farid Aziz for the PJ Sector 7 listing.\", updated 21 Nov 2026, 12:38 pm · id cmx2s2489000drjhaa4pp4yrb\n6. Rajesh Kumar [Lost] — phone —, email rajesh.k@example.com, source Portal, interest \"Ampang freehold condo below RM 380k\", notes \"Budget did not match available stock; will revisit next year.\", updated 18 Nov 2026, 12:38 pm · id cmx2s248b000frjharmqp63na",
+    "table": {
+      "columns": [
+        "Name",
+        "Phone",
+        "Status",
+        "Source",
+        "Interest"
+      ],
+      "rows": [
+        [
+          "Test Lead E2E",
+          "+6012-999 8888",
+          "Contacted",
+          "Manual",
+          "—"
+        ],
+        [
+          "Ahmad Zulkifli",
+          "+6012-649 3371",
+          "New",
+          "Referral",
+          "3-bedroom condo in Mont Kiara, budget around RM 700k"
+        ],
+        [
+          "Priya Darshini",
+          "+6019-220 8456",
+          "Contacted",
+          "Walk-in",
+          "First-time buyer, looking at Cheras serviced residences under RM 450k"
+        ],
+        [
+          "Kevin Wong",
+          "+6013-771 2290",
+          "Qualified",
+          "Portal",
+          "KLCC 2-bed for investment, rental yield above 4% preferred"
+        ],
+        [
+          "Siti Noor Aisyah",
+          "+6011-905 6634",
+          "Converted",
+          "Referral",
+          "Petaling Jaya terrace for own stay, RM 600-650k"
+        ],
+        [
+          "Rajesh Kumar",
+          "—",
+          "Lost",
+          "Portal",
+          "Ampang freehold condo below RM 380k"
+        ]
+      ]
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "lead",
+      "total": 6,
+      "rows": [
+        {
+          "id": "cmx2s4cjw0004rjizp8gcngl3",
+          "title": "Test Lead E2E",
+          "status": "CONTACTED",
+          "source": "MANUAL",
+          "phone": "+6012-999 8888",
+          "interest": null,
+          "when": "30 Nov 2026, 12:40 pm",
+          "at": "2026-11-30T04:40:01.077Z"
+        },
+        {
+          "id": "cmx2s24870007rjhae7dzynmz",
+          "title": "Ahmad Zulkifli",
+          "status": "NEW",
+          "source": "REFERRAL",
+          "phone": "+6012-649 3371",
+          "interest": "3-bedroom condo in Mont Kiara, budget around RM 700k",
+          "when": "30 Nov 2026, 07:50 am",
+          "at": "2026-11-29T23:50:07.590Z"
+        },
+        {
+          "id": "cmx2s24880009rjhatmf80hh4",
+          "title": "Priya Darshini",
+          "status": "CONTACTED",
+          "source": "WALK_IN",
+          "phone": "+6019-220 8456",
+          "interest": "First-time buyer, looking at Cheras serviced residences under RM 450k",
+          "when": "29 Nov 2026, 12:38 am",
+          "at": "2026-11-28T16:38:07.592Z"
+        },
+        {
+          "id": "cmx2s2489000brjhamzgna3gb",
+          "title": "Kevin Wong",
+          "status": "QUALIFIED",
+          "source": "PORTAL",
+          "phone": "+6013-771 2290",
+          "interest": "KLCC 2-bed for investment, rental yield above 4% preferred",
+          "when": "27 Nov 2026, 12:38 pm",
+          "at": "2026-11-27T04:38:07.593Z"
+        },
+        {
+          "id": "cmx2s2489000drjhaa4pp4yrb",
+          "title": "Siti Noor Aisyah",
+          "status": "CONVERTED",
+          "source": "REFERRAL",
+          "phone": "+6011-905 6634",
+          "interest": "Petaling Jaya terrace for own stay, RM 600-650k",
+          "when": "21 Nov 2026, 12:38 pm",
+          "at": "2026-11-21T04:38:07.593Z"
+        },
+        {
+          "id": "cmx2s248b000frjharmqp63na",
+          "title": "Rajesh Kumar",
+          "status": "LOST",
+          "source": "PORTAL",
+          "phone": null,
+          "interest": "Ampang freehold condo below RM 380k",
+          "when": "18 Nov 2026, 12:38 pm",
+          "at": "2026-11-18T04:38:07.594Z"
+        }
+      ]
+    },
+    "link": "/agent/leads"
+  }
+}

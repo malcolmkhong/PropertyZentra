@@ -10,12 +10,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, CircleHelp, Info } from "lucide-react";
 
-export type GuideEntry = {
+type GuideEntry = {
   /** Question-style heading, e.g. "What does this page do?" */
   q: string;
   /** Plain-language answer. */
   a: string;
 };
+
+/** Stage labels of the AI automation pipeline, shown by the PageGuide on sources, copilots, workflows and approvals. */
+export const AI_PIPELINE_STEPS = ["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"];
 
 export function PageGuide({
   storageKey,
@@ -41,12 +44,12 @@ export function PageGuide({
   // the first client render agree — avoids hydration mismatches. First visit
   // (no stored preference) expands the guide automatically.
   useEffect(() => {
-    const id = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       const stored = window.localStorage.getItem(`guide:${storageKey}`);
       if (stored === null) setOpen(true);
       else setOpen(stored === "open");
     }, 0);
-    return () => window.clearTimeout(id);
+    return () => window.clearTimeout(timer);
   }, [storageKey]);
 
   function toggle() {
@@ -85,9 +88,9 @@ export function PageGuide({
         <div className="border-t border-bronze-100 px-4 pb-4 pt-3">
           {/* Pipeline mini-map */}
           <ol className="mb-3 flex flex-wrap items-center gap-1.5 text-[11px]">
-            {pipelineSteps.map((label, i) => {
-              const idx = i + 1;
-              const isCurrent = idx === step;
+            {pipelineSteps.map((label, index) => {
+              const stepNumber = index + 1;
+              const isCurrent = stepNumber === step;
               return (
                 <li key={label} className="flex items-center gap-1.5">
                   <span
@@ -98,21 +101,21 @@ export function PageGuide({
                         : "border-bronze-200 bg-white text-muted-foreground"
                     }`}
                   >
-                    {idx}. {label}
+                    {stepNumber}. {label}
                   </span>
-                  {idx < pipelineSteps.length && <span aria-hidden className="text-bronze-300">→</span>}
+                  {stepNumber < pipelineSteps.length && <span aria-hidden className="text-bronze-300">→</span>}
                 </li>
               );
             })}
           </ol>
 
           <dl className="grid gap-2.5">
-            {entries.map((e) => (
-              <div key={e.q} className="grid gap-0.5">
+            {entries.map((entry) => (
+              <div key={entry.q} className="grid gap-0.5">
                 <dt className="flex items-center gap-1.5 text-xs font-semibold text-charcoal">
-                  <Info className="h-3 w-3 shrink-0 text-bronze" aria-hidden /> {e.q}
+                  <Info className="h-3 w-3 shrink-0 text-bronze" aria-hidden /> {entry.q}
                 </dt>
-                <dd className="pl-5 text-xs leading-relaxed text-muted-foreground">{e.a}</dd>
+                <dd className="pl-5 text-xs leading-relaxed text-muted-foreground">{entry.a}</dd>
               </div>
             ))}
           </dl>

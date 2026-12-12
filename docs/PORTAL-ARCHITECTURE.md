@@ -11,7 +11,7 @@
 ## 1. Design Principles
 
 1. **One role, one portal.** `User.role` is the single source of truth for portal access (`USER → /account`, `AGENT → /agent`, `ADMIN → /admin`). Portals never expose each other's functions.
-2. **Server-enforced RBAC.** Every API route re-derives permissions from a **fresh database read** (`requireActiveUser` / `requireAgent` / `requireAdminFresh` in `src/lib/session.ts`). JWT claims are convenience only — suspension and role changes take effect immediately, even mid-session. Hiding buttons in the UI is never a security boundary.
+2. **Server-enforced RBAC.** Every API route re-derives permissions from a **fresh database read** (`requireActiveUser` / `requireAgent` / `requireAdminFresh` in `src/lib/auth/server/session.ts`). JWT claims are convenience only — suspension and role changes take effect immediately, even mid-session. Hiding buttons in the UI is never a security boundary.
 3. **Explicit ownership.** Every record belongs to an owner (`userId`, `agentId`). Cross-owner reads/writes are rejected with `403` — verified by test.
 4. **No duplicated business logic.** Enquiries, appointments and listings have exactly one backend service shared by all portals; portals differ only in *which subset* they can see (filtered by role + ownership).
 5. **Closed-loop workflows.** Every state-changing action produces a notification to the affected party and an audit-log entry where appropriate.
@@ -95,7 +95,7 @@ Explicitly **not** available: listing management, moderation, platform config, o
 
 ## 4. Role & Permission Matrix
 
-Source of truth: `src/lib/permissions.ts` (`can(role, permission)`).
+Source of truth: `src/lib/auth/permissions.ts` (`can(role, permission)`).
 
 | Permission | USER | AGENT | ADMIN |
 |---|:---:|:---:|:---:|
@@ -133,13 +133,13 @@ Enforcement layers:
 
 | Service | Implementation | Used by |
 |---|---|---|
-| AuthN/AuthZ | NextAuth (JWT) + `src/lib/session.ts` guards + `src/lib/auth.ts` | all portals |
-| Permission matrix | `src/lib/permissions.ts` | all portals |
-| Notifications | `src/lib/notify.ts` → `Notification` table | user ↔ agent ↔ admin loops |
-| Audit trail | `src/lib/audit.ts` → `SystemLog (AUDIT)` | admin/agent/auth actions |
+| AuthN/AuthZ | NextAuth (JWT) + `src/lib/auth/server/session.ts` guards + `src/lib/auth/server/auth.ts` | all portals |
+| Permission matrix | `src/lib/auth/permissions.ts` | all portals |
+| Notifications | `src/lib/notifications/notify.ts` → `Notification` table | user ↔ agent ↔ admin loops |
+| Audit trail | `src/lib/core/audit.ts` → `SystemLog (AUDIT)` | admin/agent/auth actions |
 | Enquiry pipeline | `POST /api/inquiries` (public), agent inbox APIs, admin oversight APIs | all three |
 | Viewing appointments | `POST /api/appointments` (public), agent manage APIs, user cancel APIs | user + agent |
-| Listing moderation | agent listing APIs + admin property APIs (shared field validation in `src/lib/listing-fields.ts`) | agent + admin |
+| Listing moderation | agent listing APIs + admin property APIs (shared field validation in `src/lib/property/server/listing-fields.ts`) | agent + admin |
 | Saved items / alerts / profile | `/api/saved-*`, `/api/alerts`, `/api/account` | user portal (+ agents for their own account) |
 
 ### 5.2 API access rules (summary)
@@ -319,12 +319,12 @@ Honest list of what is **not** implemented (no fake completeness):
 ```
 prisma/schema.prisma                    +User.status/.agentStatus* fields, Property.reviewNote,
                                         Inquiry.agentId/updatedAt, InquiryMessage, Appointment, Notification
-src/lib/permissions.ts                  central RBAC matrix + can()
-src/lib/audit.ts                        auditLog() → SystemLog
-src/lib/notify.ts                       notifyUser()/notifyMany()
-src/lib/session.ts                      getFreshUser, requireActiveUser, requireAgent, requireAdminFresh
-src/lib/auth.ts                         suspension blocks sign-in; jwt re-syncs role/status
-src/lib/listing-fields.ts               shared listing validation (agent + admin APIs)
+src/lib/auth/permissions.ts                  central RBAC matrix + can()
+src/lib/core/audit.ts                        auditLog() → SystemLog
+src/lib/notifications/notify.ts                       notifyUser()/notifyMany()
+src/lib/auth/server/session.ts                      getFreshUser, requireActiveUser, requireAgent, requireAdminFresh
+src/lib/auth/server/auth.ts                         suspension blocks sign-in; jwt re-syncs role/status
+src/lib/property/server/listing-fields.ts               shared listing validation (agent + admin APIs)
 src/app/api/appointments/               public viewing requests
 src/app/api/agent/*                     apply, profile, listings(+[id]), enquiries(+[id], messages),
                                         appointments(+[id]), uploads
@@ -338,11 +338,12 @@ src/app/(account)/account/*             +enquiries, viewings, notifications, age
                                         overview/sidebar/role-aware layout updated
 src/app/(admin)/admin/*                 +users, agents, enquiries pages; properties manager moderation
                                         actions; shell nav restructure + badges + mobile fix
-src/components/agent/agent-shell.tsx    Agent portal shell
+src/components/agent/agent-shell.tsx    Agent portal shell (menu card: shared/portal-sidebar.tsx)
+src/components/account/account-shell.tsx  Member area shell (same shared menu card + shared/portal-frame.ts)
 src/components/shared/notifications-panel.tsx
 src/app/(public)/property/[slug]/_components/agent-card.tsx   viewing dialog → /api/appointments
 src/app/(public)/agents/_components/agent-data.ts             APPROVED-only directory
 scripts/portal-e2e-test.sh              52-check workflow suite
 ```
 
-**Demo accounts** (after `bun prisma/seed.ts`): `admin@rumahiq.my / Admin123!`, `sarah.lim@rumahiq.my / Agent123!`, `user@rumahiq.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).
+**Demo accounts** (after `bun prisma/seed.ts --yes`): `admin@rumahiq.my / Admin123!`, `sarah.lim@rumahiq.my / Agent123!`, `user@rumahiq.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).

@@ -12,34 +12,34 @@ export function AreaSearchInput({ placeholder = "Search areas, cities or states"
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const q = searchParams.get("q") ?? "";
-  const [value, setValue] = useState(q);
+  const urlQuery = searchParams.get("q") ?? "";
+  const [searchInput, setSearchInput] = useState(urlQuery);
 
   // keep local value in sync when the URL changes (e.g. back button)
   useEffect(() => {
-    setValue(q);
-  }, [q]);
+    setSearchInput(urlQuery);
+  }, [urlQuery]);
 
   // debounce-push ?q= updates
   useEffect(() => {
-    if (value === q) return;
-    const t = setTimeout(() => {
+    if (searchInput === urlQuery) return;
+    const searchTimer = setTimeout(() => {
       const params = new URLSearchParams(searchParams.toString());
-      if (value.trim()) params.set("q", value.trim());
+      if (searchInput.trim()) params.set("q", searchInput.trim());
       else params.delete("q");
-      const qs = params.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const queryString = params.toString();
+      router.replace(queryString ? `${pathname}?${queryString}` : pathname, { scroll: false });
     }, 400);
-    return () => clearTimeout(t);
-  }, [value, q, searchParams, pathname, router]);
+    return () => clearTimeout(searchTimer);
+  }, [searchInput, urlQuery, searchParams, pathname, router]);
 
   return (
     <div className="relative w-full lg:max-w-sm">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <Input
         type="search"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
+        value={searchInput}
+        onChange={(e) => setSearchInput(e.target.value)}
         placeholder={placeholder}
         aria-label="Search areas"
         className="h-11 pl-9"

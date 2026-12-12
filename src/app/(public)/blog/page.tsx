@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { ArrowRight, BookOpen, GraduationCap } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { BlogCategoryChips, BLOG_CATEGORIES } from "./_components/category-chips";
 import { ArticleCard } from "./_components/article-card";
 import { FeaturedArticleCard } from "./_components/featured-article-card";
+import type { PageSearchParams } from "@/components/public/search-params";
 
 export const metadata: Metadata = {
   title: "Blog & Knowledge Hub",
@@ -22,12 +23,12 @@ const ROADMAP_SLUG = "first-time-homebuyer-roadmap-malaysia";
 export default async function BlogPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<PageSearchParams>;
 }) {
-  const sp = await searchParams;
-  const rawCategory = typeof sp.category === "string" ? sp.category : undefined;
+  const params = await searchParams;
+  const rawCategory = typeof params.category === "string" ? params.category : undefined;
   const category = BLOG_CATEGORIES.includes(rawCategory as string) ? rawCategory : undefined;
-  const page = Math.max(1, Number.parseInt(typeof sp.page === "string" ? sp.page : "1", 10) || 1);
+  const page = Math.max(1, Number.parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1);
 
   const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
 

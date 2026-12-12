@@ -3,8 +3,8 @@ import Image from "next/image";
 import { BadgeCheck, Building2, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatRM, formatDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatRM, formatDate } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 import type { AgentProfile } from "./agent-data";
 
 function initials(name: string): string {
@@ -71,12 +71,12 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
         {agent.bio && <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">{agent.bio}</p>}
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {agent.specialties.map((s) => (
+          {agent.specialties.map((specialty) => (
             <span
-              key={s}
+              key={specialty}
               className="rounded-full border border-bronze/30 bg-bronze-50/60 px-2.5 py-0.5 text-[11px] font-medium text-bronze-dark"
             >
-              {s}
+              {specialty}
             </span>
           ))}
         </div>
@@ -108,16 +108,16 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
       {/* latest listing collage */}
       {agent.samples.length > 0 && (
         <div className="grid grid-cols-3 gap-1 p-1">
-          {agent.samples.map((l) => (
+          {agent.samples.map((listing) => (
             <Link
-              key={l.slug}
-              href={`/property/${l.slug}`}
+              key={listing.slug}
+              href={`/property/${listing.slug}`}
               className="group/l relative block h-20 overflow-hidden rounded-md bg-muted"
-              aria-label={`${l.title} — ${formatRM(l.price, { compact: true })}`}
+              aria-label={`${listing.title} — ${formatRM(listing.price, { compact: true })}`}
             >
-              {l.image ? (
+              {listing.image ? (
                 <Image
-                  src={l.image}
+                  src={listing.image}
                   alt=""
                   fill
                   sizes="160px"
@@ -125,11 +125,11 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
                 />
               ) : (
                 <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">
-                  {l.listingType === "RENT" ? "For rent" : "For sale"}
+                  {listing.listingType === "RENT" ? "For rent" : "For sale"}
                 </div>
               )}
               <span className="absolute inset-x-1 bottom-1 truncate rounded bg-charcoal/85 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                {formatRM(l.price, { compact: true })}
+                {formatRM(listing.price, { compact: true })}
               </span>
             </Link>
           ))}

@@ -2,19 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, ScrollText, ShieldAlert, ShieldBan, ShieldOff, Clock } from "lucide-react";
+import { Loader2, RefreshCw, ScrollText, ShieldAlert, ShieldBan, ShieldOff, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FilterSelect, valueOptions } from "@/components/admin/filter-select";
+import { PagePager } from "@/components/admin/table-pagination";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { ALL_FILTER, formatDateTime } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 
-export type LogRow = {
+type LogRow = {
   id: string;
   level: string;
   source: string;
@@ -23,6 +26,8 @@ export type LogRow = {
   meta: string | null;
   createdAt: string;
 };
+
+type ViewMode = "ALL" | "SECURITY";
 
 const LEVELS = ["INFO", "WARN", "ERROR", "AUDIT"];
 const LEVEL_BADGE: Record<string, string> = {
@@ -33,20 +38,42 @@ const LEVEL_BADGE: Record<string, string> = {
 };
 const FETCH_PAGE_SIZE = 200; // server cap
 const VIEW_PAGE_SIZE = 25; // client pagination
+const AUTO_REFRESH_MS = 15000;
 
 type SecurityStats = {
   failed24h: number;
   blocked24h: number;
-  suspendedAccounts: number;
+  nonActiveAccounts: number;
   lastEventAt: string | null;
   lastEventMessage: string | null;
 };
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
+/** One card of the security overview strip. */
+function SecurityCard({
+  label,
+  icon: Icon,
+  value,
+  hint,
+  valueClassName = "font-serif text-2xl font-semibold",
+  hintClassName,
+}: {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  hint: string;
+  valueClassName?: string;
+  hintClassName?: string;
+}) {
+  return (
+    <div className="rounded-lg border bg-card p-4 shadow-sm">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <Icon className="h-4 w-4 text-bronze" aria-hidden="true" />
+      </div>
+      <p className={cn("mt-2", valueClassName)}>{value}</p>
+      <p className={cn("mt-1 text-[11px] leading-tight text-muted-foreground", hintClassName)}>{hint}</p>
+    </div>
+  );
 }
 
 export function LogsViewer({
@@ -58,35 +85,36 @@ export function LogsViewer({
   initialTotal: number;
   security: SecurityStats;
 }) {
-  const [mode, setMode] = useState<"ALL" | "SECURITY">("ALL");
+  const [mode, setMode] = useState<ViewMode>("ALL");
   const [items, setItems] = useState<LogRow[]>(initialItems);
   const [total, setTotal] = useState(initialTotal);
-  const [level, setLevel] = useState("ALL");
+  const [level, setLevel] = useState(ALL_FILTER);
   const [sourceInput, setSourceInput] = useState("");
-  const [source, setSource] = useState("");
+  const source = useDebouncedValue(sourceInput);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [loading, setLoading] = useState(false);
   const [viewPage, setViewPage] = useState(1);
-  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mounted = useRef(false);
+  const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // the server already rendered the first page â€” skip the initial fetch
+  const hasMounted = useRef(false);
 
   const load = useCallback(
     async (resetPage = true) => {
       setLoading(true);
       try {
-        const qs = new URLSearchParams({ page: "1", pageSize: String(FETCH_PAGE_SIZE) });
-        if (level !== "ALL") qs.set("level", level);
-        if (source.trim()) qs.set("source", source.trim());
+        const params = new URLSearchParams({ page: "1", pageSize: String(FETCH_PAGE_SIZE) });
+        if (level !== ALL_FILTER) params.set("level", level);
+        if (source.trim()) params.set("source", source.trim());
         if (mode === "SECURITY") {
-          qs.set("source", "auth");
-          qs.set("actionPrefix", "signin.");
+          params.set("source", "auth");
+          params.set("actionPrefix", "signin.");
         }
-        const data = await apiJson<{ items: LogRow[]; total: number }>(`/api/admin/logs?${qs.toString()}`);
+        const data = await apiJson<{ items: LogRow[]; total: number }>(`/api/admin/logs?${params.toString()}`);
         setItems(data.items);
         setTotal(data.total);
         if (resetPage) setViewPage(1);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to load logs");
+        toast.error(errorMessage(e, "Failed to load logs"));
       } finally {
         setLoading(false);
       }
@@ -95,23 +123,17 @@ export function LogsViewer({
   );
 
   useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
+    if (!hasMounted.current) { hasMounted.current = true; return; }
     load();
   }, [load]);
-
-  // source filter debounced
-  useEffect(() => {
-    const t = setTimeout(() => setSource(sourceInput), 350);
-    return () => clearTimeout(t);
-  }, [sourceInput]);
 
   // auto-refresh every 15s (keeps the current page)
   useEffect(() => {
     if (autoRefresh) {
-      tickRef.current = setInterval(() => { load(false); }, 15000);
+      refreshTimerRef.current = setInterval(() => { load(false); }, AUTO_REFRESH_MS);
     }
     return () => {
-      if (tickRef.current) { clearInterval(tickRef.current); tickRef.current = null; }
+      if (refreshTimerRef.current) { clearInterval(refreshTimerRef.current); refreshTimerRef.current = null; }
     };
   }, [autoRefresh, load]);
 
@@ -133,7 +155,7 @@ export function LogsViewer({
             aria-selected={mode === value}
             onClick={() => {
               setMode(value);
-              setLevel("ALL");
+              setLevel(ALL_FILTER);
               setSourceInput("");
             }}
             className={cn(
@@ -150,65 +172,46 @@ export function LogsViewer({
       {/* security overview cards */}
       {mode === "SECURITY" && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            {
-              label: "Failed sign-ins (24h)",
-              value: String(security.failed24h),
-              icon: ShieldAlert,
-              hint: "Unknown accounts & wrong passwords",
-            },
-            {
-              label: "Blocked attempts (24h)",
-              value: String(security.blocked24h),
-              icon: ShieldBan,
-              hint: "Suspended accounts trying to sign in",
-            },
-          ].map((card) => (
-            <div key={card.label} className="rounded-lg border bg-card p-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{card.label}</p>
-                <card.icon className="h-4 w-4 text-bronze" aria-hidden="true" />
-              </div>
-              <p className="mt-2 font-serif text-2xl font-semibold">{card.value}</p>
-              <p className="mt-1 text-[11px] leading-tight text-muted-foreground">{card.hint}</p>
-            </div>
-          ))}
-          <div className="rounded-lg border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Non-active accounts</p>
-              <ShieldOff className="h-4 w-4 text-bronze" aria-hidden="true" />
-            </div>
-            <p className="mt-2 font-serif text-2xl font-semibold">{security.suspendedAccounts}</p>
-            <p className="mt-1 text-[11px] leading-tight text-muted-foreground">Currently SUSPENDED / non-ACTIVE</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Last auth event</p>
-              <Clock className="h-4 w-4 text-bronze" aria-hidden="true" />
-            </div>
-            <p className="mt-2 text-sm font-medium leading-snug">
-              {security.lastEventAt ? formatDateTime(security.lastEventAt) : "—"}
-            </p>
-            <p className="mt-1 line-clamp-2 text-[11px] leading-tight text-muted-foreground">
-              {security.lastEventMessage ?? "No sign-in events recorded yet."}
-            </p>
-          </div>
+          <SecurityCard
+            label="Failed sign-ins (24h)"
+            icon={ShieldAlert}
+            value={String(security.failed24h)}
+            hint="Unknown accounts & wrong passwords"
+          />
+          <SecurityCard
+            label="Blocked attempts (24h)"
+            icon={ShieldBan}
+            value={String(security.blocked24h)}
+            hint="Suspended accounts trying to sign in"
+          />
+          <SecurityCard
+            label="Non-active accounts"
+            icon={ShieldOff}
+            value={String(security.nonActiveAccounts)}
+            hint="Currently SUSPENDED / non-ACTIVE"
+          />
+          <SecurityCard
+            label="Last auth event"
+            icon={Clock}
+            value={security.lastEventAt ? formatDateTime(security.lastEventAt) : "â€”"}
+            valueClassName="text-sm font-medium leading-snug"
+            hint={security.lastEventMessage ?? "No sign-in events recorded yet."}
+            hintClassName="line-clamp-2"
+          />
         </div>
       )}
 
       {/* Toolbar */}
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
-        <Select value={level} onValueChange={setLevel} disabled={mode === "SECURITY"}>
-          <SelectTrigger className="h-9 w-full md:w-40" aria-label="Filter by level">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All levels</SelectItem>
-            {LEVELS.map((l) => (
-              <SelectItem key={l} value={l}>{l}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FilterSelect
+          value={level}
+          onValueChange={setLevel}
+          allLabel="All levels"
+          options={valueOptions(LEVELS)}
+          ariaLabel="Filter by level"
+          triggerClassName="h-9 w-full md:w-40"
+          disabled={mode === "SECURITY"}
+        />
         <Input
           value={sourceInput}
           onChange={(e) => setSourceInput(e.target.value)}
@@ -257,7 +260,7 @@ export function LogsViewer({
                     <Badge variant="outline" className={LEVEL_BADGE[row.level]}>{row.level}</Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs">{row.source}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{row.action ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{row.action ?? "â€”"}</TableCell>
                   <TableCell className="whitespace-normal text-sm">{row.message}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground" title={row.createdAt}>
                     {formatDateTime(row.createdAt)}
@@ -270,13 +273,7 @@ export function LogsViewer({
       )}
 
       {/* Client pagination */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">Page {viewPage} of {viewTotalPages}</p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={viewPage <= 1} onClick={() => setViewPage((p) => Math.max(1, p - 1))}>Prev</Button>
-          <Button variant="outline" size="sm" disabled={viewPage >= viewTotalPages} onClick={() => setViewPage((p) => Math.min(viewTotalPages, p + 1))}>Next</Button>
-        </div>
-      </div>
+      <PagePager page={viewPage} totalPages={viewTotalPages} onPageChange={setViewPage} />
     </div>
   );
 }

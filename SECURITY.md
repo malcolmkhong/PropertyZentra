@@ -4,6 +4,10 @@
 
 - **NextAuth v4** credentials flow with **JWT sessions** (`next-auth.session-token`,
   HttpOnly). Passwords hashed with **bcrypt (cost 10)** — never stored or logged in plaintext.
+- **Optional Google sign-in** (off unless `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set;
+  `src/lib/auth-google.ts`): no database adapter — only **verified** Google emails are accepted,
+  matched to an existing account by email or used to create a `USER` account (random, unusable
+  password hash). Suspension and portal rules match the password login (`/login/continue`).
 - Roles: `USER` | `AGENT` | `ADMIN`, embedded in the JWT (`token.role`) and exposed on the
   session. 
 - **Route guards** — `(account)` layout redirects unauthenticated users to
@@ -33,8 +37,8 @@
 ## Platform hardening
 
 - Secrets in `.env` only; `.env.example` documents every variable without real values.
-- Client/server split: `z-ai-web-dev-sdk` and the automation engine are imported exclusively
-  in server code — no AI capabilities ship to the browser.
+- Client/server split: the AI provider runtime (`src/lib/ai/runtime.ts`) and the automation
+  engine are imported exclusively in server code — no AI capabilities or API keys ship to the browser.
 - Rate limiting: light duplicate-inquiry throttling (429) is implemented; front the app with
   a reverse proxy (Caddy/Nginx) for production-grade limits and TLS.
 - **Audit logging** — admin mutations and agent runs write `AUDIT` rows (`SystemLog`) with

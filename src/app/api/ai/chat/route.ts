@@ -1,119 +1,72 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
-import { runChatTurn, type ChatLanguage } from "@/lib/ai/chat-engine";
-import { deductChatUsage, ensureWelcomeGrant, isCreditExempt, isCreditsEnabled } from "@/lib/credits";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import type { ChatTurnEvent } from "@/lib/ai/chat-engine";
+import { GENERIC_FAILURE, completeChatTurn, prepareChatTurn, type ChatTurnRequest, type PreparedTurn } from "@/lib/ai/chat-turn";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// POST /api/ai/chat — { sessionId?, message, language? }
-// Role-aware, gate-enforced, credit-metered conversation endpoint.
+/** A client that accepts this media type receives the turn as newline-delimited JSON events (see `streamTurn`). */
+const STREAM_MEDIA_TYPE = "application/x-ndjson";
+
+// POST /api/ai/chat — { assistant ("admin" | "agent" | "member"; else from `path`, else the account's own), sessionId?, message, language?, model? ("provider:model" | "auto"),
+//   context? ({blockId, action, payload?}: a block's prompt action — the block must be in this chat, else 400 INVALID_CONTEXT) }
+// Assistant-aware (eligibility, profile, model, price), gate-enforced, credit-metered conversation endpoint.
+// With `Accept: application/x-ndjson` the reply is streamed as progress events; otherwise one JSON body.
+// Validation, eligibility, model, credit and session errors are answered before the turn starts (plain JSON with their status).
+// The client going away (request abort / stream cancel) stops the turn before its next AI call or tool step
+// (stored as a "Stopped" reply, only completed AI calls charged); POST /api/ai/chat/stop does the same.
 export async function POST(req: NextRequest) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   try {
-    const body = (await req.json()) as { sessionId?: string; message?: string; language?: string };
-    const message = (body.message ?? "").trim();
-    if (!message) return NextResponse.json({ error: "message is required" }, { status: 400 });
-    if (message.length > 8000) return NextResponse.json({ error: "message is too long (max 8000 characters)" }, { status: 400 });
-
-    const language: ChatLanguage = body.language === "zh" || body.language === "ms" ? body.language : "en";
-    const role = user.role as "ADMIN" | "AGENT" | "USER";
-
-    // Credits: gate the conversation start (welcome grant applies on first use)
-    const creditsEnabled = await isCreditsEnabled();
-    const exempt = await isCreditExempt(role);
-    let creditsLine = "Credit billing is disabled — usage is free.";
-    if (creditsEnabled && !exempt) {
-      await ensureWelcomeGrant(user.id);
-      const me = await db.user.findUnique({ where: { id: user.id }, select: { credits: true } });
-      const balance = me?.credits ?? 0;
-      if (balance < 5) {
-        return NextResponse.json(
-          { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen: balance },
-          { status: 402 },
-        );
-      }
-      creditsLine = `The user pays for AI usage with credits (balance ${balance} sen ≈ RM ${(balance / 100).toFixed(2)}). Keep answers efficient; avoid unnecessary tool calls.`;
-    }
-
-    // Session
-    let sessionId = body.sessionId ?? "";
-    if (sessionId) {
-      const existing = await db.chatSession.findUnique({ where: { id: sessionId } });
-      if (!existing || existing.userId !== user.id) return NextResponse.json({ error: "Chat session not found" }, { status: 404 });
-    } else {
-      const created = await db.chatSession.create({
-        data: { userId: user.id, title: message.slice(0, 60), language },
-      });
-      sessionId = created.id;
-    }
-
-    // History (last 20) for context
-    const history = await db.chatMessage.findMany({
-      where: { sessionId },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: { role: true, content: true },
-    });
-    history.reverse();
-
-    // Persist user message
-    await db.chatMessage.create({ data: { sessionId, role: "USER", content: message } });
-
-    // Conversation turn (tool loop + permission gate)
-    const turn = await runChatTurn({
-      role,
-      language,
-      history: history.map((h) => ({ role: h.role as "USER" | "ASSISTANT", content: h.content })),
-      userMessage: message,
-      userId: user.id,
-      userName: user.name || user.email,
-      sessionId,
-      creditsLine,
-    });
-
-    // Credit deduction (usage-based; admins exempt by default)
-    let balanceAfter: number | null = null;
-    if (creditsEnabled && !exempt && turn.costUsd > 0) {
-      const cents = Math.max(1, Math.round(turn.costUsd * 100));
-      const deducted = await deductChatUsage(user.id, cents, `AI chat (${turn.model}, ${turn.promptTokens + turn.completionTokens} tokens)`);
-      if (!deducted) {
-        return NextResponse.json({ error: "Insufficient credits after this turn — top up to continue.", code: "INSUFFICIENT_CREDITS" }, { status: 402 });
-      }
-      balanceAfter = deducted.balanceAfter;
-    }
-
-    // Persist assistant message
-    const meta = {
-      tools: turn.tools,
-      costUsd: Math.round(turn.costUsd * 1000000) / 1000000,
-      costSen: balanceAfter === null ? null : undefined,
-      promptTokens: turn.promptTokens,
-      completionTokens: turn.completionTokens,
-      model: turn.model,
-      language,
-    };
-    const assistant = await db.chatMessage.create({
-      data: { sessionId, role: "ASSISTANT", content: turn.text, meta: JSON.stringify(meta) },
-    });
-    await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 2 }, language } });
-
-    return NextResponse.json({
-      sessionId,
-      message: {
-        id: assistant.id,
-        role: "ASSISTANT",
-        content: assistant.content,
-        meta,
-        createdAt: assistant.createdAt.toISOString(),
-      },
-      credits: { enabled: creditsEnabled, exempt, balanceAfter },
-    });
+    const body = (await req.json().catch(() => ({}))) as ChatTurnRequest;
+    const prepared = await prepareChatTurn(user, body ?? {});
+    if ("outcome" in prepared) return NextResponse.json(prepared.outcome.body, { status: prepared.outcome.status });
+    if (req.headers.get("accept")?.includes(STREAM_MEDIA_TYPE)) return streamTurn(prepared.turn, req.signal);
+    const outcome = await completeChatTurn(prepared.turn, undefined, undefined, req.signal);
+    return NextResponse.json(outcome.body, { status: outcome.status });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Chat failed";
     console.error("POST /api/ai/chat", e);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: GENERIC_FAILURE }, { status: 500 });
   }
+}
+
+/**
+ * The turn as it happens: started → thinking / reasoning_delta / step_started / block_start /
+ * step_finished / block_patch / block_end / action_proposed … → message (with the reply's final
+ * `blocks`) or error, one JSON object per line. GenUI block events: src/lib/genui/types.ts.
+ */
+function streamTurn(turn: PreparedTurn, requestSignal: AbortSignal): Response {
+  const encoder = new TextEncoder();
+  let readerConnected = true;
+  // the reader went away (Stop, closed tab, reload) or the request was aborted: stop the turn
+  const stop = new AbortController();
+  const abort = () => stop.abort();
+  requestSignal.addEventListener("abort", abort, { once: true });
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: { type: string } & Record<string, unknown>) => {
+        if (!readerConnected) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          readerConnected = false; // the page went away: stop the turn (what was done is stored)
+          stop.abort();
+        }
+      };
+      send({ type: "started", sessionId: turn.input.sessionId, assistant: turn.key, model: turn.selection.model });
+      const outcome = await completeChatTurn(turn, (event: ChatTurnEvent) => send(event), undefined, stop.signal);
+      requestSignal.removeEventListener("abort", abort);
+      send(outcome.status === 200 ? { type: "message", ...outcome.body } : { type: "error", status: outcome.status, ...outcome.body });
+      if (readerConnected) controller.close();
+    },
+    cancel() {
+      readerConnected = false;
+      stop.abort();
+    },
+  });
+  return new Response(stream, {
+    headers: { "Content-Type": `${STREAM_MEDIA_TYPE}; charset=utf-8`, "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" },
+  });
 }

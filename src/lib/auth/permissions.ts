@@ -117,10 +117,6 @@ export function can(role: Role, permission: Permission): boolean {
   return (MATRIX[role] ?? []).includes(permission);
 }
 
-export function hasAny(role: Role, permissions: readonly Permission[]): boolean {
-  return permissions.some((p) => can(role, p));
-}
-
 /** Which portal root each role lands on. */
 export const PORTAL_HOME: Record<Role, string> = {
   USER: "/account",
@@ -166,3 +162,44 @@ export const LOGIN_METHODS = [
 ] as const;
 
 export type LoginMethodKey = (typeof LOGIN_METHODS)[number]["key"];
+
+/** `/login?error=` codes set by the server-side Google sign-in checks (src/lib/auth/server/auth-google.ts). */
+export const LOGIN_ERROR_CODES = {
+  googleUnverified: "GoogleEmailUnverified",
+  suspended: "AccountSuspended",
+} as const;
+
+export function isLoginMethodKey(key: string | null | undefined): key is LoginMethodKey {
+  return LOGIN_METHODS.some((m) => m.key === key);
+}
+
+/** Only same-site paths may be used as post-login destinations (no open redirects). */
+export function safeCallbackPath(url: string | null | undefined): string {
+  return url && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\") ? url : "";
+}
+
+/** The portal role each login method signs into (its home is PORTAL_HOME[role]). */
+const METHOD_ROLE: Record<LoginMethodKey, Role> = { user: "USER", agent: "AGENT", admin: "ADMIN" };
+
+/** The login method an account of `role` belongs to. */
+export const roleToLoginMethod = (role: Role): LoginMethodKey =>
+  role === "ADMIN" ? "admin" : role === "AGENT" ? "agent" : "user";
+
+/**
+ * Where a successful sign-in through `methodKey` lands. When the chosen login
+ * method does not admit the account's role, the account enters through its
+ * own portal instead (`switched`, so the UI can say so). Shared by the
+ * email/password form and the Google sign-in continuation route.
+ */
+export function resolveLoginLanding(
+  methodKey: LoginMethodKey,
+  role: Role,
+  callbackUrl?: string | null
+): { href: string; switched: boolean; method: LoginMethodKey } {
+  const method = LOGIN_METHODS.find((m) => m.key === methodKey) ?? LOGIN_METHODS[0];
+  const callback = safeCallbackPath(callbackUrl);
+  if ((method.roles as readonly string[]).includes(role)) {
+    return { href: callback || PORTAL_HOME[METHOD_ROLE[method.key]], switched: false, method: method.key };
+  }
+  return { href: callback || PORTAL_HOME[role], switched: true, method: roleToLoginMethod(role) };
+}

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/accordion";
 import { ContactForm } from "./_components/contact-form";
 import { ContactMap } from "./_components/contact-map";
+import { searchParamValue, type PageSearchParams } from "@/components/public/search-params";
 
 export const metadata: Metadata = {
   title: "Contact Us",
@@ -77,12 +78,11 @@ const FAQS = [
   },
 ];
 
-type SP = Record<string, string | string[] | undefined>;
 
-export default async function ContactPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
-  const agentParam = Array.isArray(sp.agent) ? sp.agent[0] : sp.agent;
-  const agentName = agentParam?.trim() || undefined;
+
+export default async function ContactPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
+  const params = await searchParams;
+  const agentName = searchParamValue(params, "agent").trim() || undefined;
 
   return (
     <>

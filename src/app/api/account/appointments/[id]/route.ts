@@ -1,17 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
-import { notifyUser } from "@/lib/notify";
-import { auditLog } from "@/lib/audit";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { db } from "@/lib/core/db";
+import {
+  AppointmentError,
+  cancelOwnViewing,
+  proposeAppointmentTime,
+  respondToProposal,
+} from "@/lib/services/appointments";
 
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * PATCH /api/account/appointments/[id] — the user may CANCEL their own
- * viewing request while it is REQUESTED or SCHEDULED.
- * body: { status: "CANCELLED" }
+ * PATCH /api/account/appointments/[id] — requester actions on their own viewing.
+ * body:
+ *   { status: "CANCELLED", reason }
+ *   { status: "PROPOSED", proposedAt: ISO, reason }
+ *   { status: "SCHEDULED" | "DECLINED", reason? }  // respond to a PROPOSED time
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { user, error } = await requireActiveUser();
@@ -19,45 +25,43 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const { id } = await ctx.params;
 
   try {
-    const body = (await req.json().catch(() => null)) as { status?: string } | null;
-    if (body?.status !== "CANCELLED") {
-      return NextResponse.json({ error: "Users can only cancel their own viewing requests." }, { status: 400 });
+    const body = (await req.json().catch(() => null)) as {
+      status?: string;
+      proposedAt?: string;
+      reason?: string;
+      responseNote?: string;
+      accept?: boolean;
+    } | null;
+    const status = body?.status ?? "";
+    const actor = { id: user.id, role: "USER" as const };
+    const current = await db.appointment.findFirst({
+      where: { id, userId: user.id, kind: "VIEWING" },
+      select: { status: true },
+    });
+    if (!current) throw new AppointmentError("Viewing request not found.", 404);
+
+    let result: { status: string };
+    if (status === "CANCELLED") {
+      await cancelOwnViewing(id, status, actor, body?.reason ?? body?.responseNote);
+      result = { status: "CANCELLED" };
+    } else if (status === "PROPOSED") {
+      result = await proposeAppointmentTime(id, {
+        proposedAt: body?.proposedAt,
+        reason: body?.reason ?? body?.responseNote,
+      }, actor);
+    } else if (current.status === "PROPOSED" && (status === "SCHEDULED" || status === "DECLINED")) {
+      result = await respondToProposal(id, {
+        accept: status === "SCHEDULED" ? true : false,
+        status,
+        reason: body?.reason ?? body?.responseNote,
+      }, actor);
+    } else {
+      throw new AppointmentError("You can only cancel, propose a new time, or respond to a proposed time.");
     }
-
-    const appointment = await db.appointment.findUnique({
-      where: { id },
-      select: { id: true, userId: true, status: true, agentId: true, name: true },
-    });
-    if (!appointment) return NextResponse.json({ error: "Viewing request not found." }, { status: 404 });
-    if (appointment.userId !== user.id) {
-      return NextResponse.json({ error: "You can only cancel your own viewing requests." }, { status: 403 });
-    }
-    if (!["REQUESTED", "SCHEDULED"].includes(appointment.status)) {
-      return NextResponse.json({ error: `A ${appointment.status.toLowerCase()} viewing can no longer be cancelled.` }, { status: 400 });
-    }
-
-    await db.appointment.update({
-      where: { id },
-      data: { status: "CANCELLED", respondedAt: new Date(), responseNote: "Cancelled by requester" },
-    });
-
-    await notifyUser(appointment.agentId, {
-      type: "APPOINTMENT",
-      title: "Viewing cancelled by requester",
-      body: `${appointment.name} cancelled their viewing request.`,
-      link: "/agent/appointments",
-    });
-
-    await auditLog({
-      source: "api",
-      action: "appointment_cancel",
-      message: `Viewing request ${id} cancelled by requester`,
-      meta: { userId: user.id, appointmentId: id },
-    });
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, status: result.status });
   } catch (err) {
+    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("PATCH /api/account/appointments/[id] failed:", err);
-    return NextResponse.json({ error: "Failed to cancel the viewing request." }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update the viewing request." }, { status: 500 });
   }
 }

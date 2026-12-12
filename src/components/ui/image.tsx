@@ -1,6 +1,6 @@
 "use client"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import { useEffect, useState, type ImgHTMLAttributes } from "react"
 
 export type GeneratedImageLike = {

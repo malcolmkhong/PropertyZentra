@@ -1,0 +1,32 @@
+{
+  "tool": "property_update",
+  "args": {
+    "id": "cmx2s24bc004hrjhajyelhikh",
+    "price": 3990
+  },
+  "role": "AGENT",
+  "outcome": "PROPOSED",
+  "action": {
+    "approvalId": "cmxd5hrq40000kwmgjrutiujb",
+    "state": "PROPOSED",
+    "tool": "property_update",
+    "title": "Update listing",
+    "needsApproval": false,
+    "preview": {
+      "target": {
+        "label": "10 Mont Kiara — Fully Furnished 3+1 for Rent (Expat Family)",
+        "href": "/property/10-mont-kiara-fully-furnished-3-1-for-rent-expat-family-45"
+      },
+      "changes": [
+        {
+          "field": "price",
+          "label": "Price",
+          "before": "RM 4,200",
+          "after": "RM 3,990"
+        }
+      ],
+      "notes": []
+    },
+    "createdAt": "2026-12-07T10:51:54.650Z"
+  }
+}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
+import { createUserAccount } from "@/lib/auth/server/user-accounts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,17 +42,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await db.user.create({
-      data: {
-        name,
-        email,
-        password: bcrypt.hashSync(password, 10),
-        phone: phone || null,
-        role: "USER",
-        newsletter,
-      },
-      select: { id: true, email: true },
-    });
+    const user = await createUserAccount({ name, email, password, phone, newsletter });
 
     return NextResponse.json({ id: user.id, email: user.email }, { status: 201 });
   } catch (e) {

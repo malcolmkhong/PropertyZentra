@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
-import { formatDate } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { getSessionUser } from "@/lib/auth/server/session";
+import { formatDate } from "@/lib/core/format";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatCard } from "@/components/shared/stat-card";
 import { PropertyCard } from "@/components/property/property-card";
+import { toPropertyCardData } from "@/components/public/property-card-data";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,8 +50,8 @@ export default async function AccountPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const sp = await searchParams;
-  const welcome = sp.welcome === "1";
+  const query = await searchParams;
+  const welcome = query.welcome === "1";
   const sessionUser = await getSessionUser();
 
   if (!sessionUser) {
@@ -133,7 +134,7 @@ export default async function AccountPage({
       cta: "Go to price alerts",
     },
   ];
-  const allDone = checklist.every((c) => c.done);
+  const allDone = checklist.every((step) => step.done);
 
   return (
     <>
@@ -284,36 +285,9 @@ export default async function AccountPage({
               }
             />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {recentSaved.map((s) => {
-                const p = s.property;
-                return (
-                  <PropertyCard
-                    key={s.id}
-                    property={{
-                      id: p.id,
-                      slug: p.slug,
-                      title: p.title,
-                      price: p.price,
-                      originalPrice: p.originalPrice,
-                      psf: p.builtUp > 0 ? Math.round(p.price / p.builtUp) : null,
-                      listingType: p.listingType,
-                      propertyType: p.propertyType,
-                      tenure: p.tenure,
-                      bedrooms: p.bedrooms,
-                      bathrooms: p.bathrooms,
-                      carParks: p.carParks,
-                      builtUp: p.builtUp,
-                      address: p.address,
-                      images: p.images || "[]",
-                      featured: p.featured,
-                      verification: p.verification,
-                      status: p.status,
-                      areaName: p.area?.name ?? null,
-                      projectName: null,
-                    }}
-                  />
-                );
-              })}
+              {recentSaved.map((saved) => (
+                <PropertyCard key={saved.id} property={toPropertyCardData(saved.property)} />
+              ))}
             </div>
           </section>
         )}

@@ -9,58 +9,58 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDateTime, labelize } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { formatDateTime, formatSen, labelize } from "@/lib/core/format";
+import { CREDIT_REASON_BADGE } from "@/lib/core/status-badges";
+import { cn } from "@/lib/core/utils";
 
-type TxRow = { id: string; delta: number; balanceAfter: number; reason: string; note: string | null; createdAt: string };
+type TransactionRow = { id: string; delta: number; balanceAfter: number; reason: string; note: string | null; createdAt: string };
+
+type CreditPackage = { creditsSen: number; priceSen: number };
 
 type AccountData = {
   enabled: boolean;
   exempt: boolean;
   balanceSen: number;
-  transactions: TxRow[];
+  transactions: TransactionRow[];
+  /** Packages from the `creditsPackagesSen` setting (the server prices orders from the same list). */
+  packages?: CreditPackage[];
 };
 
-const REASON_BADGE: Record<string, string> = {
-  CHAT_USAGE: "border-transparent bg-muted text-muted-foreground",
-  ADMIN_ADJUST: "border-bronze-100 bg-bronze-50 text-bronze-dark",
-  PURCHASE: "border-transparent bg-emerald-700 text-white",
-  WELCOME_GRANT: "border-transparent bg-charcoal text-white",
-  REFUND: "border-transparent bg-destructive text-white",
-};
-
-/** Preset top-up packages (sen). Admin-configurable via creditsPackagesSen. */
-const PACKAGES = [
-  { creditsSen: 500, priceSen: 500, label: "Starter", note: "RM 5.00 credits" },
-  { creditsSen: 2000, priceSen: 2000, label: "Basic", note: "RM 20.00 credits" },
-  { creditsSen: 5000, priceSen: 4500, label: "Standard", note: "RM 50.00 credits — 10% bonus" },
-  { creditsSen: 10000, priceSen: 8500, label: "Pro", note: "RM 100.00 credits — 15% bonus" },
+/** Shown until the account data has loaded packages — the default `creditsPackagesSen` value. */
+const DEFAULT_PACKAGES: CreditPackage[] = [
+  { creditsSen: 500, priceSen: 500 },
+  { creditsSen: 2000, priceSen: 2000 },
+  { creditsSen: 5000, priceSen: 4500 },
+  { creditsSen: 10000, priceSen: 8500 },
 ];
 
-function rm(sen: number): string {
-  return `RM ${(sen / 100).toFixed(2)}`;
-}
+/** Package names by position (smallest first); extra packages are numbered. */
+const PACKAGE_NAMES = ["Starter", "Basic", "Standard", "Pro"];
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
+/** Card text of a package: name by position, credit amount and the discount when the price is lower. */
+function describePackage(creditPackage: CreditPackage, index: number) {
+  const discountPercent = Math.round(((creditPackage.creditsSen - creditPackage.priceSen) / creditPackage.creditsSen) * 100);
+  return {
+    ...creditPackage,
+    label: PACKAGE_NAMES[index] ?? `Package ${index + 1}`,
+    note: `${formatSen(creditPackage.creditsSen)} credits${discountPercent > 0 ? ` — ${discountPercent}% bonus` : ""}`,
+  };
 }
 
 export function AccountCreditsClient() {
-  const search = useSearchParams();
+  const searchParams = useSearchParams();
   const [data, setData] = useState<AccountData | null>(null);
   const [loading, setLoading] = useState(true);
+  /** "creditsSen:gateway" of the checkout being started, null when idle. */
   const [buying, setBuying] = useState<string | null>(null);
   const loadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     try {
-      const d = await apiJson<AccountData>("/api/account/credits");
-      setData(d);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load credits");
+      setData(await apiJson<AccountData>("/api/account/credits"));
+    } catch (error) {
+      toast.error(errorMessage(error, "Failed to load credits"));
     } finally {
       setLoading(false);
     }
@@ -70,18 +70,17 @@ export function AccountCreditsClient() {
     if (!loadedOnce.current) {
       loadedOnce.current = true;
       load();
-      const paid = search.get("paid");
-      const cancelled = search.get("cancelled");
-      const returned = search.get("returned");
+      const paid = searchParams.get("paid");
+      const cancelled = searchParams.get("cancelled");
+      const returned = searchParams.get("returned");
       if (paid) toast.success("Payment confirmed — credits will be added automatically", { description: "If you do not see them yet, refresh in a moment." });
       else if (cancelled) toast.info("Checkout cancelled", { description: "No charge was made. You can start a new top-up any time." });
       else if (returned) toast.info("Returned from the payment gateway", { description: "The gateway is confirming your payment; credits appear once confirmed." });
     }
-  }, [load, search]);
+  }, [load, searchParams]);
 
   async function buy(creditsSen: number, gateway: "STRIPE" | "IPAY88") {
-    const key = `${creditsSen}:${gateway}`;
-    setBuying(key);
+    setBuying(`${creditsSen}:${gateway}`);
     try {
       const { order } = await apiJson<{ order: { id: string } }>("/api/account/credits", {
         method: "POST",
@@ -99,11 +98,11 @@ export function AccountCreditsClient() {
         const form = document.createElement("form");
         form.method = "POST";
         form.action = checkout.gatewayUrl;
-        for (const [k, v] of Object.entries(checkout.params)) {
+        for (const [name, value] of Object.entries(checkout.params)) {
           const input = document.createElement("input");
           input.type = "hidden";
-          input.name = k;
-          input.value = v;
+          input.name = name;
+          input.value = value;
           form.appendChild(input);
         }
         document.body.appendChild(form);
@@ -111,8 +110,8 @@ export function AccountCreditsClient() {
         return;
       }
       throw new Error("Checkout did not return a redirect");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Checkout failed");
+    } catch (error) {
+      toast.error(errorMessage(error, "Checkout failed"));
       setBuying(null);
     }
   }
@@ -126,6 +125,11 @@ export function AccountCreditsClient() {
   }
 
   const balance = data?.balanceSen ?? 0;
+  // an empty list means the admin configured no packages (Settings says buyers then see none)
+  const packages = (data?.packages ?? DEFAULT_PACKAGES)
+    .slice()
+    .sort((first, second) => first.creditsSen - second.creditsSen)
+    .map(describePackage);
 
   return (
     <div className="flex flex-col gap-6">
@@ -137,7 +141,7 @@ export function AccountCreditsClient() {
             </span>
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">AI credit balance</p>
-              <p className="font-serif text-3xl font-semibold">{rm(balance)}</p>
+              <p className="font-serif text-3xl font-semibold">{formatSen(balance)}</p>
               <p className="text-xs text-muted-foreground">{balance} sen · credits pay for AI assistant usage</p>
             </div>
           </div>
@@ -166,33 +170,36 @@ export function AccountCreditsClient() {
         <p className="mb-3 text-sm text-muted-foreground">
           Choose a package, then pay with your preferred gateway. Credits are added automatically once the gateway confirms your payment.
         </p>
+        {packages.length === 0 && (
+          <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No top-up packages are available right now.</p>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {PACKAGES.map((p) => (
-            <Card key={p.creditsSen} className={cn("rounded-lg shadow-sm", p.creditsSen >= 5000 && "border-bronze-200")}>
+          {packages.map((creditPackage) => (
+            <Card key={creditPackage.creditsSen} className={cn("rounded-lg shadow-sm", creditPackage.creditsSen >= 5000 && "border-bronze-200")}>
               <CardContent className="flex flex-col gap-3 p-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold">{p.label}</p>
-                  {p.creditsSen >= 5000 && <Badge variant="outline" className="border-bronze-100 bg-bronze-50 text-bronze-dark">Best value</Badge>}
+                  <p className="text-sm font-semibold">{creditPackage.label}</p>
+                  {creditPackage.creditsSen >= 5000 && <Badge variant="outline" className="border-bronze-100 bg-bronze-50 text-bronze-dark">Best value</Badge>}
                 </div>
-                <p className="font-serif text-2xl font-semibold">{rm(p.priceSen)}</p>
-                <p className="text-xs text-muted-foreground">{p.note}</p>
+                <p className="font-serif text-2xl font-semibold">{formatSen(creditPackage.priceSen)}</p>
+                <p className="text-xs text-muted-foreground">{creditPackage.note}</p>
                 <div className="mt-auto grid grid-cols-2 gap-2">
                   <Button
                     size="sm"
                     className="h-9 bg-bronze text-white hover:bg-bronze-dark"
                     disabled={!data?.enabled || buying !== null}
-                    onClick={() => buy(p.creditsSen, "STRIPE")}
+                    onClick={() => buy(creditPackage.creditsSen, "STRIPE")}
                   >
-                    {buying === `${p.creditsSen}:STRIPE` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />} Card
+                    {buying === `${creditPackage.creditsSen}:STRIPE` ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />} Card
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     className="h-9"
                     disabled={!data?.enabled || buying !== null}
-                    onClick={() => buy(p.creditsSen, "IPAY88")}
+                    onClick={() => buy(creditPackage.creditsSen, "IPAY88")}
                   >
-                    {buying === `${p.creditsSen}:IPAY88` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />} iPay88
+                    {buying === `${creditPackage.creditsSen}:IPAY88` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />} iPay88
                   </Button>
                 </div>
               </CardContent>
@@ -222,15 +229,15 @@ export function AccountCreditsClient() {
               {(data?.transactions ?? []).length === 0 && (
                 <TableRow><TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">No credit activity yet</TableCell></TableRow>
               )}
-              {(data?.transactions ?? []).map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell><Badge variant="outline" className={REASON_BADGE[t.reason] ?? ""}>{labelize(t.reason)}</Badge></TableCell>
-                  <TableCell className={cn("text-right font-mono text-sm", t.delta >= 0 ? "text-emerald-700" : "text-destructive")}>
-                    {t.delta >= 0 ? "+" : ""}{t.delta} sen
+              {(data?.transactions ?? []).map((transaction) => (
+                <TableRow key={transaction.id}>
+                  <TableCell><Badge variant="outline" className={CREDIT_REASON_BADGE[transaction.reason] ?? ""}>{labelize(transaction.reason)}</Badge></TableCell>
+                  <TableCell className={cn("text-right font-mono text-sm", transaction.delta >= 0 ? "text-emerald-700" : "text-destructive")}>
+                    {transaction.delta >= 0 ? "+" : ""}{transaction.delta} sen
                   </TableCell>
-                  <TableCell className="text-right font-mono text-sm">{rm(t.balanceAfter)}</TableCell>
-                  <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground" title={t.note ?? undefined}>{t.note ?? "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(t.createdAt)}</TableCell>
+                  <TableCell className="text-right font-mono text-sm">{formatSen(transaction.balanceAfter)}</TableCell>
+                  <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground" title={transaction.note ?? undefined}>{transaction.note ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(transaction.createdAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

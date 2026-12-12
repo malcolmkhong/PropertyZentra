@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getSessionUser } from "@/lib/auth/server/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { MyEnquiries } from "./_components/my-enquiries";
 

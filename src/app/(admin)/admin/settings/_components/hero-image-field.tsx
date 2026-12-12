@@ -15,52 +15,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/core/api-client";
+import { WEBP_PIPELINE, formatBytes } from "@/lib/media/media-rules";
+import { cn } from "@/lib/core/utils";
+import { convertToWebp, webpFile } from "@/lib/media/webp-client";
 
-// ---------------------------------------------------------------------------
-// Conversion pipeline constants — mirrored by the server-side validator
-// ---------------------------------------------------------------------------
+/** Current step of the convert-and-upload pipeline, shown as a progress bar (null = idle). */
+type ProgressStage = { percent: number; label: string } | null;
 
-const ACCEPTED_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/avif"];
-const ACCEPTED_LABEL = "PNG, JPG, WebP, GIF, BMP, AVIF";
-const MAX_INPUT_BYTES = 25 * 1024 * 1024; // hard stop before decode — absurdly large sources are rejected
-const TARGET_BYTES = 1.9 * 1024 * 1024; // compress target, safely under the 2 MB server limit
-const MAX_WIDTH = 1920;
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / 1024 / 1024).toFixed(2)} MB`;
-}
-
-type Stage = { pct: number; label: string } | null;
-
-type ConversionMeta = {
+type ConversionResult = {
   sourceBytes: number;
-  sourceType: string;
-  outBytes: number;
+  outputBytes: number;
   width: number;
   height: number;
   iterations: number;
 };
-
-/**
- * Draw the decoded image onto a canvas and encode as WebP.
- * Resolves with null when the browser refuses the WebP encoder.
- */
-function encodeOnce(bitmap: ImageBitmap, width: number, height: number, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return resolve(null);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    canvas.toBlob((blob) => resolve(blob && blob.type === "image/webp" ? blob : null), "image/webp", quality);
-  });
-}
 
 export function HeroImageField({
   kind,
@@ -81,86 +50,43 @@ export function HeroImageField({
   onChange: (v: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [stage, setStage] = useState<Stage>(null);
+  const [stage, setStage] = useState<ProgressStage>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [meta, setMeta] = useState<ConversionMeta | null>(null);
+  const [conversion, setConversion] = useState<ConversionResult | null>(null);
 
+  const isPrimary = kind === "primary";
   const running = busy || stage !== null;
 
   const processFile = useCallback(
     async (file: File) => {
       if (running) return;
       setBusy(true);
-      setMeta(null);
+      setConversion(null);
       try {
-        // 1. validate input
-        setStage({ pct: 6, label: "Validating file…" });
-        if (!ACCEPTED_MIMES.includes(file.type)) {
-          throw new Error(`Unsupported format (${file.type || "unknown"}). Accepted: ${ACCEPTED_LABEL}.`);
-        }
-        if (file.size > MAX_INPUT_BYTES) {
-          throw new Error(`Source image is ${formatBytes(file.size)} — larger than the ${formatBytes(MAX_INPUT_BYTES)} input limit.`);
-        }
-        if (file.size === 0) throw new Error("The selected file is empty.");
-
-        // 2. decode
-        setStage({ pct: 22, label: "Decoding image…" });
-        const bitmap = await createImageBitmap(file);
-
-        // 3. first encode — downscale oversized widths, keep aspect ratio
-        setStage({ pct: 38, label: "Converting to WebP…" });
-        let width = bitmap.width;
-        let height = bitmap.height;
-        if (width > MAX_WIDTH) {
-          const ratio = MAX_WIDTH / width;
-          width = MAX_WIDTH;
-          height = Math.max(1, Math.round(height * ratio));
-        }
-        let quality = 0.82;
-        let blob = await encodeOnce(bitmap, width, height, quality);
-        if (!blob) {
-          throw new Error("This browser cannot encode WebP images — please upload with Chrome, Edge or Firefox.");
-        }
-
-        // 4. iterative optimisation until under the 2 MB server limit
-        let iterations = 1;
-        while (blob.size > TARGET_BYTES) {
-          setStage({ pct: Math.min(84, 50 + iterations * 6), label: `Optimising size… pass ${iterations}` });
-          if (quality > 0.32) {
-            quality = Math.max(0.3, quality - 0.13);
-          } else {
-            // quality floor reached — shrink dimensions and restart the quality ladder
-            width = Math.max(320, Math.round(width * 0.85));
-            height = Math.max(120, Math.round(height * 0.85));
-            quality = 0.72;
-          }
-          const next = await encodeOnce(bitmap, width, height, quality);
-          if (!next) break;
-          blob = next;
-          iterations += 1;
-          if (iterations > 12) throw new Error("Could not compress this image under 2 MB — try a smaller source.");
-        }
-        bitmap.close?.();
+        // 1–4. validate, decode, convert and shrink until under the 2 MB server limit
+        const { blob, width, height, iterations } = await convertToWebp(file, {
+          onProgress: (percent, label) => setStage({ percent, label }),
+        });
 
         // 5. upload the WebP to the server
-        setStage({ pct: 90, label: "Uploading WebP…" });
-        const form = new FormData();
-        form.append("file", new File([blob], `hero-${kind}.webp`, { type: "image/webp" }));
-        form.append("kind", kind);
-        const res = await fetch("/api/admin/uploads/hero", { method: "POST", body: form });
+        setStage({ percent: 90, label: "Uploading WebP…" });
+        const uploadForm = new FormData();
+        uploadForm.append("file", webpFile(blob, `hero-${kind}`));
+        uploadForm.append("kind", kind);
+        const res = await fetch("/api/admin/uploads/hero", { method: "POST", body: uploadForm });
         const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
         if (!res.ok || !data.url) throw new Error(data.error ?? `Upload failed (${res.status})`);
 
         const savings = file.size > 0 ? Math.max(0, Math.round((1 - blob.size / file.size) * 100)) : 0;
-        setMeta({ sourceBytes: file.size, sourceType: file.type, outBytes: blob.size, width, height, iterations });
+        setConversion({ sourceBytes: file.size, outputBytes: blob.size, width, height, iterations });
         onChange(data.url);
-        setStage({ pct: 100, label: "Complete" });
+        setStage({ percent: 100, label: "Complete" });
         toast.success(
           `${title} converted — ${formatBytes(file.size)} ${file.type.replace("image/", "").toUpperCase()} → ${formatBytes(blob.size)} WebP${savings > 0 ? ` (${savings}% smaller)` : ""}. Save changes to publish.`,
         );
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Image processing failed");
+        toast.error(errorMessage(e, "Image processing failed"));
         setStage(null);
       } finally {
         setBusy(false);
@@ -171,24 +97,12 @@ export function HeroImageField({
     [kind, onChange, running, title],
   );
 
-  const inputProps = {
-    ref: inputRef,
-    type: "file",
-    accept: ACCEPTED_MIMES.join(","),
-    className: "hidden",
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      e.target.value = ""; // allow re-selecting the same file
-      if (file) void processFile(file);
-    },
-  };
-
   return (
     <div className="rounded-lg border bg-card">
       {/* header — identifies which hero slot this card controls */}
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <Badge className={cn(kind === "primary" ? "bg-bronze text-white" : "bg-charcoal text-white")}>
-          {kind === "primary" ? "Homepage hero" : "Secondary hero"}
+        <Badge className={isPrimary ? "bg-bronze text-white" : "bg-charcoal text-white"}>
+          {isPrimary ? "Homepage hero" : "Secondary hero"}
         </Badge>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{title}</p>
@@ -196,11 +110,22 @@ export function HeroImageField({
             <MapPin className="h-3 w-3" /> {slot}
           </p>
         </div>
-        <p className="font-mono text-[11px] text-muted-foreground">{kind === "primary" ? "heroImage" : "heroImageSecondary"}</p>
+        <p className="font-mono text-[11px] text-muted-foreground">{isPrimary ? "heroImage" : "heroImageSecondary"}</p>
       </div>
 
       <div className="p-4">
-        <input {...inputProps} data-testid={`hero-input-${kind}`} className="sr-only" />
+        <input
+          ref={inputRef}
+          type="file"
+          accept={WEBP_PIPELINE.acceptedMimes.join(",")}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // allow re-selecting the same file
+            if (file) void processFile(file);
+          }}
+          data-testid={`hero-input-${kind}`}
+          className="sr-only"
+        />
 
         {value ? (
           /* ---------------- preview state ---------------- */
@@ -208,17 +133,17 @@ export function HeroImageField({
             <div className="relative overflow-hidden rounded-md border">
               <img src={value} alt={`${title} preview`} className="h-40 w-full object-cover" />
               <span className="absolute left-2 top-2 rounded bg-charcoal/85 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                {kind === "primary" ? "Homepage hero image" : "Secondary hero image"}
+                {isPrimary ? "Homepage hero image" : "Secondary hero image"}
               </span>
               <span className="absolute right-2 top-2 rounded bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">WebP</span>
             </div>
             <p className="truncate font-mono text-[11px] text-muted-foreground" title={value}>
               {value}
             </p>
-            {meta && (
+            {conversion && (
               <p className="text-[11px] text-emerald-800">
                 <CheckCircle2 className="mr-1 inline h-3 w-3" />
-                Converted {formatBytes(meta.sourceBytes)} → {formatBytes(meta.outBytes)} · {meta.width}×{meta.height}px · {meta.iterations} pass(es)
+                Converted {formatBytes(conversion.sourceBytes)} → {formatBytes(conversion.outputBytes)} · {conversion.width}×{conversion.height}px · {conversion.iterations} pass(es)
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -232,7 +157,7 @@ export function HeroImageField({
                 className="text-destructive hover:bg-destructive/5 hover:text-destructive"
                 onClick={() => {
                   if (running) return;
-                  setMeta(null);
+                  setConversion(null);
                   onChange("");
                 }}
                 disabled={running}
@@ -270,7 +195,7 @@ export function HeroImageField({
             <span className="text-sm font-medium">
               {running ? "Processing…" : "Click to upload or drag & drop"}
             </span>
-            <span className="text-[11px] text-muted-foreground">PNG / JPG / GIF / BMP / AVIF are converted to WebP automatically</span>
+            <span className="text-[11px] text-muted-foreground">{WEBP_PIPELINE.acceptedLabel} are converted to WebP automatically</span>
             {/* ghost spec indicators */}
             <span className="mt-1 flex flex-wrap items-center justify-center gap-1.5">
               <Badge variant="outline" className="gap-1 font-normal text-[10px]">
@@ -294,9 +219,9 @@ export function HeroImageField({
                 <Loader2 className="h-3 w-3 animate-spin text-bronze" />
                 {stage.label}
               </span>
-              <span className="font-mono tabular-nums text-muted-foreground">{stage.pct}%</span>
+              <span className="font-mono tabular-nums text-muted-foreground">{stage.percent}%</span>
             </div>
-            <Progress value={stage.pct} className="h-1.5" />
+            <Progress value={stage.percent} className="h-1.5" />
           </div>
         )}
 

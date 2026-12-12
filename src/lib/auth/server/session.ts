@@ -1,8 +1,8 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions } from "@/lib/auth/server/auth";
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import type { Role } from "@/lib/permissions";
+import { db } from "@/lib/core/db";
+import type { Role } from "@/lib/auth/permissions";
 
 export type SessionUser = {
   id: string;
@@ -15,12 +15,12 @@ export type SessionUser = {
 export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return null;
-  const u = session.user as { id?: string; name?: string; email: string; role?: string };
+  const sessionUser = session.user as { id?: string; name?: string; email: string; role?: string };
   return {
-    id: u.id ?? "",
-    name: u.name ?? "",
-    email: u.email,
-    role: (u.role as SessionUser["role"]) ?? "USER",
+    id: sessionUser.id ?? "",
+    name: sessionUser.name ?? "",
+    email: sessionUser.email,
+    role: (sessionUser.role as SessionUser["role"]) ?? "USER",
   };
 }
 
@@ -41,7 +41,7 @@ export async function getFreshUser(): Promise<{
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return null;
   const email = session.user.email.toLowerCase();
-  const u = await db.user.findUnique({
+  const user = await db.user.findUnique({
     where: { email },
     select: {
       id: true,
@@ -53,8 +53,8 @@ export async function getFreshUser(): Promise<{
       avatar: true,
     },
   });
-  if (!u) return null;
-  return { ...u, role: (u.role as Role) ?? "USER" };
+  if (!user) return null;
+  return { ...user, role: (user.role as Role) ?? "USER" };
 }
 
 /** API guard: returns the session user or a 401/403 response to return immediately. */
@@ -72,7 +72,6 @@ export async function requireRole(...roles: SessionUser["role"][]): Promise<
 }
 
 export const requireAdmin = () => requireRole("ADMIN");
-export const requireAnyUser = () => requireRole("USER", "AGENT", "ADMIN");
 
 /**
  * Authenticated + account not suspended (DB-checked). Baseline guard for all

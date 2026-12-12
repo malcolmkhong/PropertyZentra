@@ -1,0 +1,274 @@
+{
+  "tool": "market_stats_get",
+  "args": {
+    "scope": "AREA",
+    "scopeValue": "Mont Kiara",
+    "months": 12
+  },
+  "role": "USER",
+  "result": {
+    "summary": "Market statistics (Area, \"Mont Kiara\", latest 12 month(s) of each series), sorted by scope (national, state, area, property type), then name: all 12 record(s). Data available: Dec 2025 – Nov 2026.\n1. Area Mont Kiara (mont-kiara), Nov 2026 (2026-11): median RM 752,000, RM 767 psf, 44 transaction(s), source NAPIC (sample) · id cmx2s24jm00hfrjhaa48iafke\n2. Area Mont Kiara (mont-kiara), Oct 2026 (2026-10): median RM 753,000, RM 768 psf, 50 transaction(s), source NAPIC (sample) · id cmx2s24jk00herjha56czrdn7\n3. Area Mont Kiara (mont-kiara), Sep 2026 (2026-09): median RM 754,000, RM 769 psf, 48 transaction(s), source NAPIC (sample) · id cmx2s24jk00hdrjha581qksy6\n4. Area Mont Kiara (mont-kiara), Aug 2026 (2026-08): median RM 755,000, RM 771 psf, 48 transaction(s), source NAPIC (sample) · id cmx2s24jj00hcrjhal80lcama\n5. Area Mont Kiara (mont-kiara), Jul 2026 (2026-07): median RM 756,500, RM 772 psf, 38 transaction(s), source NAPIC (sample) · id cmx2s24jh00hbrjha8o6ig3hl\n6. Area Mont Kiara (mont-kiara), Jun 2026 (2026-06): median RM 757,500, RM 773 psf, 50 transaction(s), source NAPIC (sample) · id cmx2s24jg00harjhamughhlkr\n7. Area Mont Kiara (mont-kiara), May 2026 (2026-05): median RM 758,500, RM 774 psf, 30 transaction(s), source NAPIC (sample) · id cmx2s24jf00h9rjhargp8gzlq\n8. Area Mont Kiara (mont-kiara), Apr 2026 (2026-04): median RM 760,000, RM 775 psf, 47 transaction(s), source NAPIC (sample) · id cmx2s24je00h8rjhau8bf28x7\n9. Area Mont Kiara (mont-kiara), Mar 2026 (2026-03): median RM 761,000, RM 776 psf, 36 transaction(s), source NAPIC (sample) · id cmx2s24jd00h7rjha8nmge5d6\n10. Area Mont Kiara (mont-kiara), Feb 2026 (2026-02): median RM 762,000, RM 778 psf, 44 transaction(s), source NAPIC (sample) · id cmx2s24jc00h6rjha332jt69w\n11. Area Mont Kiara (mont-kiara), Jan 2026 (2026-01): median RM 763,500, RM 779 psf, 37 transaction(s), source NAPIC (sample) · id cmx2s24jb00h5rjhat4b75ck8\n12. Area Mont Kiara (mont-kiara), Dec 2025 (2025-12): median RM 764,500, RM 780 psf, 36 transaction(s), source NAPIC (sample) · id cmx2s24ja00h4rjha7rkl7tg5",
+    "table": {
+      "columns": [
+        "Scope",
+        "Name",
+        "Period",
+        "Median",
+        "PSF",
+        "Volume"
+      ],
+      "rows": [
+        [
+          "Area",
+          "Mont Kiara",
+          "Nov 2026",
+          "RM 752,000",
+          767,
+          44
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Oct 2026",
+          "RM 753,000",
+          768,
+          50
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Sep 2026",
+          "RM 754,000",
+          769,
+          48
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Aug 2026",
+          "RM 755,000",
+          771,
+          48
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Jul 2026",
+          "RM 756,500",
+          772,
+          38
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Jun 2026",
+          "RM 757,500",
+          773,
+          50
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "May 2026",
+          "RM 758,500",
+          774,
+          30
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Apr 2026",
+          "RM 760,000",
+          775,
+          47
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Mar 2026",
+          "RM 761,000",
+          776,
+          36
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Feb 2026",
+          "RM 762,000",
+          778,
+          44
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Jan 2026",
+          "RM 763,500",
+          779,
+          37
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Dec 2025",
+          "RM 764,500",
+          780,
+          36
+        ]
+      ]
+    },
+    "data": {
+      "kind": "market_series",
+      "sort": "SCOPE",
+      "latest": false,
+      "months": 12,
+      "total": 12,
+      "rows": [
+        {
+          "id": "cmx2s24jm00hfrjhaa48iafke",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 752000,
+          "medianPsf": 767,
+          "volume": 44,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jk00herjha56czrdn7",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-10",
+          "medianPrice": 753000,
+          "medianPsf": 768,
+          "volume": 50,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jk00hdrjha581qksy6",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-09",
+          "medianPrice": 754000,
+          "medianPsf": 769,
+          "volume": 48,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jj00hcrjhal80lcama",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-08",
+          "medianPrice": 755000,
+          "medianPsf": 771,
+          "volume": 48,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jh00hbrjha8o6ig3hl",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-07",
+          "medianPrice": 756500,
+          "medianPsf": 772,
+          "volume": 38,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jg00harjhamughhlkr",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-06",
+          "medianPrice": 757500,
+          "medianPsf": 773,
+          "volume": 50,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jf00h9rjhargp8gzlq",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-05",
+          "medianPrice": 758500,
+          "medianPsf": 774,
+          "volume": 30,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24je00h8rjhau8bf28x7",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-04",
+          "medianPrice": 760000,
+          "medianPsf": 775,
+          "volume": 47,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jd00h7rjha8nmge5d6",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-03",
+          "medianPrice": 761000,
+          "medianPsf": 776,
+          "volume": 36,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jc00h6rjha332jt69w",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-02",
+          "medianPrice": 762000,
+          "medianPsf": 778,
+          "volume": 44,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jb00h5rjhat4b75ck8",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-01",
+          "medianPrice": 763500,
+          "medianPsf": 779,
+          "volume": 37,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ja00h4rjha7rkl7tg5",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2025-12",
+          "medianPrice": 764500,
+          "medianPsf": 780,
+          "volume": 36,
+          "yoy": null
+        }
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "tool": "areas_list",
+  "args": {
+    "state": "Nowhere"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "No areas recorded.",
+    "table": {
+      "columns": [
+        "Area",
+        "State",
+        "Active listings"
+      ],
+      "rows": []
+    },
+    "data": {
+      "kind": "areas",
+      "sort": "LISTINGS",
+      "state": "Nowhere",
+      "total": 0,
+      "rows": []
+    },
+    "link": "/areas"
+  }
+}

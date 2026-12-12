@@ -9,22 +9,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/components/public/chart-style";
 
 export type AreaPsfPoint = {
   name: string;
   psf: number;
 };
 
-const tooltipStyle = {
-  borderRadius: 8,
-  border: "1px solid #E2E4E5",
-  boxShadow: "0 1px 3px rgba(37,43,48,0.08)",
-  fontSize: 12,
-} as const;
-
-function compact(v: number): string {
-  if (Math.abs(v) >= 1_000) return `${Math.round(v / 100) / 10}k`;
-  return `${Math.round(v)}`;
+/** Axis tick for psf values: "1.2k" above 1,000. */
+function compactPsf(value: number): string {
+  if (Math.abs(value) >= 1_000) return `${Math.round(value / 100) / 10}k`;
+  return `${Math.round(value)}`;
 }
 
 /** Bar chart of the top 10 areas by median psf (latest period). */
@@ -44,14 +39,14 @@ export default function TopAreasChart({ data }: { data: AreaPsfPoint[] }) {
           height={74}
         />
         <YAxis
-          tickFormatter={compact}
+          tickFormatter={compactPsf}
           tick={{ fontSize: 11, fill: "#5D666D" }}
           tickLine={false}
           axisLine={false}
           width={44}
         />
         <Tooltip
-          contentStyle={tooltipStyle}
+          contentStyle={CHART_TOOLTIP_STYLE}
           cursor={{ fill: "rgba(168,139,99,0.08)" }}
           formatter={(v) => [`RM ${Number(v).toLocaleString("en-MY")} psf`, "Median psf"]}
         />

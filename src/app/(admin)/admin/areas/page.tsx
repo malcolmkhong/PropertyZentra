@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { AreasManager } from "./_components/areas-manager";
 import type { AreaListItem } from "./_components/areas-manager";
+import { PAGE_SIZE } from "./_components/areas-manager/areas-types";
 
 export const metadata: Metadata = {
   title: "Areas",
@@ -9,43 +10,41 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminAreasPage() {
-  const pageSize = 20;
-
   const [rows, total, states] = await Promise.all([
     db.area.findMany({
       orderBy: { name: "asc" },
-      take: pageSize,
+      take: PAGE_SIZE,
       include: { _count: { select: { properties: true } } },
     }),
     db.area.count(),
     db.area.findMany({ distinct: ["state"], orderBy: { state: "asc" }, select: { state: true } }),
   ]);
 
-  const items: AreaListItem[] = rows.map((r) => ({
-    id: r.id,
-    slug: r.slug,
-    name: r.name,
-    state: r.state,
-    city: r.city,
-    district: r.district,
-    postcode: r.postcode,
-    description: r.description,
-    latitude: r.latitude,
-    longitude: r.longitude,
-    image: r.image,
-    medianPrice: r.medianPrice,
-    medianPsf: r.medianPsf,
-    avgRentPsf: r.avgRentPsf,
-    rentalYield: r.rentalYield,
-    yoyGrowth: r.yoyGrowth,
-    volume12m: r.volume12m,
-    transit: r.transit,
-    education: r.education,
-    shopping: r.shopping,
-    healthcare: r.healthcare,
-    groceries: r.groceries,
-    parks: r.parks,
-    listingsCount: r._count.properties,
+  const items: AreaListItem[] = rows.map((area) => ({
+    id: area.id,
+    slug: area.slug,
+    name: area.name,
+    state: area.state,
+    city: area.city,
+    district: area.district,
+    postcode: area.postcode,
+    description: area.description,
+    latitude: area.latitude,
+    longitude: area.longitude,
+    image: area.image,
+    medianPrice: area.medianPrice,
+    medianPsf: area.medianPsf,
+    avgRentPsf: area.avgRentPsf,
+    rentalYield: area.rentalYield,
+    yoyGrowth: area.yoyGrowth,
+    volume12m: area.volume12m,
+    transit: area.transit,
+    education: area.education,
+    shopping: area.shopping,
+    healthcare: area.healthcare,
+    groceries: area.groceries,
+    parks: area.parks,
+    listingsCount: area._count.properties,
   }));
 
   return (
@@ -56,7 +55,7 @@ export default async function AdminAreasPage() {
           Manage area guides, amenities, coordinates and per-area market figures.
         </p>
       </div>
-      <AreasManager initialItems={items} initialTotal={total} states={states.map((s) => s.state)} />
+      <AreasManager initialItems={items} initialTotal={total} states={states.map((row) => row.state)} />
     </div>
   );
 }
