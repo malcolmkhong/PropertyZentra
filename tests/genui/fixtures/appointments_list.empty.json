@@ -1,0 +1,26 @@
+{
+  "tool": "appointments_list",
+  "args": {
+    "status": "DECLINED"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "No viewing requests with status Declined.",
+    "table": {
+      "columns": [
+        "Listing",
+        "Requester",
+        "Preferred at",
+        "Status"
+      ],
+      "rows": []
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "viewing",
+      "total": 0,
+      "rows": []
+    },
+    "link": "/account/viewings"
+  }
+}

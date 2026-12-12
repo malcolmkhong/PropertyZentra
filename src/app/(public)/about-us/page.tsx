@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import {
   ArrowRight,
   Bot,
@@ -22,7 +22,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "About RumahIQ",
+  title: "About Us",
   description:
     "RumahIQ is a research-first Malaysian subsale property platform: transacted-price context, area intelligence and verified market briefs with source attribution.",
   alternates: { canonical: "/about-us" },
@@ -30,9 +30,9 @@ export const metadata: Metadata = {
 
 // Team-role imagery (from the coordinator-approved image pool, pasted at build time)
 const TEAM_IMAGES = [
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/d9f837961f98.jpg",
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/3a929d194791.png",
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/8d8a9003b001.jpg",
+  "/uploads/seed/placeholder.webp",
+  "/uploads/seed/3a929d194791.png",
+  "/uploads/seed/8d8a9003b001.jpg",
 ];
 
 const TEAM_ROLES = [
@@ -222,14 +222,14 @@ export default async function AboutPage() {
       <Section title="Editorial principles" contentClassName="max-w-4xl">
         <div className="rounded-lg border bg-card p-6 shadow-sm">
           <div className="grid gap-6 sm:grid-cols-2">
-            {PRINCIPLES.map((p) => (
-              <div key={p.title} className="flex items-start gap-3.5">
+            {PRINCIPLES.map((principle) => (
+              <div key={principle.title} className="flex items-start gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-bronze-50">
-                  <p.icon className="h-5 w-5 text-bronze-dark" aria-hidden="true" />
+                  <principle.icon className="h-5 w-5 text-bronze-dark" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-serif text-sm font-semibold text-foreground">{p.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{p.description}</p>
+                  <h3 className="font-serif text-sm font-semibold text-foreground">{principle.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{principle.description}</p>
                 </div>
               </div>
             ))}

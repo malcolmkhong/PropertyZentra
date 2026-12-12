@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { AlertError, setSavedSearchAlerts } from "@/lib/services/alerts";
+import { SavedSearchError, createSavedSearch } from "@/lib/services/saved-searches";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -35,8 +37,10 @@ export async function GET() {
 }
 
 /**
- * POST /api/saved-searches  body: { name, query, alertsEnabled? }
- * query: JSON string of the search params object. 201 -> created item
+ * POST /api/saved-searches  body: { name?, query, alertsEnabled? }  (rules in src/lib/services/saved-searches.ts)
+ * query: the /properties filter params — a JSON string or an object; stored in the shared stored form.
+ * name: optional (a suggested name is used when missing); alertsEnabled defaults to true.
+ * 201 -> created item · 400 { error } · 409 { error, code: "DUPLICATE_SEARCH", existing: { id, name } } | { error, code: "SEARCH_LIMIT" }
  */
 export async function POST(req: NextRequest) {
   const { user, error } = await requireActiveUser();
@@ -46,43 +50,14 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return bad("Invalid request body.");
 
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    if (name.length < 2 || name.length > 80) return bad("Give the search a name (2-80 characters).");
-
-    if (typeof body.query !== "string" || !body.query.trim()) {
-      return bad("A search query is required.");
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(body.query);
-    } catch {
-      return bad("The search query must be valid JSON.");
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return bad("The search query must be a JSON object of search params.");
-    }
-    if (JSON.stringify(parsed).length > 2000) {
-      return bad("The search query is too large.");
-    }
-    const alertsEnabled = body.alertsEnabled === undefined ? false : body.alertsEnabled === true;
-    if (body.alertsEnabled !== undefined && typeof body.alertsEnabled !== "boolean") {
-      return bad("alertsEnabled must be true or false.");
-    }
-
     const owner = await resolveUser({ id: user.id, email: user.email });
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
 
-    const created = await db.savedSearch.create({
-      data: {
-        userId: owner.id,
-        name,
-        query: JSON.stringify(parsed),
-        alertsEnabled,
-      },
-    });
-
-    return NextResponse.json(created, { status: 201 });
+    return NextResponse.json(await createSavedSearch(owner.id, body), { status: 201 });
   } catch (e) {
+    if (e instanceof SavedSearchError) {
+      return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.existing ? { existing: e.existing } : {}) }, { status: e.status });
+    }
     console.error("[api/saved-searches] POST failed:", e);
     return NextResponse.json({ error: "Could not save this search." }, { status: 500 });
   }
@@ -100,23 +75,12 @@ export async function PATCH(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return bad("Invalid request body.");
 
-    const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (!id) return bad("id is required.");
-    if (typeof body.alertsEnabled !== "boolean") return bad("alertsEnabled must be true or false.");
-
     const owner = await resolveUser({ id: user.id, email: user.email });
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-
-    const existing = await db.savedSearch.findFirst({ where: { id, userId: owner.id }, select: { id: true } });
-    if (!existing) return NextResponse.json({ error: "Saved search not found." }, { status: 404 });
-
-    const updated = await db.savedSearch.update({
-      where: { id },
-      data: { alertsEnabled: body.alertsEnabled },
-    });
-
-    return NextResponse.json(updated);
+    // rules in src/lib/services/alerts.ts
+    return NextResponse.json(await setSavedSearchAlerts(owner.id, body));
   } catch (e) {
+    if (e instanceof AlertError) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error("[api/saved-searches] PATCH failed:", e);
     return NextResponse.json({ error: "Could not update this search." }, { status: 500 });
   }

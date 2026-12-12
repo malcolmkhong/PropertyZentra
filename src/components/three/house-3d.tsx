@@ -114,7 +114,7 @@ export default function House3D({
           <p className="text-[10px] uppercase tracking-wider text-white/60">Illustrative 3D model · {bedrooms} bedrooms</p>
         </div>
         <button
-          onClick={() => setRotate((r) => !r)}
+          onClick={() => setRotate((isRotating) => !isRotating)}
           className="absolute bottom-3 right-3 rounded-md border bg-card/95 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur transition-colors hover:bg-muted"
           aria-pressed={rotate}
         >

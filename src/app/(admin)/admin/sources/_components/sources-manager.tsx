@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   Database, ExternalLink, Loader2, Pencil, Plus, ShieldAlert,
@@ -17,13 +17,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/shared/empty-state";
-import { PageGuide } from "@/components/shared/page-guide";
-import { formatDateTime, timeAgo, labelize } from "@/lib/format";
+import { AI_PIPELINE_STEPS, PageGuide } from "@/components/shared/page-guide";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { formatDateTime, timeAgo, labelize } from "@/lib/core/format";
 
-export type SourceRow = {
+type SourceRow = {
   name: string;
   type: string;
   url: string;
+  feedUrl: string | null;
   method: string;
   accessLevel: string;
   status: string;
@@ -35,9 +37,11 @@ export type SourceRow = {
   createdAt: string;
 };
 
-const TYPES = ["GOVERNMENT", "PORTAL", "BANK", "NEWS"];
+const SOURCE_TYPES = ["GOVERNMENT", "PORTAL", "BANK", "NEWS"];
 const METHODS = ["RSS", "API", "CRAWL", "MANUAL"];
 const ACCESS_LEVELS = ["PUBLIC", "LICENSED", "RESTRICTED"];
+const STATUSES = ["ACTIVE", "INACTIVE", "BLOCKED"];
+const SOURCES_URL = "/api/admin/sources?pageSize=100";
 
 const ACCESS_BADGE: Record<string, string> = {
   PUBLIC: "border-emerald-600/40 text-emerald-700",
@@ -58,39 +62,42 @@ const TYPE_BADGE: Record<string, string> = {
   NEWS: "border-transparent bg-muted text-muted-foreground",
 };
 
-/** Source names can contain slashes/parentheses — double-encode for the path, pass ?name= as a safety net. */
+/** Source names can contain slashes/parentheses — double-encode them for the path segment. */
+function sourceSegment(name: string): string {
+  return encodeURIComponent(encodeURIComponent(name));
+}
+
+/** Item URL of one source; `?name=` is passed as a safety net for the double-encoded path. */
 function sourcePath(name: string): string {
-  return `/api/admin/sources/${encodeURIComponent(encodeURIComponent(name))}?name=${encodeURIComponent(name)}`;
+  return `/api/admin/sources/${sourceSegment(name)}?name=${encodeURIComponent(name)}`;
+}
+
+/** Reliability typed into the form as a whole percentage (0 when blank / not a number). */
+function reliabilityPercent(value: string): number {
+  return Math.round(Number(value) || 0);
 }
 
 /** Descriptive trust bands shown under the reliability slider. */
-function reliabilityBand(v: number): string {
-  if (v >= 90) return "Official / verified — top authority (e.g. NAPIC, BNM). Wins when sources disagree.";
-  if (v >= 70) return "High — trusted for market data and cited without extra cross-checks.";
-  if (v >= 40) return "Moderate — usable, but copilots cross-check it against higher-ranked sources.";
+function reliabilityBand(score: number): string {
+  if (score >= 90) return "Official / verified — top authority (e.g. NAPIC, BNM). Wins when sources disagree.";
+  if (score >= 70) return "High — trusted for market data and cited without extra cross-checks.";
+  if (score >= 40) return "Moderate — usable, but copilots cross-check it against higher-ranked sources.";
   return "Low — background context only; never the primary basis for a claim.";
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
 type FormState = {
-  name: string; url: string; type: string; method: string;
+  name: string; url: string; feedUrl: string; type: string; method: string;
   accessLevel: string; status: string; notes: string; reliability: string;
 };
 
 const EMPTY_FORM: FormState = {
-  name: "", url: "https://", type: "NEWS", method: "RSS",
+  name: "", url: "https://", feedUrl: "", type: "NEWS", method: "RSS",
   accessLevel: "PUBLIC", status: "ACTIVE", notes: "", reliability: "95",
 };
 
 function formFromRow(row: SourceRow): FormState {
   return {
-    name: row.name, url: row.url, type: row.type, method: row.method,
+    name: row.name, url: row.url, feedUrl: row.feedUrl ?? "", type: row.type, method: row.method,
     accessLevel: row.accessLevel, status: row.status, notes: row.notes ?? "", reliability: String(row.reliability),
   };
 }
@@ -100,22 +107,16 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
   const [editing, setEditing] = useState<"new" | SourceRow | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [checking, setChecking] = useState<string | null>(null);
-  const mounted = useRef(false);
+  const [checkingName, setCheckingName] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  async function load() {
     try {
-      const data = await apiJson<{ items: SourceRow[] }>("/api/admin/sources?pageSize=100");
+      const data = await apiJson<{ items: SourceRow[] }>(SOURCES_URL);
       setItems(data.items);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load sources");
+      toast.error(errorMessage(e, "Failed to load sources"));
     }
-  }, []);
-
-  useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    load();
-  }, [load]);
+  }
 
   function openNew() {
     setForm({ ...EMPTY_FORM });
@@ -128,12 +129,13 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
   }
 
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function save() {
     if (!form.name.trim()) { toast.error("Name is required"); return; }
     if (!form.url.trim().startsWith("https://")) { toast.error("URL must start with https://"); return; }
+    if (form.feedUrl.trim() && !form.feedUrl.trim().startsWith("https://")) { toast.error("Feed URL must be empty or start with https://"); return; }
     const reliability = Number(form.reliability);
     if (Number.isNaN(reliability) || reliability < 0 || reliability > 100) { toast.error("Reliability must be between 0 and 100"); return; }
     setSaving(true);
@@ -141,6 +143,7 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
       const payload = {
         name: form.name.trim(),
         url: form.url.trim(),
+        feedUrl: form.feedUrl.trim(),
         type: form.type,
         method: form.method,
         accessLevel: form.accessLevel,
@@ -153,12 +156,12 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
         toast.success(`Source created: ${payload.name}`);
       } else if (editing) {
         await apiJson(sourcePath(editing.name), { method: "PATCH", body: JSON.stringify(payload) });
-        toast.success(`Source updated: ${form.name.trim()}`);
+        toast.success(`Source updated: ${payload.name}`);
       }
       setEditing(null);
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Save failed");
+      toast.error(errorMessage(e, "Save failed"));
     } finally {
       setSaving(false);
     }
@@ -171,21 +174,21 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
-      setItems((list) => list.map((s) => (s.name === row.name ? { ...s, ...data.item } : s)));
+      setItems((list) => list.map((source) => (source.name === row.name ? { ...source, ...data.item } : source)));
       toast.success(`${row.name}: ${labelize(status)}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Status update failed");
+      toast.error(errorMessage(e, "Status update failed"));
     }
   }
 
   async function checkNow(row: SourceRow) {
-    setChecking(row.name);
+    setCheckingName(row.name);
     try {
       const data = await apiJson<{ ok: boolean; reachable: boolean; status: string }>(
-        `/api/admin/sources/${encodeURIComponent(encodeURIComponent(row.name))}/sync`,
+        `/api/admin/sources/${sourceSegment(row.name)}/sync`,
         { method: "POST" }
       );
-      const refreshed = await apiJson<{ items: SourceRow[] }>("/api/admin/sources?pageSize=100");
+      const refreshed = await apiJson<{ items: SourceRow[] }>(SOURCES_URL);
       setItems(refreshed.items);
       if (data.reachable) {
         toast.success(`Source check: ${row.name} — reachable`);
@@ -195,23 +198,24 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
         });
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Check failed");
+      toast.error(errorMessage(e, "Check failed"));
     } finally {
-      setChecking(null);
+      setCheckingName(null);
     }
   }
 
   const editingRow = editing && editing !== "new" ? editing : null;
+  const formReliability = reliabilityPercent(form.reliability);
 
   return (
     <div className="flex flex-col gap-4">
       <PageGuide
         storageKey="sources"
         step={1}
-        pipelineSteps={["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"]}
+        pipelineSteps={AI_PIPELINE_STEPS}
         intro="Research sources are the whitelist of websites the AI copilots may consult — you decide what the AI is allowed to read."
         entries={[
-          { q: "What does this page do?", a: "Register the publications, government portals and banks the research copilots trust. When a copilot searches the web, it prefers results from the sources marked Active here and counts every record it collects from them." },
+          { q: "What does this page do?", a: "Register the publications, government portals and banks the research copilots trust. When a copilot searches the web, it prefers results from the sources marked Active here and counts every record it collects from them. If the AI provider has no web search, the copilots read the Feed URL of each active source instead." },
           { q: "What do the access levels mean?", a: "Public — free to consult and automate collection. Licensed (e.g. BRICKZ.my) — allowed, but bulk retrieval requires an active subscription. Restricted (e.g. iProperty, PropertyGuru) — research targets only; automated access is never attempted without a signed data agreement." },
           { q: "Active / Inactive / Blocked?", a: "Active sources participate in automated research. Inactive is temporarily switched off (the Check now button also flips unreachable sources to Inactive automatically). Blocked means do not use at all." },
           { q: "Check now vs automatic?", a: "Check now pings the source URL immediately and records reachability. The research copilots also update 'Checked' and 'Records' naturally as part of their runs — a source that was never synced simply has not been consulted yet." },
@@ -281,6 +285,7 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="font-mono text-[10px]">{row.method}</Badge>
+                    {row.feedUrl && <p className="mt-0.5 text-[10px] text-muted-foreground" title={row.feedUrl}>feed set</p>}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={ACCESS_BADGE[row.accessLevel]}>{labelize(row.accessLevel)}</Badge>
@@ -289,7 +294,7 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                     <div className="flex items-center gap-2">
                       <Switch
                         checked={row.status === "ACTIVE"}
-                        onCheckedChange={(v) => toggleStatus(row, v)}
+                        onCheckedChange={(active) => toggleStatus(row, active)}
                         aria-label={`Toggle ${row.name} active state`}
                       />
                       <Badge variant="outline" className={STATUS_BADGE[row.status]}>{labelize(row.status)}</Badge>
@@ -306,8 +311,8 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                       <Button variant="outline" size="sm" className="h-8" onClick={() => openEdit(row)}>
                         <Pencil className="h-3.5 w-3.5" /> Edit
                       </Button>
-                      <Button variant="outline" size="sm" className="h-8" disabled={checking === row.name} onClick={() => checkNow(row)}>
-                        {checking === row.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      <Button variant="outline" size="sm" className="h-8" disabled={checkingName === row.name} onClick={() => checkNow(row)}>
+                        {checkingName === row.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                         Check now
                       </Button>
                     </div>
@@ -328,7 +333,7 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
       </Alert>
 
       {/* Editor dialog */}
-      <Dialog open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }}>
+      <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
         <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto scrollbar-thin">
           <DialogHeader>
             <DialogTitle className="font-serif">{editingRow ? `Edit source: ${editingRow.name}` : "New research source"}</DialogTitle>
@@ -346,47 +351,54 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
               <Input id="src-url" type="url" inputMode="url" value={form.url} onChange={(e) => setField("url", e.target.value)} className="font-mono text-xs" placeholder="https://..." />
               <p className="text-xs text-muted-foreground">Must start with https://</p>
             </div>
+            <div className="grid gap-1.5 md:col-span-2">
+              <Label htmlFor="src-feed">Feed URL</Label>
+              <Input id="src-feed" type="url" inputMode="url" value={form.feedUrl} onChange={(e) => setField("feedUrl", e.target.value)} className="font-mono text-xs" placeholder="https://... (RSS or Atom feed, optional)" />
+              <p className="text-xs text-muted-foreground">
+                The research copilots read this feed when the AI provider has no web search (or it is switched off). Leave empty if the site has no feed.
+              </p>
+            </div>
             <div className="grid gap-1.5">
               <Label htmlFor="src-type">Type</Label>
-              <Select value={form.type} onValueChange={(v) => setField("type", v)}>
+              <Select value={form.type} onValueChange={(value) => setField("type", value)}>
                 <SelectTrigger id="src-type" aria-label="Type"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>{labelize(t)}</SelectItem>
+                  {SOURCE_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>{labelize(type)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="src-method">Method</Label>
-              <Select value={form.method} onValueChange={(v) => setField("method", v)}>
+              <Select value={form.method} onValueChange={(value) => setField("method", value)}>
                 <SelectTrigger id="src-method" aria-label="Method"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {METHODS.map((m) => (
-                    <SelectItem key={m} value={m}>{m}</SelectItem>
+                  {METHODS.map((method) => (
+                    <SelectItem key={method} value={method}>{method}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="src-access">Access level</Label>
-              <Select value={form.accessLevel} onValueChange={(v) => setField("accessLevel", v)}>
+              <Select value={form.accessLevel} onValueChange={(value) => setField("accessLevel", value)}>
                 <SelectTrigger id="src-access" aria-label="Access level"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {ACCESS_LEVELS.map((a) => (
-                    <SelectItem key={a} value={a}>{labelize(a)}</SelectItem>
+                  {ACCESS_LEVELS.map((accessLevel) => (
+                    <SelectItem key={accessLevel} value={accessLevel}>{labelize(accessLevel)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="src-status">Status</Label>
-              <Select value={form.status} onValueChange={(v) => setField("status", v)}>
+              <Select value={form.status} onValueChange={(value) => setField("status", value)}>
                 <SelectTrigger id="src-status" aria-label="Status"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ACTIVE">Active</SelectItem>
-                  <SelectItem value="INACTIVE">Inactive</SelectItem>
-                  <SelectItem value="BLOCKED">Blocked</SelectItem>
+                  {STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>{labelize(status)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -394,7 +406,7 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
               <div className="flex items-center justify-between">
                 <Label htmlFor="src-reliability">Reliability</Label>
                 <span className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs tabular-nums">
-                  {Math.round(Number(form.reliability) || 0)}%
+                  {formReliability}%
                 </span>
               </div>
               <Slider
@@ -403,10 +415,10 @@ export function SourcesManager({ initialItems }: { initialItems: SourceRow[] }) 
                 min={0}
                 max={100}
                 step={1}
-                value={[Math.min(100, Math.max(0, Math.round(Number(form.reliability) || 0)))]}
-                onValueChange={(v) => setField("reliability", String(v[0] ?? 0))}
+                value={[Math.min(100, Math.max(0, formReliability))]}
+                onValueChange={(values) => setField("reliability", String(values[0] ?? 0))}
               />
-              <p className="text-xs text-muted-foreground">{reliabilityBand(Math.round(Number(form.reliability) || 0))}</p>
+              <p className="text-xs text-muted-foreground">{reliabilityBand(formReliability)}</p>
             </div>
             <div className="grid gap-1.5 md:col-span-2">
               <Label htmlFor="src-notes">Notes</Label>

@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { formatRM } from "@/lib/format";
+import { formatRM } from "@/lib/core/format";
 import { CalcCard, PriceInput, ResultRow } from "./calc-card";
-import { SliderField } from "./slider-field";
+import { SliderField } from "@/components/public/slider-field";
 
 const AppreciationChart = dynamic(() => import("./appreciation-chart"), {
   ssr: false,
@@ -19,8 +19,8 @@ export default function CapitalAppreciation() {
 
   const data = useMemo(() => {
     const points: { year: number; value: number }[] = [];
-    for (let y = 0; y <= years; y++) {
-      points.push({ year: y, value: price * Math.pow(1 + growth / 100, y) });
+    for (let year = 0; year <= years; year++) {
+      points.push({ year, value: price * Math.pow(1 + growth / 100, year) });
     }
     return points;
   }, [price, growth, years]);

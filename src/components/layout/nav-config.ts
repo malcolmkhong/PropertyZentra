@@ -6,7 +6,6 @@ import {
   Landmark,
   Mail,
   Map,
-  MapPin,
   Newspaper,
   Percent,
   Scale,
@@ -17,23 +16,6 @@ import {
 } from "lucide-react";
 
 export type NavItem = { label: string; href: string };
-
-/** Full flat list — kept for footer / sitemap reuse */
-export const MAIN_NAV: NavItem[] = [
-  { label: "Home", href: "/" },
-  { label: "Buy Property", href: "/properties" },
-  { label: "Explore Areas", href: "/areas" },
-  { label: "Projects", href: "/projects" },
-  { label: "Market Intelligence", href: "/market-intelligence" },
-  { label: "Home Loan", href: "/home-loan" },
-  { label: "Banking", href: "/banking" },
-  { label: "Investment Tools", href: "/investment" },
-  { label: "News", href: "/news" },
-  { label: "Blog", href: "/blog" },
-  { label: "About Us", href: "/about-us" },
-  { label: "Contact Us", href: "/contact-us" },
-  { label: "Find Agents", href: "/agents" },
-];
 
 export const POPULAR_AREA_LINKS: NavItem[] = [
   { label: "KLCC", href: "/areas/klcc" },

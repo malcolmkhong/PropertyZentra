@@ -8,14 +8,15 @@
  *
  * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost,
  * duration, errors). Provider differences are isolated to the two wire
- * adapters (OpenAI chat-completions / Anthropic messages) plus the built-in
- * sandbox SDK adapter; all of them read their configuration exclusively from
- * the provider registry (src/lib/ai-providers.ts) and platform settings.
+ * adapters in ./adapters (OpenAI chat-completions / Anthropic messages); both
+ * read their configuration exclusively from the provider registry
+ * (src/lib/ai/providers) and platform settings. There is no implicit
+ * built-in provider: an unconfigured platform fails with a message that
+ * points the admin to Admin → Settings → AI provider.
  */
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import {
-  BUILTIN_DEFAULT_MODEL,
-  DEFAULT_AI_PROVIDER,
+  AI_SETTINGS_LOCATION,
   estimateAiCost,
   pricingFromCache,
   resolveAiFlavor,
@@ -23,7 +24,7 @@ import {
   type AiModelInfo,
   type AiModelsCache,
   type AiProviderPreset,
-} from "@/lib/ai-providers";
+} from "@/lib/ai/providers";
 import {
   persistProviderConfigFile,
   recordProviderConnection,
@@ -32,21 +33,28 @@ import {
   type ProviderConnectionStatus,
 } from "@/lib/ai/provider-config";
 import { listProviderModels, type ProviderErrorKind } from "@/lib/ai/model-discovery";
-import ZAI from "z-ai-web-dev-sdk";
-
-type ZAIInstance = Awaited<ReturnType<typeof ZAI.create>>;
-
-const g = globalThis as unknown as { __rumahiqZai?: ZAIInstance };
-
-/** Shared sandbox SDK instance (also used by the research pipeline) */
-export async function getZAI(): Promise<ZAIInstance> {
-  if (!g.__rumahiqZai) g.__rumahiqZai = await ZAI.create();
-  return g.__rumahiqZai;
-}
+import { openaiAdapter } from "@/lib/ai/adapters/openai";
+import { anthropicAdapter } from "@/lib/ai/adapters/anthropic";
+import { errorMessage } from "@/lib/core/api-client";
+import { parseObj } from "@/lib/core/format";
+import { gatewayBaseUrl } from "@/lib/ai/gateway";
 
 // ---------------------------------------------------------------------------
 // Configuration resolution
 // ---------------------------------------------------------------------------
+
+export type AiRuntimeMode = "auto" | "gateway" | "dev-direct";
+
+/** Production always uses Cloudflare AI Gateway. Direct provider calls are dev/test only. */
+export function aiRuntimeMode(): AiRuntimeMode {
+  if (process.env.NODE_ENV === "production") return "gateway";
+  const mode = (process.env.AI_RUNTIME_MODE ?? "").trim().toLowerCase();
+  return mode === "gateway" || mode === "dev-direct" ? mode : "dev-direct";
+}
+
+export function isGatewayRuntime(): boolean {
+  return aiRuntimeMode() === "gateway";
+}
 
 export type AiRuntimeConfig = {
   preset: AiProviderPreset;
@@ -58,30 +66,48 @@ export type AiRuntimeConfig = {
   modelsCache: AiModelsCache;
   ready: boolean;
   missing: string[];
+  runtimeMode: AiRuntimeMode;
 };
 
-export async function readAiConfig(): Promise<AiRuntimeConfig> {
-  const rt = await resolveProviderRuntime();
-  const preset = rt.preset;
-  const flavor: AiFlavor = preset.isBuiltin ? "openai" : resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
-  const model = rt.selectedModel || (preset.isBuiltin ? BUILTIN_DEFAULT_MODEL : "");
+/**
+ * The runtime configuration of the selected provider, or of `providerId` (an assistant may use a
+ * model of any provider with a saved key: that provider's own key, base URL and model cache).
+ */
+export async function readAiConfig(providerId?: string): Promise<AiRuntimeConfig> {
+  const runtime = await resolveProviderRuntime(providerId);
+  const preset = runtime.preset;
+  const flavor: AiFlavor = resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
+  const model = runtime.selectedModel;
 
   const missing: string[] = [];
-  if (preset.requiresApiKey && !rt.apiKey) missing.push("API key");
-  if (preset.requiresBaseUrl && !rt.baseUrl) missing.push("Base URL");
-  if (!model) missing.push("Model");
+  if (!runtime.providerSelected) {
+    // Nothing (or an unsupported legacy value) is saved — the other checks
+    // would describe the placeholder preset, not a real choice.
+    missing.push("Provider");
+  } else {
+    if (preset.requiresApiKey && !runtime.apiKey) missing.push("API key");
+    if (preset.requiresBaseUrl && !runtime.baseUrl) missing.push("Base URL");
+    if (!model) missing.push("Model");
+  }
 
   return {
     preset,
     flavor,
-    apiKey: rt.apiKey,
-    baseUrl: rt.baseUrl,
+    apiKey: runtime.apiKey,
+    baseUrl: runtime.baseUrl,
     model,
     network: (await getSetting("aiNetworkAccess")) === "true" && preset.capabilities.network,
-    modelsCache: rt.modelsCache,
-    ready: missing.length === 0,
+    modelsCache: runtime.modelsCache,
+    ready: missing.length === 0 && (isGatewayRuntime() ? Boolean(gatewayBaseUrl(flavor)) : true),
     missing,
+    runtimeMode: aiRuntimeMode(),
   };
+}
+
+function withGatewayBaseUrl(config: AiRuntimeConfig): AiRuntimeConfig {
+  const base = gatewayBaseUrl(config.flavor);
+  if (!base) return config;
+  return { ...config, baseUrl: base };
 }
 
 async function getSetting(key: string): Promise<string> {
@@ -97,7 +123,8 @@ type UsageLogInput = {
   cfg: AiRuntimeConfig;
   model: string;
   operation: string;
-  status: "SUCCESS" | "ERROR";
+  /** CANCELLED: the user stopped the chat turn while this call was running (not a provider error, NEW7) */
+  status: "SUCCESS" | "ERROR" | "CANCELLED";
   promptTokens?: number | null;
   completionTokens?: number | null;
   tokensEstimated?: boolean;
@@ -106,17 +133,19 @@ type UsageLogInput = {
   durationMs?: number | null;
   errorMessage?: string | null;
   meta?: Record<string, unknown>;
+  usageContext?: UsageContext;
 };
 
-async function logUsage(input: UsageLogInput): Promise<void> {
+/** Writes one ledger row; returns its id (null when the write failed — never fatal). */
+async function logUsage(input: UsageLogInput): Promise<string | null> {
   const prompt = input.promptTokens ?? null;
   const completion = input.completionTokens ?? null;
   try {
-    await db.aiUsageLog.create({
+    const row = await db.aiUsageLog.create({
       data: {
         providerId: input.cfg.preset.id,
         providerLabel: input.cfg.preset.vendor,
-        flavor: input.cfg.preset.isBuiltin ? "builtin" : input.cfg.flavor,
+        flavor: input.cfg.flavor,
         model: input.model,
         operation: input.operation,
         status: input.status,
@@ -130,23 +159,59 @@ async function logUsage(input: UsageLogInput): Promise<void> {
         durationMs: input.durationMs ?? null,
         errorMessage: input.errorMessage ?? null,
         meta: input.meta ? JSON.stringify(input.meta) : null,
+        assistant: input.usageContext?.assistant ?? null,
+        chatSessionId: input.usageContext?.chatSessionId ?? null,
+        userId: input.usageContext?.userId ?? null,
       },
+      select: { id: true },
     });
+    return row.id;
   } catch (e) {
     console.error("[AI runtime] failed to write usage log", e);
+    return null;
   }
 }
 
-const estTokens = (text: string): number => Math.ceil((text ?? "").length / 4);
+/** One completion's ledger row and its token count (a chat turn collects these). */
+export type UsageLogRef = { id: string; tokens: number };
+
+/**
+ * Write the credits a chat reply was charged onto its ledger rows (meta.creditsSen), split by
+ * tokens so the rows add up to the charge exactly (largest remainder). Never fatal.
+ */
+export async function recordUsageCredits(rows: UsageLogRef[], creditsSen: number, senPer1k: number): Promise<void> {
+  if (rows.length === 0 || creditsSen <= 0) return;
+  const totalTokens = rows.reduce((sum, row) => sum + row.tokens, 0);
+  const shares = rows.map((row) => (totalTokens > 0 ? (row.tokens / totalTokens) * creditsSen : creditsSen / rows.length));
+  const allocated = shares.map(Math.floor);
+  let rest = creditsSen - allocated.reduce((sum, sen) => sum + sen, 0);
+  for (const index of shares.map((share, i) => [share - Math.floor(share), i] as const).sort((a, b) => b[0] - a[0]).map(([, i]) => i)) {
+    if (rest <= 0) break;
+    allocated[index] += 1;
+    rest -= 1;
+  }
+  try {
+    const stored = await db.aiUsageLog.findMany({ where: { id: { in: rows.map((row) => row.id) } }, select: { id: true, meta: true } });
+    for (const row of stored) {
+      const meta = parseObj<Record<string, unknown>>(row.meta, {});
+      const creditsForRow = allocated[rows.findIndex((r) => r.id === row.id)] ?? 0;
+      await db.aiUsageLog.update({ where: { id: row.id }, data: { meta: JSON.stringify({ ...meta, creditsSen: creditsForRow, creditSenPer1k: senPer1k }) } });
+    }
+  } catch (e) {
+    console.error("[AI runtime] failed to record credits on the usage log", e);
+  }
+}
 
 // ---------------------------------------------------------------------------
-// Wire adapters
+// Completion result types (shared with the adapters)
 // ---------------------------------------------------------------------------
 
 export type AiCompletionUsage = {
   promptTokens: number;
   completionTokens: number;
   estimated: boolean;
+  /** prompt tokens the provider read from its prompt cache (part of promptTokens; absent when not reported) */
+  cachedTokens?: number;
 };
 
 export type AiCompletionResult = {
@@ -158,177 +223,37 @@ export type AiCompletionResult = {
   providerId: string;
   providerLabel: string;
   latencyMs: number;
+  /** provider-native reasoning (reasoning_content, think blocks, thinking blocks), when returned */
+  reasoning?: string;
+  /** the usage-ledger row of this call (null when it could not be written) */
+  usageLogId: string | null;
 };
 
-type ChatMessageInput = { role: "user" | "assistant"; content: string };
-
-type AdapterArgs = {
-  cfg: AiRuntimeConfig;
-  system: string;
-  prompt: string;
-  /** full conversation (chat dock); when provided, adapters use it instead of system+prompt */
-  messages?: ChatMessageInput[];
-  maxTokens?: number;
-  temperature?: number;
-  network: boolean;
-};
-
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 120_000): Promise<Response> {
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(t);
-  }
+/**
+ * The platform is not set up for AI (no provider, key or model). Its message is written for people
+ * and says where to fix it, so callers show it as is and do not retry.
+ */
+export class AiSetupError extends Error {
+  override name = "AiSetupError";
 }
 
-function readApiError(body: unknown, status: number): string {
-  if (body && typeof body === "object") {
-    const b = body as { error?: unknown; message?: unknown };
-    if (typeof b.error === "string") return b.error;
-    if (typeof b.message === "string") return b.message;
-    if (b.error && typeof b.error === "object") {
-      const e = b.error as { message?: unknown };
-      if (typeof e.message === "string") return e.message;
-    }
-  }
-  return `Provider returned HTTP ${status}`;
+/** True for an AiSetupError (also when it crossed a module-instance boundary, where instanceof fails). */
+export function isAiSetupError(error: unknown): error is AiSetupError {
+  return error instanceof AiSetupError || (error instanceof Error && error.name === "AiSetupError");
 }
 
-/** OpenAI chat-completions wire protocol (also used by OpenRouter, DeepSeek, MiniMax...) */
-async function openaiAdapter(args: AdapterArgs): Promise<{ text: string; usage: AiCompletionUsage }> {
-  const { cfg, system, prompt, maxTokens, temperature, network, messages } = args;
-  if (!cfg.baseUrl) throw new Error("Base URL is not configured for this provider");
-
-  const model = network && cfg.preset.id === "openrouter" ? `${cfg.model}:online` : cfg.model;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${cfg.apiKey || "sk-no-key-required"}`,
-  };
-  if (cfg.preset.id === "openrouter") {
-    headers["HTTP-Referer"] = "https://rumahiq.local";
-    headers["X-Title"] = "RumahIQ";
+/**
+ * Human-readable setup error. Shown to admins (copilot runs, test connection)
+ * and to chat users, so it names WHAT is missing and WHERE to fix it.
+ */
+export function describeAiSetupProblem(cfg: Pick<AiRuntimeConfig, "missing" | "preset" | "runtimeMode" | "flavor">): string {
+  if (cfg.missing.includes("Provider")) {
+    return `The AI assistant is not set up yet — no AI provider has been chosen. An admin can choose one in ${AI_SETTINGS_LOCATION}.`;
   }
-
-  const body: Record<string, unknown> = {
-    model,
-    messages: messages ?? [
-      { role: "system", content: system },
-      { role: "user", content: prompt },
-    ],
-  };
-  if (typeof maxTokens === "number" && maxTokens > 0) body.max_tokens = maxTokens;
-  if (typeof temperature === "number") body.temperature = temperature;
-
-  const url = `${cfg.baseUrl}/${cfg.preset.chatPath.replace(/^\/+/, "")}`;
-  const started = Date.now();
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, { method: "POST", headers, body: JSON.stringify(body) });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "network error";
-    throw new Error(`Could not reach ${url} — ${msg}`);
+  if (cfg.runtimeMode === "gateway" && !gatewayBaseUrl(cfg.flavor)) {
+    return "The AI assistant is not set up yet — Cloudflare AI Gateway is not configured. Set CLOUDFLARE_AI_GATEWAY_BASE_URL on the server.";
   }
-  const latencyMs = Date.now() - started;
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(`${cfg.preset.vendor} request failed (HTTP ${res.status}): ${readApiError(json, res.status)}`);
-  }
-  const data = json as {
-    choices?: { message?: { content?: string | null } }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
-  };
-  const text = data.choices?.[0]?.message?.content ?? "";
-  if (!text) throw new Error(`${cfg.preset.vendor} returned an empty completion`);
-  return {
-    text,
-    usage: {
-      promptTokens: data.usage?.prompt_tokens ?? estTokens(system + prompt),
-      completionTokens: data.usage?.completion_tokens ?? estTokens(text),
-      estimated: !data.usage,
-    },
-  };
-}
-
-/** Anthropic messages wire protocol */
-async function anthropicAdapter(args: AdapterArgs): Promise<{ text: string; usage: AiCompletionUsage }> {
-  const { cfg, system, prompt, maxTokens, network, messages } = args;
-  if (!cfg.baseUrl) throw new Error("Base URL is not configured for this provider");
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "x-api-key": cfg.apiKey,
-    "anthropic-version": "2023-06-01",
-  };
-
-  const body: Record<string, unknown> = {
-    model: cfg.model,
-    max_tokens: typeof maxTokens === "number" && maxTokens > 0 ? maxTokens : 2048,
-    system,
-    messages: messages ?? [{ role: "user", content: prompt }],
-  };
-  if (network) {
-    // Anthropic server-side web search tool — the model can query the live web
-    body.tools = [{ type: "web_search_20250305", name: "web_search" }];
-  }
-
-  const url = `${cfg.baseUrl}/${cfg.preset.chatPath.replace(/^\/+/, "")}`;
-  const started = Date.now();
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, { method: "POST", headers, body: JSON.stringify(body) });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "network error";
-    throw new Error(`Could not reach ${url} — ${msg}`);
-  }
-  const latencyMs = Date.now() - started;
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new Error(`${cfg.preset.vendor} request failed (HTTP ${res.status}): ${readApiError(json, res.status)}`);
-  }
-  const data = json as {
-    content?: { type?: string; text?: string }[];
-    usage?: { input_tokens?: number; output_tokens?: number };
-  };
-  const text = (data.content ?? [])
-    .filter((c) => c?.type === "text" && typeof c.text === "string")
-    .map((c) => c.text)
-    .join("\n")
-    .trim();
-  if (!text) throw new Error(`${cfg.preset.vendor} returned an empty completion`);
-  return {
-    text,
-    usage: {
-      promptTokens: data.usage?.input_tokens ?? estTokens(system + prompt),
-      completionTokens: data.usage?.output_tokens ?? estTokens(text),
-      estimated: !data.usage,
-    },
-  };
-}
-
-/** Built-in sandbox SDK adapter (no external account; usage estimated) */
-async function builtinAdapter(args: Pick<AdapterArgs, "system" | "prompt" | "messages">): Promise<{ text: string; usage: AiCompletionUsage }> {
-  const zai = await getZAI();
-  const completion = await zai.chat.completions.create({
-    messages: args.messages
-      ? [{ role: "assistant", content: args.system }, ...args.messages]
-      : [
-          { role: "assistant", content: args.system },
-          { role: "user", content: args.prompt },
-        ],
-    thinking: { type: "disabled" },
-  });
-  const text = completion.choices[0]?.message?.content ?? "";
-  if (!text) throw new Error("Built-in model returned an empty completion");
-  return {
-    text,
-    usage: {
-      promptTokens: estTokens(args.system + args.prompt),
-      completionTokens: estTokens(text),
-      estimated: true,
-    },
-  };
+  return `The AI provider (${cfg.preset.vendor}) is not fully set up — missing: ${cfg.missing.join(", ")}. An admin can complete it in ${AI_SETTINGS_LOCATION}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,35 +271,60 @@ export type RunAiCompletionOptions = {
   temperature?: number;
   /** allow web access for providers that support it (ignored otherwise) */
   network?: boolean;
+  /** copilot that made the call — recorded in the ledger meta */
   agentKey?: string;
+  /** per-copilot / per-assistant model override; empty → the provider's selected model */
+  model?: string;
+  /** provider of the model override (an assistant's model may belong to another provider); empty → the selected provider */
+  provider?: string;
+  /** chat linkage recorded in the ledger (columns + meta): which assistant, conversation and account the call was for */
+  usageContext?: UsageContext;
+  /** aborts the provider request (the user stopped the chat turn); an aborted call has no usage */
+  signal?: AbortSignal;
+  /** receives the model's reasoning while it is generated (OpenAI-compatible providers stream the reply for it) */
+  onReasoningDelta?: (text: string) => void;
 };
+
+/** Chat linkage of a ledger row (AiUsageLog.assistant / chatSessionId / userId). */
+export type UsageContext = { assistant?: string; chatSessionId?: string; userId?: string };
 
 /**
  * Run one chat completion through the centrally configured provider and
  * record usage/tokens/cost in the ledger. Throws a descriptive error on
- * failure (an ERROR ledger row is written before rethrowing).
+ * failure (an ERROR ledger row is written before rethrowing; a call the user stopped is written as CANCELLED).
  */
 export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiCompletionResult> {
-  const cfg = await readAiConfig();
-  const model = cfg.model || "(unconfigured)";
+  const config = await readAiConfig(opts.provider?.trim() || undefined);
+  const modelOverride = (opts.model ?? "").trim();
+  if (modelOverride) {
+    // The adapters send config.model — an explicit override satisfies the "Model" requirement
+    config.model = modelOverride;
+    config.missing = config.missing.filter((m) => m !== "Model");
+    config.ready = config.missing.length === 0;
+  }
+  const model = config.model || "(unconfigured)";
   const started = Date.now();
   try {
-    if (!cfg.ready) {
-      throw new Error(`AI provider is not configured — missing: ${cfg.missing.join(", ")} (Admin → Settings → AI provider)`);
+    const effectiveCfg = isGatewayRuntime() ? withGatewayBaseUrl(config) : config;
+    if (!config.ready) {
+      throw new AiSetupError(describeAiSetupProblem(config));
     }
-    let text: string;
-    let usage: AiCompletionUsage;
-    if (cfg.preset.isBuiltin) {
-      ({ text, usage } = await builtinAdapter({ system: opts.system, prompt: opts.prompt, messages: opts.messages }));
-    } else if (cfg.flavor === "anthropic") {
-      ({ text, usage } = await anthropicAdapter({ cfg, system: opts.system, prompt: opts.prompt, messages: opts.messages, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
-    } else {
-      ({ text, usage } = await openaiAdapter({ cfg, system: opts.system, prompt: opts.prompt, messages: opts.messages, maxTokens: opts.maxTokens, temperature: opts.temperature, network: opts.network === true && cfg.network }));
-    }
+    const adapter = effectiveCfg.flavor === "anthropic" ? anthropicAdapter : openaiAdapter;
+    const { text, usage, reasoning } = await adapter({
+      cfg: effectiveCfg,
+      system: opts.system,
+      prompt: opts.prompt,
+      messages: opts.messages,
+      maxTokens: opts.maxTokens,
+      temperature: opts.temperature,
+      network: opts.network === true && config.network,
+      signal: opts.signal,
+      onReasoningDelta: opts.onReasoningDelta,
+    });
     const latencyMs = Date.now() - started;
-    const cost = estimateAiCost(model, usage.promptTokens, usage.completionTokens, pricingFromCache(cfg.modelsCache));
-    await logUsage({
-      cfg,
+    const cost = estimateAiCost(model, usage.promptTokens, usage.completionTokens, pricingFromCache(config.modelsCache));
+    const usageLogId = await logUsage({
+      cfg: config,
       model,
       operation: opts.operation,
       status: "SUCCESS",
@@ -384,27 +334,32 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       costUsd: cost.costUsd,
       pricingKnown: cost.pricingKnown,
       durationMs: latencyMs,
-      meta: { pricingSource: cost.source, networkRequested: opts.network === true },
+      meta: { pricingSource: cost.source, networkRequested: opts.network === true, agentKey: opts.agentKey ?? null, modelOverride: modelOverride || null, ...(usage.cachedTokens !== undefined ? { cachedTokens: usage.cachedTokens } : {}), ...opts.usageContext },
+      usageContext: opts.usageContext,
     });
     return {
       text,
-      usage: { promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, estimated: usage.estimated },
+      usage: { promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, estimated: usage.estimated, ...(usage.cachedTokens !== undefined ? { cachedTokens: usage.cachedTokens } : {}) },
       costUsd: cost.costUsd,
       pricingKnown: cost.pricingKnown,
       model,
-      providerId: cfg.preset.id,
-      providerLabel: cfg.preset.vendor,
+      providerId: config.preset.id,
+      providerLabel: config.preset.vendor,
       latencyMs,
+      reasoning,
+      usageLogId,
     };
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Unknown provider error";
+    const message = errorMessage(e, "Unknown provider error");
     await logUsage({
-      cfg,
+      cfg: config,
       model,
       operation: opts.operation,
-      status: "ERROR",
+      status: opts.signal?.aborted ? "CANCELLED" : "ERROR",
       durationMs: Date.now() - started,
       errorMessage: message.slice(0, 500),
+      meta: { agentKey: opts.agentKey ?? null, modelOverride: modelOverride || null, ...opts.usageContext },
+      usageContext: opts.usageContext,
     });
     throw e;
   }
@@ -425,26 +380,26 @@ export type SyncModelsResult =
  * success → connected, auth failure → invalid_key, anything else → error.
  */
 export async function syncAiModels(providerId?: string): Promise<SyncModelsResult> {
-  const rt = await resolveProviderRuntime(providerId);
-  const preset = rt.preset;
-  const flavor: AiFlavor = preset.isBuiltin ? "openai" : resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
+  const runtime = await resolveProviderRuntime(providerId);
+  const preset = runtime.preset;
+  const flavor: AiFlavor = resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
 
-  const result = await listProviderModels({ preset, flavor, apiKey: rt.apiKey, baseUrl: rt.baseUrl ?? "" });
+  const result = await listProviderModels({ preset, flavor, apiKey: runtime.apiKey, baseUrl: runtime.baseUrl ?? "" });
   if (!result.ok) {
     const status: ProviderConnectionStatus =
-      result.kind === "auth" ? "invalid_key" : result.kind === "config" ? rt.entry.connection.status : "error";
+      result.kind === "auth" ? "invalid_key" : result.kind === "config" ? runtime.entry.connection.status : "error";
     if (result.kind !== "config") await recordProviderConnection(preset.id, status, result.message);
     return { ok: false, kind: result.kind, error: result.message };
   }
 
-  rt.entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
-  setConnection(rt.entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
-  await persistProviderConfigFile(rt.file);
+  runtime.entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
+  setConnection(runtime.entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
+  await persistProviderConfigFile(runtime.file);
 
   // Mirror the cache into the legacy global row when this is the selected
   // provider, so older readers keep working (the store remains the truth).
   const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
-  if ((selectedRow?.value ?? DEFAULT_AI_PROVIDER) === preset.id) {
+  if (selectedRow?.value === preset.id) {
     const mirror = JSON.stringify({ syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", providerId: preset.id, models: result.models });
     await db.setting.upsert({
       where: { key: "aiModelsCache" },
@@ -476,7 +431,7 @@ export type TestConnectionResult =
 
 /** End-to-end health check: configure → generate → usage → cost, one tiny call */
 export async function testAiConnection(): Promise<TestConnectionResult> {
-  const cfg = await readAiConfig();
+  const config = await readAiConfig();
   try {
     const result = await runAiCompletion({
       system: "You are a connectivity probe. Reply with exactly: OK",
@@ -487,8 +442,8 @@ export async function testAiConnection(): Promise<TestConnectionResult> {
     });
     return {
       ok: true,
-      providerId: cfg.preset.id,
-      providerLabel: cfg.preset.vendor,
+      providerId: config.preset.id,
+      providerLabel: config.preset.vendor,
       model: result.model,
       text: result.text.trim().slice(0, 120),
       latencyMs: result.latencyMs,
@@ -501,9 +456,9 @@ export async function testAiConnection(): Promise<TestConnectionResult> {
   } catch (e) {
     return {
       ok: false,
-      providerId: cfg.preset.id,
-      providerLabel: cfg.preset.vendor,
-      error: e instanceof Error ? e.message : "Unknown provider error",
+      providerId: config.preset.id,
+      providerLabel: config.preset.vendor,
+      error: errorMessage(e, "Unknown provider error"),
     };
   }
 }

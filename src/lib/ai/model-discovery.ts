@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/core/api-client";
 /**
  * Server-only model discovery against provider APIs.
  *
@@ -18,7 +19,7 @@ import {
   type AiFlavor,
   type AiModelInfo,
   type AiProviderPreset,
-} from "@/lib/ai-providers";
+} from "@/lib/ai/providers";
 
 export type ProviderErrorKind =
   | "config" // local configuration incomplete (no key / no base url / endpoint unsupported)
@@ -37,32 +38,22 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(t));
+  const abortTimer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(abortTimer));
 }
 
 function readApiError(body: unknown, status: number): string {
   if (body && typeof body === "object") {
-    const b = body as { error?: unknown; message?: unknown };
-    if (typeof b.error === "string") return b.error;
-    if (typeof b.message === "string") return b.message;
-    if (b.error && typeof b.error === "object") {
-      const e = b.error as { message?: unknown; type?: unknown };
-      if (typeof e.message === "string") return e.message;
-      if (typeof e.type === "string") return e.type;
+    const errorBody = body as { error?: unknown; message?: unknown };
+    if (typeof errorBody.error === "string") return errorBody.error;
+    if (typeof errorBody.message === "string") return errorBody.message;
+    if (errorBody.error && typeof errorBody.error === "object") {
+      const errorField = errorBody.error as { message?: unknown; type?: unknown };
+      if (typeof errorField.message === "string") return errorField.message;
+      if (typeof errorField.type === "string") return errorField.type;
     }
   }
   return `HTTP ${status}`;
-}
-
-/** Classify a thrown error message (adapter errors embed the HTTP status) */
-export function classifyProviderErrorMessage(message: string): ProviderErrorKind {
-  if (/\bHTTP 401\b/.test(message)) return "auth";
-  if (/\bHTTP 403\b/.test(message)) return "permission";
-  if (/\bHTTP 429\b/.test(message)) return "rate_limit";
-  if (/HTTP 5\d\d/.test(message)) return "server";
-  if (/Could not reach|network|ENOTFOUND|ECONNREFUSED|timed out|timeout|aborted/i.test(message)) return "network";
-  return "request";
 }
 
 function classifyHttpError(status: number, detail: string): { kind: ProviderErrorKind; message: string } {
@@ -154,7 +145,7 @@ async function fetchOnePage(
     res = await fetchWithTimeout(url, { method: "GET", headers });
   } catch (e) {
     const aborted = e instanceof Error && (e.name === "AbortError" || /aborted/i.test(e.message));
-    const msg = e instanceof Error ? e.message : "network error";
+    const msg = errorMessage(e, "network error");
     return {
       ok: false,
       kind: "network",
@@ -165,24 +156,24 @@ async function fetchOnePage(
   }
   const json: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const c = classifyHttpError(res.status, readApiError(json, res.status));
+    const classified = classifyHttpError(res.status, readApiError(json, res.status));
     // One automatic retry for transient problems (rate limit / outage)
-    if (c.kind === "rate_limit" || c.kind === "server") {
+    if (classified.kind === "rate_limit" || classified.kind === "server") {
       await new Promise((r) => setTimeout(r, 900));
       let retryRes: Response;
       try {
         retryRes = await fetchWithTimeout(url, { method: "GET", headers });
       } catch {
-        return { ok: false, kind: c.kind, message: c.message };
+        return { ok: false, kind: classified.kind, message: classified.message };
       }
       const retryJson: unknown = await retryRes.json().catch(() => null);
       if (!retryRes.ok) {
-        const rc = classifyHttpError(retryRes.status, readApiError(retryJson, retryRes.status));
-        return { ok: false, kind: rc.kind, message: rc.message };
+        const retryClassified = classifyHttpError(retryRes.status, readApiError(retryJson, retryRes.status));
+        return { ok: false, kind: retryClassified.kind, message: retryClassified.message };
       }
       return { ok: true, json: retryJson };
     }
-    return { ok: false, kind: c.kind, message: c.message };
+    return { ok: false, kind: classified.kind, message: classified.message };
   }
   return { ok: true, json };
 }
@@ -202,8 +193,8 @@ export async function listProviderModels(args: {
   baseUrl: string;
 }): Promise<DiscoveryResult> {
   const { preset, flavor, apiKey, baseUrl } = args;
-  if (preset.isBuiltin || preset.discovery === "static") {
-    // Platform-built-in provider: the fixed model is the platform itself, not a hardcoded catalogue
+  if (preset.discovery === "static") {
+    // Fixed catalogue declared in the registry (no listing API to call)
     const models = preset.knownModels.map((m) => ({ ...m, capabilities: m.capabilities ?? (["text"] as const) }));
     return { ok: true, models, fetchedAt: new Date().toISOString(), pages: 0 };
   }

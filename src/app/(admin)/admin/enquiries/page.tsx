@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { EnquiriesManager } from "./_components/enquiries-manager";
 
 export const metadata: Metadata = { title: "Enquiries & Complaints" };

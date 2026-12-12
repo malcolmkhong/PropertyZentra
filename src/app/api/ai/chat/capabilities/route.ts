@@ -1,47 +1,79 @@
-import { NextResponse } from "next/server";
-import { requireActiveUser } from "@/lib/session";
+import { NextRequest, NextResponse } from "next/server";
+import { requireActiveUser } from "@/lib/auth/server/session";
 import { toolsForRole } from "@/lib/ai/tools/catalog";
-import { ensureWelcomeGrant, isCreditExempt, isCreditsEnabled } from "@/lib/credits";
-import { db } from "@/lib/db";
+import { dailyFreeAllowance, ensureWelcomeGrant, nextFreeReset } from "@/lib/payments/credits";
+import { assistantRequestOf, resolveChatAssistant } from "@/lib/ai/chat-assistant";
+import { assistantModelOptions, preferredModelOf } from "@/lib/ai/assistants/models";
+import { chatBilling } from "@/lib/ai/assistants/billing";
+import { fallbackDefaultModel, isChoiceAllowed } from "@/lib/ai/assistants/profiles";
+import { ASSISTANT_ACTOR_ROLE, AUTO_MODEL, type CapabilitiesAssistant, type ModelChoice } from "@/lib/ai/assistants/types";
+import { db } from "@/lib/core/db";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/ai/chat/capabilities — bootstrap for the floating assistant dock.
-// Returns the caller's role-scoped toolset, credits state and session list.
-// Guests (no session) get 401 → the dock renders nothing for strangers.
-export async function GET() {
+// GET /api/ai/chat/capabilities?assistant=admin|agent|member (or ?path=/current/page) — bootstrap for the dock.
+// Returns the assistant (name, greeting, starters, models with prices, the selected model), its enabled
+// tools, the credits state and THIS assistant's sessions. 401 signed out, 403 not eligible, 400 unknown
+// assistant; a switched-off assistant answers 200 with `assistant.enabled: false` and nothing else.
+export async function GET(req: NextRequest) {
   const { user, error } = await requireActiveUser();
   if (error) return error;
   try {
+    const resolved = await resolveChatAssistant(user, assistantRequestOf(req.nextUrl.searchParams), { requireEnabled: false });
+    if (!resolved.ok) return NextResponse.json(resolved.body, { status: resolved.status });
+    const { key, profile } = resolved;
     const role = user.role as "ADMIN" | "AGENT" | "USER";
-    const tools = toolsForRole(role).map((t) => ({
-      name: t.name,
-      title: t.title,
-      catalogId: t.catalogId,
-      description: t.description,
-      argsHint: t.argsHint,
-    }));
-
-    const creditsEnabled = await isCreditsEnabled();
-    const exempt = await isCreditExempt(role);
-    let balanceSen = 0;
-    if (creditsEnabled && !exempt) {
-      await ensureWelcomeGrant(user.id);
-      const me = await db.user.findUnique({ where: { id: user.id }, select: { credits: true } });
-      balanceSen = me?.credits ?? 0;
+    const me = { id: user.id, name: user.name, email: user.email, role };
+    if (!profile.enabled) {
+      return NextResponse.json({ user: me, assistant: { key, name: profile.name, greeting: "", starters: [], models: [], selectedModel: "", enabled: false }, tools: [], sessions: [] });
     }
 
+    // the user's remembered choice (their latest chat on this assistant) while it is still allowed
+    const preferred = await preferredModelOf(user.id, key);
+    const defaultChoice: ModelChoice = isChoiceAllowed(profile, profile.defaultModel) ? profile.defaultModel : fallbackDefaultModel(profile.models);
+    const selectedModel: ModelChoice = preferred && isChoiceAllowed(profile, preferred) ? preferred : defaultChoice;
+    const models = await assistantModelOptions(profile);
+    const assistant: CapabilitiesAssistant = { key, name: profile.name, greeting: profile.greeting, starters: profile.starters, models, selectedModel, enabled: true };
+
+    // credits: priced at the selected model (Auto: the first allowed model, as a guide; each reply shows its own)
+    const priceRef = selectedModel === AUTO_MODEL ? profile.models[0]?.ref : selectedModel;
+    const billing = priceRef ? await chatBilling(user, profile, priceRef) : null;
+    let balanceSen = 0;
+    const allowance = billing?.charged ? await dailyFreeAllowance(user.id) : null;
+    if (billing?.charged) {
+      await ensureWelcomeGrant(user.id);
+      balanceSen = (await db.user.findUnique({ where: { id: user.id }, select: { credits: true } }))?.credits ?? 0;
+    }
+
+    const tools = toolsForRole(ASSISTANT_ACTOR_ROLE[key])
+      .filter((t) => profile.tools.includes(t.name))
+      .map((t) => ({ name: t.name, title: t.title, catalogId: t.catalogId, description: t.description, argsHint: t.argsHint }));
     const sessions = await db.chatSession.findMany({
-      where: { userId: user.id, messageCount: { gt: 0 } },
+      where: { userId: user.id, assistant: key, messageCount: { gt: 0 } },
       orderBy: { lastMessageAt: "desc" },
       take: 30,
-      select: { id: true, title: true, lastMessageAt: true },
+      select: { id: true, title: true, lastMessageAt: true, creditsSen: true, model: true },
     });
 
     return NextResponse.json({
-      user: { id: user.id, name: user.name, email: user.email, role },
+      user: me,
+      assistant,
       tools,
-      credits: { enabled: creditsEnabled, exempt, balanceSen },
+      credits: {
+        enabled: billing?.creditsEnabled ?? false,
+        exempt: billing?.exempt ?? false,
+        // charged: this user pays on this assistant (credits on, role not exempt, assistant charges)
+        charged: billing?.charged ?? false,
+        balanceSen,
+        // what a reply costs per 1,000 tokens with the selected model (null when not charged)
+        priceSenPer1k: billing?.charged ? billing.senPer1k : null,
+        minimumBalanceSen: billing?.minimumBalanceSen ?? 0,
+        // free messages per Malaysia day for a paying user (0 = none) and how many are left today
+        dailyFreeMessages: allowance?.dailyFreeMessages ?? 0,
+        freeMessagesLeft: allowance?.freeMessagesLeft ?? 0,
+        // when the daily free messages start again: the next midnight in Malaysia (ISO)
+        freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset(),
+      },
       sessions: sessions.map((s) => ({ ...s, lastMessageAt: s.lastMessageAt.toISOString() })),
     });
   } catch (e) {

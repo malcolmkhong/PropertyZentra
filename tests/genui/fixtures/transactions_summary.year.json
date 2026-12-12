@@ -1,0 +1,49 @@
+{
+  "tool": "transactions_summary",
+  "args": {
+    "year": 2025,
+    "propertyType": "condo"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "16 transaction record(s) in 2025 for Condominium. Records available: 15 Feb 2025 – 15 Nov 2026. Average price RM 579,063, average RM 575 psf, range RM 288,000 – RM 1,102,000. By property type (most records first): Condominium 16 (avg RM 579,063, RM 575 psf).",
+    "data": {
+      "kind": "summary",
+      "item": {
+        "count": 16,
+        "avgPrice": 579062.5,
+        "avgPsf": 575.3125,
+        "minPrice": 288000,
+        "maxPrice": 1102000,
+        "year": 2025,
+        "propertyType": "CONDOMINIUM",
+        "availableFrom": "2025-02-15",
+        "availableTo": "2026-11-15"
+      },
+      "byType": [
+        {
+          "propertyType": "CONDOMINIUM",
+          "label": "Condominium",
+          "count": 16,
+          "avgPrice": 579062.5,
+          "avgPsf": 575.3125
+        }
+      ]
+    },
+    "table": {
+      "columns": [
+        "Property type",
+        "Count",
+        "Avg price"
+      ],
+      "rows": [
+        [
+          "Condominium",
+          16,
+          "RM 579,063"
+        ]
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

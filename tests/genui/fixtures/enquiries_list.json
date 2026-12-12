@@ -1,0 +1,96 @@
+{
+  "tool": "enquiries_list",
+  "args": {},
+  "role": "ADMIN",
+  "result": {
+    "summary": "Enquiries, newest first: all 3 enquiry(ies). Read a full conversation with \"Read enquiry conversation\".\n1. Viewing enquiry from Chong Mei Ling <meiling.chong@example.com>, +6012-555 0193 [In progress] on \"M Suites Ampang Hilir — City View 2+1 with Balcony\" (/property/m-suites-ampang-hilir-city-view-2-1-with-balcony-22), agent Tan Wei Jin, received 28 Nov 2026, 12:38 pm: \"Interested to view the Velocity Two unit this weekend. Available Saturday morning?\" — 2 replies, latest by Tan Wei Jin (Agent) 29 Nov 2026, 12:38 pm · id cmx2s24wl00s5rjhac1zccbcd\n2. General enquiry from Ravi Kumar <ravi.kumar@example.com>, +6019-333 7721 [New] on no listing, agent unassigned, received 25 Nov 2026, 12:38 pm: \"What are the total acquisition costs for a RM850,000 condo including stamp duty and legal fees?\" — 1 reply, latest by Ravi Kumar (Guest) 25 Nov 2026, 12:38 pm · id cmx2s24wm00sarjhai8d2hcz0\n3. Agent contact enquiry from Lim Chee Keong <ck.lim@example.com> [In progress] on no listing, agent unassigned, received 21 Nov 2026, 12:38 pm: \"Seller enquiry — I have a Bangsar terrace to list. Please arrange agent contact.\" — 1 reply, latest by Lim Chee Keong (Guest) 21 Nov 2026, 12:38 pm · id cmx2s24wl00s6rjha4kfvc6j7",
+    "table": {
+      "columns": [
+        "Type",
+        "From",
+        "Status",
+        "Listing",
+        "Replies"
+      ],
+      "rows": [
+        [
+          "Viewing",
+          "Chong Mei Ling",
+          "In progress",
+          "M Suites Ampang Hilir — City View 2+1 with Balcony",
+          2
+        ],
+        [
+          "General",
+          "Ravi Kumar",
+          "New",
+          "—",
+          1
+        ],
+        [
+          "Agent contact",
+          "Lim Chee Keong",
+          "In progress",
+          "—",
+          1
+        ]
+      ]
+    },
+    "data": {
+      "kind": "records",
+      "recordType": "enquiry",
+      "total": 3,
+      "rows": [
+        {
+          "id": "cmx2s24wl00s5rjhac1zccbcd",
+          "title": "M Suites Ampang Hilir — City View 2+1 with Balcony",
+          "slug": "m-suites-ampang-hilir-city-view-2-1-with-balcony-22",
+          "status": "IN_PROGRESS",
+          "type": "VIEWING",
+          "person": "Chong Mei Ling",
+          "when": "28 Nov 2026, 12:38 pm",
+          "at": "2026-11-28T04:38:08.469Z",
+          "message": "Interested to view the Velocity Two unit this weekend. Available Saturday morning?",
+          "replies": 2,
+          "lastBy": "Tan Wei Jin",
+          "lastRole": "AGENT",
+          "lastWhen": "29 Nov 2026, 12:38 pm",
+          "agent": "Tan Wei Jin"
+        },
+        {
+          "id": "cmx2s24wm00sarjhai8d2hcz0",
+          "title": null,
+          "slug": null,
+          "status": "NEW",
+          "type": "GENERAL",
+          "person": "Ravi Kumar",
+          "when": "25 Nov 2026, 12:38 pm",
+          "at": "2026-11-25T04:38:08.469Z",
+          "message": "What are the total acquisition costs for a RM850,000 condo including stamp duty and legal fees?",
+          "replies": 1,
+          "lastBy": "Ravi Kumar",
+          "lastRole": "GUEST",
+          "lastWhen": "25 Nov 2026, 12:38 pm",
+          "agent": null
+        },
+        {
+          "id": "cmx2s24wl00s6rjha4kfvc6j7",
+          "title": null,
+          "slug": null,
+          "status": "IN_PROGRESS",
+          "type": "AGENT_CONTACT",
+          "person": "Lim Chee Keong",
+          "when": "21 Nov 2026, 12:38 pm",
+          "at": "2026-11-21T04:38:08.469Z",
+          "message": "Seller enquiry — I have a Bangsar terrace to list. Please arrange agent contact.",
+          "replies": 1,
+          "lastBy": "Lim Chee Keong",
+          "lastRole": "GUEST",
+          "lastWhen": "21 Nov 2026, 12:38 pm",
+          "agent": null
+        }
+      ]
+    },
+    "link": "/admin/enquiries"
+  }
+}

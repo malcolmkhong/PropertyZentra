@@ -5,7 +5,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import { ChevronDown } from "lucide-react"
 
 export type StepsItemProps = React.ComponentProps<"div">

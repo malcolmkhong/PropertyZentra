@@ -23,12 +23,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { AlertCircle, Bell, Loader2 } from "lucide-react";
+import { ApiError, apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
 type AreaOption = { id: string; name: string; slug: string };
 
 type Errors = { target?: string; price?: string; form?: string };
 
-export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOption[]; triggerOnly?: boolean }) {
+const CREATE_FAILED = "Could not create the alert. Please try again.";
+
+export function NewAlertDialog({ areas }: { areas: AreaOption[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [targetType, setTargetType] = useState<"PROPERTY" | "AREA">("PROPERTY");
@@ -53,8 +56,8 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
     if (!next) reset();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     const next: Errors = {};
     const price = Number(targetPrice);
     if (targetType === "PROPERTY" && !propertySlug.trim()) next.target = "Enter the listing slug — copy it from the listing page URL.";
@@ -69,23 +72,7 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
         targetType === "PROPERTY"
           ? { propertySlug: propertySlug.trim(), targetPrice: price, condition }
           : { areaId, targetPrice: price, condition };
-      const res = await fetch("/api/alerts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (res.status === 404) {
-        const data = await res.json().catch(() => null);
-        const message = data?.error || "We could not find that target.";
-        if (targetType === "PROPERTY") setErrors({ target: message });
-        else setErrors({ form: message });
-        return;
-      }
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setErrors({ form: data?.error || "Could not create the alert. Please try again." });
-        return;
-      }
+      await apiJson("/api/alerts", { method: "POST", body: JSON.stringify(body) }, CREATE_FAILED);
       toast.success("Alert created", {
         description:
           condition === "BELOW"
@@ -94,8 +81,15 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
       });
       handleOpenChange(false);
       router.refresh();
-    } catch {
-      setErrors({ form: "Network error — please try again." });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        // Unknown listing slug / area: the API names what was not found.
+        const message = error.message === CREATE_FAILED ? "We could not find that target." : error.message;
+        if (targetType === "PROPERTY") setErrors({ target: message });
+        else setErrors({ form: message });
+      } else {
+        setErrors({ form: apiErrorMessage(error, "Network error — please try again.") });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -121,8 +115,8 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
             <Label htmlFor="alert-target-type">Watch</Label>
             <Select
               value={targetType}
-              onValueChange={(v) => {
-                setTargetType(v as "PROPERTY" | "AREA");
+              onValueChange={(value) => {
+                setTargetType(value as "PROPERTY" | "AREA");
                 setErrors({});
               }}
             >
@@ -143,7 +137,7 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
                 id="alert-property-slug"
                 placeholder="e.g. renovated-condo-at-setia-sky-residences-1"
                 value={propertySlug}
-                onChange={(e) => setPropertySlug(e.target.value)}
+                onChange={(event) => setPropertySlug(event.target.value)}
                 aria-invalid={!!errors.target}
               />
               <p className="text-xs text-muted-foreground">
@@ -156,8 +150,8 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
               <Label htmlFor="alert-area">Area</Label>
               <Select
                 value={areaId}
-                onValueChange={(v) => {
-                  setAreaId(v);
+                onValueChange={(value) => {
+                  setAreaId(value);
                   setErrors({});
                 }}
               >
@@ -165,9 +159,9 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
                   <SelectValue placeholder="Choose an area" />
                 </SelectTrigger>
                 <SelectContent>
-                  {areas.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
+                  {areas.map((area) => (
+                    <SelectItem key={area.id} value={area.id}>
+                      {area.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -187,14 +181,14 @@ export function NewAlertDialog({ areas, triggerOnly = false }: { areas: AreaOpti
                 inputMode="numeric"
                 placeholder="e.g. 750000"
                 value={targetPrice}
-                onChange={(e) => setTargetPrice(e.target.value)}
+                onChange={(event) => setTargetPrice(event.target.value)}
                 aria-invalid={!!errors.price}
               />
               {errors.price && <p className="text-xs text-destructive">{errors.price}</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="alert-condition">Condition</Label>
-              <Select value={condition} onValueChange={(v) => setCondition(v as "BELOW" | "ABOVE")}>
+              <Select value={condition} onValueChange={(value) => setCondition(value as "BELOW" | "ABOVE")}>
                 <SelectTrigger id="alert-condition" className="w-full">
                   <SelectValue />
                 </SelectTrigger>

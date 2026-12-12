@@ -4,32 +4,22 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { formatDate, formatRM } from "@/lib/format";
+import { formatDate, formatRM } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import {
   Bell,
   BellOff,
   Building2,
   CheckCircle2,
-  Loader2,
   MapPin,
   Trash2,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
 export type AlertRowData = {
   id: string;
@@ -46,32 +36,22 @@ export type AlertRowData = {
 
 export function AlertRow({ id, kind, label, href, targetPrice, condition, active, currentPrice, met, createdAt }: AlertRowData) {
   const router = useRouter();
-  const [on, setOn] = useState(active);
+  const [isActive, setIsActive] = useState(active);
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const toggleActive = async (next: boolean) => {
-    setOn(next); // optimistic
+    setIsActive(next); // optimistic
     setToggling(true);
     try {
-      const res = await fetch("/api/alerts", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, active: next }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setOn(!next);
-        toast.error(data?.error || "Could not update the alert.");
-        return;
-      }
+      await apiJson("/api/alerts", { method: "PATCH", body: JSON.stringify({ id, active: next }) }, "Could not update the alert.");
       toast.success(next ? "Alert activated" : "Alert paused", { description: label });
       router.refresh();
-    } catch {
-      setOn(!next);
-      toast.error("Network error — please try again.");
+    } catch (error) {
+      setIsActive(!next);
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {
       setToggling(false);
     }
@@ -80,17 +60,12 @@ export function AlertRow({ id, kind, label, href, targetPrice, condition, active
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/alerts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        toast.error(data?.error || "Could not delete the alert.");
-        return;
-      }
+      await apiJson(`/api/alerts?id=${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete the alert.");
       setDeleted(true);
       toast.success("Alert deleted", { description: label });
       router.refresh();
-    } catch {
-      toast.error("Network error — please try again.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {
       setDeleting(false);
       setConfirmOpen(false);
@@ -139,25 +114,27 @@ export function AlertRow({ id, kind, label, href, targetPrice, condition, active
         {/* controls */}
         <div className="flex items-center gap-4 lg:shrink-0">
           <div className="flex items-center gap-2.5">
-            {on ? (
+            {isActive ? (
               <Bell className="h-4 w-4 text-bronze-dark" aria-hidden />
             ) : (
               <BellOff className="h-4 w-4 text-muted-foreground" aria-hidden />
             )}
             <Label htmlFor={`alert-${id}`} className="text-xs text-muted-foreground">
-              {on ? "Active" : "Paused"}
+              {isActive ? "Active" : "Paused"}
             </Label>
             <Switch
               id={`alert-${id}`}
-              checked={on}
+              checked={isActive}
               disabled={toggling}
               onCheckedChange={toggleActive}
               aria-label={`Toggle alert for ${label}`}
             />
           </div>
 
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogTrigger asChild>
+          <ConfirmDialog
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            trigger={
               <Button
                 variant="ghost"
                 size="icon"
@@ -166,36 +143,18 @@ export function AlertRow({ id, kind, label, href, targetPrice, condition, active
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete this price alert?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The alert on &ldquo;{label}&rdquo; ({condition === "BELOW" ? "below" : "above"}{" "}
-                  {formatRM(targetPrice)}) will be removed permanently and you will stop receiving notifications.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleDelete();
-                  }}
-                  disabled={deleting}
-                  className="bg-destructive text-white hover:bg-destructive/90"
-                >
-                  {deleting ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Deleting...
-                    </>
-                  ) : (
-                    "Delete"
-                  )}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+            }
+            title="Delete this price alert?"
+            description={
+              <>
+                The alert on &ldquo;{label}&rdquo; ({condition === "BELOW" ? "below" : "above"}{" "}
+                {formatRM(targetPrice)}) will be removed permanently and you will stop receiving notifications.
+              </>
+            }
+            pending={deleting}
+            pendingLabel="Deleting..."
+            onConfirm={handleDelete}
+          />
         </div>
       </div>
     </div>

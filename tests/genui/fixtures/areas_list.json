@@ -1,0 +1,346 @@
+{
+  "tool": "areas_list",
+  "args": {},
+  "role": "USER",
+  "result": {
+    "summary": "Coverage areas, sorted by active listings, most first: all 16 area(s).\n1. Mont Kiara (Kuala Lumpur, Kuala Lumpur) — 5 active listing(s), median RM 718,000, RM 780 psf, yield 4.5% · id cmx2s248d000hrjha039pw8pu · slug mont-kiara · /areas/mont-kiara\n2. KLCC (Kuala Lumpur, Kuala Lumpur) — 4 active listing(s), median RM 1,233,000, RM 1120 psf, yield 4.2% · id cmx2s248c000grjhaq7020qcc · slug klcc · /areas/klcc\n3. Petaling Jaya (Petaling Jaya, Selangor) — 4 active listing(s), median RM 670,000, RM 625 psf, yield 4.6% · id cmx2s248f000krjhasdt1r08b · slug petaling-jaya · /areas/petaling-jaya\n4. Bangsar (Kuala Lumpur, Kuala Lumpur) — 3 active listing(s), median RM 841,000, RM 905 psf, yield 4.5% · id cmx2s248d000irjhaz131hntz · slug bangsar · /areas/bangsar\n5. Cheras (Kuala Lumpur, Kuala Lumpur) — 3 active listing(s), median RM 464,000, RM 435 psf, yield 5% · id cmx2s248i000orjha45f6e171 · slug cheras · /areas/cheras\n6. Cyberjaya (Cyberjaya, Selangor) — 3 active listing(s), median RM 431,000, RM 380 psf, yield 5.1% · id cmx2s248k000rrjha5mbsd97e · slug cyberjaya · /areas/cyberjaya\n7. Old Klang Road (Kuala Lumpur, Kuala Lumpur) — 3 active listing(s), median RM 519,000, RM 520 psf, yield 4.8% · id cmx2s248p000vrjhamjedowtb · slug old-klang-road · /areas/old-klang-road\n8. Setapak (Kuala Lumpur, Kuala Lumpur) — 3 active listing(s), median RM 348,000, RM 400 psf, yield 4.8% · id cmx2s248o000urjhar9g4xbni · slug setapak · /areas/setapak\n9. Subang Jaya (Subang Jaya, Selangor) — 3 active listing(s), median RM 480,000, RM 480 psf, yield 5% · id cmx2s248h000mrjhaqwrijdcu · slug subang-jaya · /areas/subang-jaya\n10. Ampang (Kuala Lumpur, Kuala Lumpur) — 2 active listing(s), median RM 488,000, RM 455 psf, yield 5% · id cmx2s248j000prjhahrj4kgi9 · slug ampang · /areas/ampang\n11. Damansara Heights (Kuala Lumpur, Kuala Lumpur) — 2 active listing(s), median RM 1,058,000, RM 1050 psf, yield 4.1% · id cmx2s248e000jrjhatraxgu3y · slug damansara-heights · /areas/damansara-heights\n12. Damansara Utama (Petaling Jaya, Selangor) — 2 active listing(s), median RM 609,000, RM 645 psf, yield 4.8% · id cmx2s248f000lrjhaao6qm7id · slug damansara-utama · /areas/damansara-utama\n13. Kajang (Kajang, Selangor) — 2 active listing(s), median RM 398,000, RM 355 psf, yield 4.7% · id cmx2s248m000srjhae1a3je81 · slug kajang · /areas/kajang\n14. Puchong (Puchong, Selangor) — 2 active listing(s), median RM 367,000, RM 425 psf, yield 4.8% · id cmx2s248k000qrjhafmtdp5hk · slug puchong · /areas/puchong\n15. Seri Kembangan (Seri Kembangan, Selangor) — 2 active listing(s), median RM 423,000, RM 430 psf, yield 4.7% · id cmx2s248n000trjhalwwehl01 · slug seri-kembangan · /areas/seri-kembangan\n16. Shah Alam (Shah Alam, Selangor) — 2 active listing(s), median RM 354,000, RM 335 psf, yield 5% · id cmx2s248h000nrjhah7caunpl · slug shah-alam · /areas/shah-alam",
+    "table": {
+      "columns": [
+        "Area",
+        "State",
+        "Active listings"
+      ],
+      "rows": [
+        [
+          "Mont Kiara",
+          "Kuala Lumpur",
+          5
+        ],
+        [
+          "KLCC",
+          "Kuala Lumpur",
+          4
+        ],
+        [
+          "Petaling Jaya",
+          "Selangor",
+          4
+        ],
+        [
+          "Bangsar",
+          "Kuala Lumpur",
+          3
+        ],
+        [
+          "Cheras",
+          "Kuala Lumpur",
+          3
+        ],
+        [
+          "Cyberjaya",
+          "Selangor",
+          3
+        ],
+        [
+          "Old Klang Road",
+          "Kuala Lumpur",
+          3
+        ],
+        [
+          "Setapak",
+          "Kuala Lumpur",
+          3
+        ],
+        [
+          "Subang Jaya",
+          "Selangor",
+          3
+        ],
+        [
+          "Ampang",
+          "Kuala Lumpur",
+          2
+        ],
+        [
+          "Damansara Heights",
+          "Kuala Lumpur",
+          2
+        ],
+        [
+          "Damansara Utama",
+          "Selangor",
+          2
+        ],
+        [
+          "Kajang",
+          "Selangor",
+          2
+        ],
+        [
+          "Puchong",
+          "Selangor",
+          2
+        ],
+        [
+          "Seri Kembangan",
+          "Selangor",
+          2
+        ],
+        [
+          "Shah Alam",
+          "Selangor",
+          2
+        ]
+      ]
+    },
+    "data": {
+      "kind": "areas",
+      "sort": "LISTINGS",
+      "state": null,
+      "total": 16,
+      "rows": [
+        {
+          "id": "cmx2s248d000hrjha039pw8pu",
+          "slug": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 5,
+          "medianPrice": 718000,
+          "medianPsf": 780,
+          "rentalYield": 4.5,
+          "yoyGrowth": 1.8,
+          "volume12m": 465,
+          "latitude": 3.1706,
+          "longitude": 101.649
+        },
+        {
+          "id": "cmx2s248c000grjhaq7020qcc",
+          "slug": "klcc",
+          "name": "KLCC",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 4,
+          "medianPrice": 1233000,
+          "medianPsf": 1120,
+          "rentalYield": 4.2,
+          "yoyGrowth": 2.4,
+          "volume12m": 312,
+          "latitude": 3.1578,
+          "longitude": 101.7118
+        },
+        {
+          "id": "cmx2s248f000krjhasdt1r08b",
+          "slug": "petaling-jaya",
+          "name": "Petaling Jaya",
+          "state": "Selangor",
+          "city": "Petaling Jaya",
+          "activeListings": 4,
+          "medianPrice": 670000,
+          "medianPsf": 625,
+          "rentalYield": 4.6,
+          "yoyGrowth": 2.2,
+          "volume12m": 512,
+          "latitude": 3.13,
+          "longitude": 101.624
+        },
+        {
+          "id": "cmx2s248d000irjhaz131hntz",
+          "slug": "bangsar",
+          "name": "Bangsar",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 3,
+          "medianPrice": 841000,
+          "medianPsf": 905,
+          "rentalYield": 4.5,
+          "yoyGrowth": 3.1,
+          "volume12m": 288,
+          "latitude": 3.134,
+          "longitude": 101.668
+        },
+        {
+          "id": "cmx2s248i000orjha45f6e171",
+          "slug": "cheras",
+          "name": "Cheras",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 3,
+          "medianPrice": 464000,
+          "medianPsf": 435,
+          "rentalYield": 5,
+          "yoyGrowth": 2,
+          "volume12m": 401,
+          "latitude": 3.101,
+          "longitude": 101.725
+        },
+        {
+          "id": "cmx2s248k000rrjha5mbsd97e",
+          "slug": "cyberjaya",
+          "name": "Cyberjaya",
+          "state": "Selangor",
+          "city": "Cyberjaya",
+          "activeListings": 3,
+          "medianPrice": 431000,
+          "medianPsf": 380,
+          "rentalYield": 5.1,
+          "yoyGrowth": -0.8,
+          "volume12m": 219,
+          "latitude": 2.95,
+          "longitude": 101.656
+        },
+        {
+          "id": "cmx2s248p000vrjhamjedowtb",
+          "slug": "old-klang-road",
+          "name": "Old Klang Road",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 3,
+          "medianPrice": 519000,
+          "medianPsf": 520,
+          "rentalYield": 4.8,
+          "yoyGrowth": 2.3,
+          "volume12m": 305,
+          "latitude": 3.105,
+          "longitude": 101.679
+        },
+        {
+          "id": "cmx2s248o000urjhar9g4xbni",
+          "slug": "setapak",
+          "name": "Setapak",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 3,
+          "medianPrice": 348000,
+          "medianPsf": 400,
+          "rentalYield": 4.8,
+          "yoyGrowth": 1.1,
+          "volume12m": 298,
+          "latitude": 3.187,
+          "longitude": 101.725
+        },
+        {
+          "id": "cmx2s248h000mrjhaqwrijdcu",
+          "slug": "subang-jaya",
+          "name": "Subang Jaya",
+          "state": "Selangor",
+          "city": "Subang Jaya",
+          "activeListings": 3,
+          "medianPrice": 480000,
+          "medianPsf": 480,
+          "rentalYield": 5,
+          "yoyGrowth": 1.9,
+          "volume12m": 437,
+          "latitude": 3.078,
+          "longitude": 101.586
+        },
+        {
+          "id": "cmx2s248j000prjhahrj4kgi9",
+          "slug": "ampang",
+          "name": "Ampang",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 2,
+          "medianPrice": 488000,
+          "medianPsf": 455,
+          "rentalYield": 5,
+          "yoyGrowth": 1.5,
+          "volume12m": 264,
+          "latitude": 3.149,
+          "longitude": 101.756
+        },
+        {
+          "id": "cmx2s248e000jrjhatraxgu3y",
+          "slug": "damansara-heights",
+          "name": "Damansara Heights",
+          "state": "Kuala Lumpur",
+          "city": "Kuala Lumpur",
+          "activeListings": 2,
+          "medianPrice": 1058000,
+          "medianPsf": 1050,
+          "rentalYield": 4.1,
+          "yoyGrowth": 2.7,
+          "volume12m": 132,
+          "latitude": 3.1518,
+          "longitude": 101.652
+        },
+        {
+          "id": "cmx2s248f000lrjhaao6qm7id",
+          "slug": "damansara-utama",
+          "name": "Damansara Utama",
+          "state": "Selangor",
+          "city": "Petaling Jaya",
+          "activeListings": 2,
+          "medianPrice": 609000,
+          "medianPsf": 645,
+          "rentalYield": 4.8,
+          "yoyGrowth": 2.9,
+          "volume12m": 318,
+          "latitude": 3.135,
+          "longitude": 101.615
+        },
+        {
+          "id": "cmx2s248m000srjhae1a3je81",
+          "slug": "kajang",
+          "name": "Kajang",
+          "state": "Selangor",
+          "city": "Kajang",
+          "activeListings": 2,
+          "medianPrice": 398000,
+          "medianPsf": 355,
+          "rentalYield": 4.7,
+          "yoyGrowth": 1.4,
+          "volume12m": 276,
+          "latitude": 2.992,
+          "longitude": 101.79
+        },
+        {
+          "id": "cmx2s248k000qrjhafmtdp5hk",
+          "slug": "puchong",
+          "name": "Puchong",
+          "state": "Selangor",
+          "city": "Puchong",
+          "activeListings": 2,
+          "medianPrice": 367000,
+          "medianPsf": 425,
+          "rentalYield": 4.8,
+          "yoyGrowth": 1.7,
+          "volume12m": 388,
+          "latitude": 3.019,
+          "longitude": 101.616
+        },
+        {
+          "id": "cmx2s248n000trjhalwwehl01",
+          "slug": "seri-kembangan",
+          "name": "Seri Kembangan",
+          "state": "Selangor",
+          "city": "Seri Kembangan",
+          "activeListings": 2,
+          "medianPrice": 423000,
+          "medianPsf": 430,
+          "rentalYield": 4.7,
+          "yoyGrowth": 2.1,
+          "volume12m": 232,
+          "latitude": 3.012,
+          "longitude": 101.7
+        },
+        {
+          "id": "cmx2s248h000nrjhah7caunpl",
+          "slug": "shah-alam",
+          "name": "Shah Alam",
+          "state": "Selangor",
+          "city": "Shah Alam",
+          "activeListings": 2,
+          "medianPrice": 354000,
+          "medianPsf": 335,
+          "rentalYield": 5,
+          "yoyGrowth": 1.2,
+          "volume12m": 396,
+          "latitude": 3.073,
+          "longitude": 101.518
+        }
+      ]
+    },
+    "link": "/areas"
+  }
+}

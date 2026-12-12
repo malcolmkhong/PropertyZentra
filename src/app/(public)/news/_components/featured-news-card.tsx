@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Newspaper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/core/format";
 import { newsCategoryLabel } from "./category-chips";
 import type { NewsCardData } from "./news-card";
 

@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 
 /**
  * Global per-resource on/off state, controlled from the Admin Console

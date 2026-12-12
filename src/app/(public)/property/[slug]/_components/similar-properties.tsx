@@ -1,5 +1,6 @@
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { PropertyCard } from "@/components/property/property-card";
+import { toPropertyCardData } from "@/components/public/property-card-data";
 
 const CARD_INCLUDE = {
   area: { select: { name: true, slug: true, state: true } },
@@ -16,7 +17,7 @@ export async function SimilarProperties({
   propertyType: string;
   excludeId: string;
 }) {
-  const primary = await db.property.findMany({
+  const sameAreaAndType = await db.property.findMany({
     where: {
       ...(areaId ? { areaId } : {}),
       propertyType,
@@ -28,37 +29,34 @@ export async function SimilarProperties({
     take: 3,
   });
 
-  let picked = primary;
-  if (picked.length < 3 && areaId) {
-    const exclude = [excludeId, ...picked.map((p) => p.id)];
+  let similarListings = sameAreaAndType;
+  if (similarListings.length < 3 && areaId) {
+    const excludedIds = [excludeId, ...similarListings.map((listing) => listing.id)];
     const sameArea = await db.property.findMany({
-      where: { areaId, status: "ACTIVE", id: { notIn: exclude } },
+      where: { areaId, status: "ACTIVE", id: { notIn: excludedIds } },
       include: CARD_INCLUDE,
       orderBy: [{ featured: "desc" }, { postedAt: "desc" }],
-      take: 3 - picked.length,
+      take: 3 - similarListings.length,
     });
-    picked = [...picked, ...sameArea];
+    similarListings = [...similarListings, ...sameArea];
   }
-  if (picked.length < 3) {
-    const exclude = [excludeId, ...picked.map((p) => p.id)];
+  if (similarListings.length < 3) {
+    const excludedIds = [excludeId, ...similarListings.map((listing) => listing.id)];
     const sameType = await db.property.findMany({
-      where: { propertyType, status: "ACTIVE", id: { notIn: exclude } },
+      where: { propertyType, status: "ACTIVE", id: { notIn: excludedIds } },
       include: CARD_INCLUDE,
       orderBy: [{ featured: "desc" }, { postedAt: "desc" }],
-      take: 3 - picked.length,
+      take: 3 - similarListings.length,
     });
-    picked = [...picked, ...sameType];
+    similarListings = [...similarListings, ...sameType];
   }
 
-  if (picked.length === 0) return null;
+  if (similarListings.length === 0) return null;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {picked.map((p) => (
-        <PropertyCard
-          key={p.id}
-          property={{ ...p, psf: p.builtUp > 0 ? Math.round(p.price / p.builtUp) : null, areaName: p.area?.name ?? null, projectName: p.project?.name ?? null }}
-        />
+      {similarListings.map((listing) => (
+        <PropertyCard key={listing.id} property={toPropertyCardData(listing)} />
       ))}
     </div>
   );

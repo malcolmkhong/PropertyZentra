@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
 /**
  * URL-preserving pagination. Pass current search params; this component links to
@@ -25,26 +25,26 @@ export function Pagination({
 }) {
   if (totalPages <= 1) return null;
 
-  const hrefFor = (p: number) => {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
-    if (p > 1) qs.set("page", String(p));
-    const s = qs.toString();
-    return s ? `${basePath}?${s}` : basePath;
+  const hrefFor = (targetPage: number) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+    if (targetPage > 1) query.set("page", String(targetPage));
+    const queryString = query.toString();
+    return queryString ? `${basePath}?${queryString}` : basePath;
   };
 
-  // windowed page numbers
+  // windowed page numbers: first, last, and the pages next to the current one
   const pages: number[] = [];
-  const window = 1;
-  for (let p = Math.max(1, page - window); p <= Math.min(totalPages, page + window); p++) pages.push(p);
+  const neighbourCount = 1;
+  for (let pageNumber = Math.max(1, page - neighbourCount); pageNumber <= Math.min(totalPages, page + neighbourCount); pageNumber++) pages.push(pageNumber);
   if (!pages.includes(1)) pages.unshift(1);
   if (!pages.includes(totalPages)) pages.push(totalPages);
   const withDots: (number | "…")[] = [];
-  let prev = 0;
-  for (const p of pages) {
-    if (prev && p - prev > 1) withDots.push("…");
-    withDots.push(p);
-    prev = p;
+  let previousPage = 0;
+  for (const pageNumber of pages) {
+    if (previousPage && pageNumber - previousPage > 1) withDots.push("…");
+    withDots.push(pageNumber);
+    previousPage = pageNumber;
   }
 
   return (
@@ -63,13 +63,13 @@ export function Pagination({
         >
           <ChevronLeft className="h-4 w-4" /> Prev
         </Link>
-        {withDots.map((p, i) =>
-          p === "…" ? (
-            <span key={`dots-${i}`} className="px-1 text-muted-foreground">…</span>
-          ) : p === page ? (
-            <span key={p} aria-current="page" className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-charcoal text-sm font-medium text-white">{p}</span>
+        {withDots.map((entry, index) =>
+          entry === "…" ? (
+            <span key={`dots-${index}`} className="px-1 text-muted-foreground">…</span>
+          ) : entry === page ? (
+            <span key={entry} aria-current="page" className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-charcoal text-sm font-medium text-white">{entry}</span>
           ) : (
-            <Link key={p} href={hrefFor(p)} className="hidden h-8 w-8 items-center justify-center rounded-md border bg-card text-sm font-medium hover:bg-muted sm:inline-flex">{p}</Link>
+            <Link key={entry} href={hrefFor(entry)} className="hidden h-8 w-8 items-center justify-center rounded-md border bg-card text-sm font-medium hover:bg-muted sm:inline-flex">{entry}</Link>
           )
         )}
         <Link
@@ -100,10 +100,10 @@ export function PageSizeSelect({
 }) {
   const router = useRouter();
   const navigate = (size: string) => {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(params)) if (v && k !== "pageSize" && k !== "page") qs.set(k, v);
-    qs.set("pageSize", size);
-    router.push(`${basePath}?${qs.toString()}`);
+    const query = new URLSearchParams();
+    for (const [key, paramValue] of Object.entries(params)) if (paramValue && key !== "pageSize" && key !== "page") query.set(key, paramValue);
+    query.set("pageSize", size);
+    router.push(`${basePath}?${query.toString()}`);
   };
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -113,8 +113,8 @@ export function PageSizeSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o} value={String(o)}>{o}</SelectItem>
+          {options.map((option) => (
+            <SelectItem key={option} value={String(option)}>{option}</SelectItem>
           ))}
         </SelectContent>
       </Select>

@@ -54,7 +54,7 @@ export function SelectWithCustom({
 }) {
   const [customMode, setCustomMode] = useState(false);
 
-  const known = options.find((o) => o.value === value);
+  const known = options.find((option) => option.value === value);
   // A saved value that is not in the option list is appended as "(current)"
   // so the Select can display it without losing information.
   const allOptions: SelectOption[] = known
@@ -97,12 +97,12 @@ export function SelectWithCustom({
     <div className={className}>
       <Select
         value={value || undefined}
-        onValueChange={(v) => {
-          if (v === CUSTOM_SENTINEL) {
+        onValueChange={(selected) => {
+          if (selected === CUSTOM_SENTINEL) {
             onChange("");
             setCustomMode(true);
           } else {
-            onChange(v);
+            onChange(selected);
           }
         }}
         disabled={disabled}
@@ -114,11 +114,11 @@ export function SelectWithCustom({
           {allOptions.length === 0 && emptyHint && (
             <div className="px-3 py-2 text-xs text-muted-foreground">{emptyHint}</div>
           )}
-          {allOptions.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
+          {allOptions.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
               <span className="flex flex-col">
-                <span className="font-mono text-xs">{o.label ?? o.value}</span>
-                {o.hint && <span className="text-[11px] text-muted-foreground">{o.hint}</span>}
+                <span className="font-mono text-xs">{option.label ?? option.value}</span>
+                {option.hint && <span className="text-[11px] text-muted-foreground">{option.hint}</span>}
               </span>
             </SelectItem>
           ))}

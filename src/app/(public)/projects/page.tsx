@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Building2 } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
+import { searchParamValue, type PageSearchParams } from "@/components/public/search-params";
 import { ProjectCard } from "./_components/project-card";
 import { ProjectFilters } from "./_components/project-filters";
 
@@ -17,18 +18,11 @@ export const metadata: Metadata = {
 
 const PROJECT_TYPES = ["CONDOMINIUM", "SERVICED_RESIDENCE", "APARTMENT", "TOWNHOUSE"] as const;
 
-type SearchParams = Record<string, string | string[] | undefined>;
-
-function firstParam(sp: SearchParams, key: string): string {
-  const v = sp[key];
-  return typeof v === "string" ? v.trim() : "";
-}
-
-export default async function ProjectsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const sp = await searchParams;
-  const q = firstParam(sp, "q");
-  const type = firstParam(sp, "type").toUpperCase();
-  const areaSlug = firstParam(sp, "area");
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
+  const params = await searchParams;
+  const query = searchParamValue(params, "q").trim();
+  const type = searchParamValue(params, "type").trim().toUpperCase();
+  const areaSlug = searchParamValue(params, "area").trim();
 
   const [projects, areas] = await Promise.all([
     db.project.findMany({
@@ -39,13 +33,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     db.area.findMany({ select: { name: true, slug: true }, orderBy: { name: "asc" } }),
   ]);
 
-  const needle = q.toLowerCase();
-  const filtered = projects.filter((p) => {
-    if (type && p.type !== type) return false;
-    if (areaSlug && p.area?.slug !== areaSlug) return false;
-    if (needle) {
-      const hay = [p.name, p.developer, p.area?.name ?? "", p.address ?? ""].join(" ").toLowerCase();
-      if (!hay.includes(needle)) return false;
+  const searchText = query.toLowerCase();
+  const filtered = projects.filter((project) => {
+    if (type && project.type !== type) return false;
+    if (areaSlug && project.area?.slug !== areaSlug) return false;
+    if (searchText) {
+      const searchableText = [project.name, project.developer, project.area?.name ?? "", project.address ?? ""].join(" ").toLowerCase();
+      if (!searchableText.includes(searchText)) return false;
     }
     return true;
   });
@@ -64,10 +58,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">
           Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
           {projects.length.toLocaleString("en-MY")} residential buildings
-          {q && (
+          {query && (
             <>
               {" "}
-              matching &ldquo;<span className="font-medium text-foreground">{q}</span>&rdquo;
+              matching &ldquo;<span className="font-medium text-foreground">{query}</span>&rdquo;
             </>
           )}
           .
@@ -88,24 +82,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={{
-                  id: p.id,
-                  slug: p.slug,
-                  name: p.name,
-                  developer: p.developer,
-                  type: p.type,
-                  tenure: p.tenure,
-                  areaName: p.area?.name ?? null,
-                  image: p.image,
-                  completionYear: p.completionYear,
-                  medianPsf: p.medianPsf,
-                  floors: p.floors,
-                  verified: p.verified,
-                }}
-              />
+            {filtered.map((project) => (
+              <ProjectCard key={project.id} project={{ ...project, areaName: project.area?.name ?? null }} />
             ))}
           </div>
         )}

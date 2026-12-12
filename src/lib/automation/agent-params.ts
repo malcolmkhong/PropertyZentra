@@ -24,3 +24,19 @@ export const BLOG_TOPIC_PRESETS: { value: string; label: string }[] = [
 
 /** Valid range for the news researcher's items-per-run parameter (validated on the API too). */
 export const MAX_ITEMS_RANGE = { min: 1, max: 4 } as const;
+
+/** Research focus options of the market researcher (no topic = rotate daily between them). */
+export const MARKET_TOPICS = [
+  { value: "napic_release", label: "NAPIC market report releases" },
+  { value: "banking_rates", label: "Bank home-loan rates" },
+  { value: "weekly_digest", label: "Weekly market digest" },
+] as const;
+
+export type ParamKind = "maxItems" | "topics" | "topic";
+
+/** The one run parameter each configurable copilot reads; copilots not listed take no run params. */
+export const PARAM_FIELDS: Record<string, { kind: ParamKind }> = {
+  news_research: { kind: "maxItems" },
+  blog_writer: { kind: "topics" },
+  market_research: { kind: "topic" },
+};

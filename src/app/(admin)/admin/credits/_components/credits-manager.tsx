@@ -12,7 +12,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatDateTime, labelize } from "@/lib/format";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { formatDateTime, formatSen, labelize } from "@/lib/core/format";
+import { CREDIT_REASON_BADGE } from "@/lib/core/status-badges";
 
 export type CreditUserRow = {
   id: string;
@@ -24,7 +27,7 @@ export type CreditUserRow = {
   createdAt: string;
 };
 
-export type CreditTxRow = {
+export type CreditLedgerRow = {
   id: string;
   delta: number;
   balanceAfter: number;
@@ -35,7 +38,7 @@ export type CreditTxRow = {
   user: { name: string; email: string; role: string };
 };
 
-export type OrderRow = {
+export type PaymentOrderRow = {
   id: string;
   gateway: string;
   reference: string;
@@ -49,14 +52,6 @@ export type OrderRow = {
   user: { name: string; email: string; role: string };
 };
 
-const REASON_BADGE: Record<string, string> = {
-  CHAT_USAGE: "border-transparent bg-muted text-muted-foreground",
-  ADMIN_ADJUST: "border-bronze-100 bg-bronze-50 text-bronze-dark",
-  PURCHASE: "border-transparent bg-emerald-700 text-white",
-  WELCOME_GRANT: "border-transparent bg-charcoal text-white",
-  REFUND: "border-transparent bg-destructive text-white",
-};
-
 const ORDER_STATUS_BADGE: Record<string, string> = {
   PENDING: "border-bronze-100 bg-bronze-50 text-bronze-dark",
   PAID: "border-transparent bg-emerald-700 text-white",
@@ -65,52 +60,43 @@ const ORDER_STATUS_BADGE: Record<string, string> = {
   EXPIRED: "border-transparent bg-muted text-muted-foreground",
 };
 
-function rm(sen: number): string {
-  return `RM ${(sen / 100).toFixed(2)}`;
-}
-
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
 export function CreditsManager({
   initialUsers,
   totalBalanceSen,
   userCount,
-  initialTx,
+  initialLedgerEntries,
   initialOrders,
 }: {
   initialUsers: CreditUserRow[];
   totalBalanceSen: number;
   userCount: number;
-  initialTx: CreditTxRow[];
-  initialOrders: OrderRow[];
+  initialLedgerEntries: CreditLedgerRow[];
+  initialOrders: PaymentOrderRow[];
 }) {
   const [users, setUsers] = useState(initialUsers);
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [totalSen, setTotalSen] = useState(totalBalanceSen);
-  const [tx, setTx] = useState(initialTx);
+  const [ledgerEntries, setLedgerEntries] = useState(initialLedgerEntries);
   const [orders, setOrders] = useState(initialOrders);
-  const [adjusting, setAdjusting] = useState<CreditUserRow | null>(null);
+  const [adjustingAccount, setAdjustingAccount] = useState<CreditUserRow | null>(null);
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
-  const mounted = useRef(false);
+  const skipInitialSearch = useRef(true);
 
-  const load = useCallback(async (query: string) => {
+  const loadAccounts = useCallback(async (query: string) => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (query.trim()) qs.set("q", query.trim());
-      const data = await apiJson<{ users: CreditUserRow[]; totalBalanceSen: number; userCount: number }>(`/api/admin/credits?${qs.toString()}`);
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      const data = await apiJson<{ users: CreditUserRow[]; totalBalanceSen: number; userCount: number }>(`/api/admin/credits?${params.toString()}`);
       setUsers(data.users);
-      setTotalSen(data.totalBalanceSen);
+      // A search returns only matching accounts; the summary card always shows the platform-wide total.
+      if (!query.trim()) setTotalSen(data.totalBalanceSen);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load accounts");
+      toast.error(errorMessage(e, "Failed to load accounts"));
     } finally {
       setLoading(false);
     }
@@ -118,38 +104,38 @@ export function CreditsManager({
 
   const loadHistory = useCallback(async () => {
     try {
-      const data = await apiJson<{ transactions: CreditTxRow[]; orders: OrderRow[] }>("/api/admin/credits/history");
-      setTx(data.transactions);
+      const data = await apiJson<{ transactions: CreditLedgerRow[]; orders: PaymentOrderRow[] }>("/api/admin/credits/history");
+      setLedgerEntries(data.transactions);
       setOrders(data.orders);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load history");
+      toast.error(errorMessage(e, "Failed to load history"));
     }
   }, []);
 
   useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    const t = setTimeout(() => load(q), 350);
-    return () => clearTimeout(t);
-  }, [q, load]);
+    if (skipInitialSearch.current) { skipInitialSearch.current = false; return; }
+    void loadAccounts(debouncedSearch);
+  }, [debouncedSearch, loadAccounts]);
 
-  async function saveAdjust() {
-    if (!adjusting) return;
-    const value = Number(delta);
-    if (!Number.isInteger(value) || value === 0) { toast.error("Enter a non-zero integer amount in sen (e.g. 1000 = RM 10.00)"); return; }
+  async function applyAdjustment() {
+    if (!adjustingAccount) return;
+    const deltaSen = Number(delta);
+    if (!Number.isInteger(deltaSen) || deltaSen === 0) { toast.error("Enter a non-zero integer amount in sen (e.g. 1000 = RM 10.00)"); return; }
     setSaving(true);
     try {
-      await apiJson("/api/admin/credits", {
+      const result = await apiJson<{ balanceSen: number }>("/api/admin/credits", {
         method: "POST",
-        body: JSON.stringify({ userId: adjusting.id, delta: value, note: note.trim() || undefined }),
+        body: JSON.stringify({ userId: adjustingAccount.id, delta: deltaSen, note: note.trim() || undefined }),
       });
-      toast.success(`${adjusting.name}: ${value > 0 ? "+" : ""}${rm(value)} (${value} sen) applied`);
-      setAdjusting(null);
+      setTotalSen((total) => total + result.balanceSen - adjustingAccount.credits);
+      toast.success(`${adjustingAccount.name}: ${deltaSen > 0 ? "+" : ""}${formatSen(deltaSen)} (${deltaSen} sen) applied`);
+      setAdjustingAccount(null);
       setDelta("");
       setNote("");
-      await load(q);
+      await loadAccounts(search);
       await loadHistory();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Adjustment failed");
+      toast.error(errorMessage(e, "Adjustment failed"));
     } finally {
       setSaving(false);
     }
@@ -164,7 +150,7 @@ export function CreditsManager({
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Total credit balance</p>
             <Coins className="h-4 w-4 text-bronze" />
           </div>
-          <p className="mt-2 font-serif text-2xl font-semibold">{rm(totalSen)}</p>
+          <p className="mt-2 font-serif text-2xl font-semibold">{formatSen(totalSen)}</p>
           <p className="mt-1 text-xs text-muted-foreground">Across all accounts · balances are stored in sen (RM 0.01)</p>
         </div>
         <div className="rounded-lg border bg-card p-4 shadow-sm">
@@ -184,7 +170,7 @@ export function CreditsManager({
             <TabsTrigger value="ledger">Transaction ledger</TabsTrigger>
             <TabsTrigger value="orders">Payment orders</TabsTrigger>
           </TabsList>
-          <Button variant="outline" size="sm" className="ml-auto h-9" disabled={loading} onClick={() => { load(q); loadHistory(); }}>
+          <Button variant="outline" size="sm" className="ml-auto h-9" disabled={loading} onClick={() => { loadAccounts(search); loadHistory(); }}>
             <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} /> Refresh
           </Button>
         </div>
@@ -194,7 +180,7 @@ export function CreditsManager({
           <div className="flex items-center gap-2 pb-3">
             <div className="relative max-w-xs flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" className="pl-8" aria-label="Search credit accounts" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" className="pl-8" aria-label="Search credit accounts" />
             </div>
             <span className="text-xs text-muted-foreground">{users.length} shown</span>
           </div>
@@ -213,25 +199,25 @@ export function CreditsManager({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {users.map((u) => (
-                    <TableRow key={u.id}>
+                  {users.map((account) => (
+                    <TableRow key={account.id}>
                       <TableCell>
-                        <p className="max-w-[220px] truncate text-sm font-medium">{u.name}</p>
-                        <p className="max-w-[220px] truncate text-xs text-muted-foreground">{u.email}</p>
+                        <p className="max-w-[220px] truncate text-sm font-medium">{account.name}</p>
+                        <p className="max-w-[220px] truncate text-xs text-muted-foreground">{account.email}</p>
                       </TableCell>
-                      <TableCell><Badge variant="outline" className="font-mono text-[10px]">{u.role}</Badge></TableCell>
+                      <TableCell><Badge variant="outline" className="font-mono text-[10px]">{account.role}</Badge></TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={u.status === "ACTIVE" ? "border-emerald-600/40 text-emerald-700" : "border-transparent bg-destructive text-white"}>
-                          {labelize(u.status)}
+                        <Badge variant="outline" className={account.status === "ACTIVE" ? "border-emerald-600/40 text-emerald-700" : "border-transparent bg-destructive text-white"}>
+                          {labelize(account.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm">{rm(u.credits)}</TableCell>
+                      <TableCell className="text-right font-mono text-sm">{formatSen(account.credits)}</TableCell>
                       <TableCell className="text-right">
                         <Button
                           variant="outline"
                           size="sm"
                           className="h-8"
-                          onClick={() => { setAdjusting(u); setDelta(""); setNote(""); }}
+                          onClick={() => { setAdjustingAccount(account); setDelta(""); setNote(""); }}
                         >
                           <Plus className="h-3.5 w-3.5" /> Adjust
                         </Button>
@@ -259,22 +245,22 @@ export function CreditsManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tx.length === 0 && (
+                {ledgerEntries.length === 0 && (
                   <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">No credit transactions yet</TableCell></TableRow>
                 )}
-                {tx.map((t) => (
-                  <TableRow key={t.id}>
+                {ledgerEntries.map((entry) => (
+                  <TableRow key={entry.id}>
                     <TableCell>
-                      <p className="max-w-[180px] truncate text-sm font-medium">{t.user.name}</p>
-                      <p className="max-w-[180px] truncate text-xs text-muted-foreground">{t.user.email}</p>
+                      <p className="max-w-[180px] truncate text-sm font-medium">{entry.user.name}</p>
+                      <p className="max-w-[180px] truncate text-xs text-muted-foreground">{entry.user.email}</p>
                     </TableCell>
-                    <TableCell><Badge variant="outline" className={REASON_BADGE[t.reason] ?? ""}>{labelize(t.reason)}</Badge></TableCell>
-                    <TableCell className={`text-right font-mono text-sm ${t.delta >= 0 ? "text-emerald-700" : "text-destructive"}`}>
-                      {t.delta >= 0 ? "+" : ""}{t.delta} sen
+                    <TableCell><Badge variant="outline" className={CREDIT_REASON_BADGE[entry.reason] ?? ""}>{labelize(entry.reason)}</Badge></TableCell>
+                    <TableCell className={`text-right font-mono text-sm ${entry.delta >= 0 ? "text-emerald-700" : "text-destructive"}`}>
+                      {entry.delta >= 0 ? "+" : ""}{entry.delta} sen
                     </TableCell>
-                    <TableCell className="text-right font-mono text-sm">{rm(t.balanceAfter)}</TableCell>
-                    <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground" title={t.note ?? undefined}>{t.note ?? "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(t.createdAt)}</TableCell>
+                    <TableCell className="text-right font-mono text-sm">{formatSen(entry.balanceAfter)}</TableCell>
+                    <TableCell className="max-w-[220px] truncate text-xs text-muted-foreground" title={entry.note ?? undefined}>{entry.note ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(entry.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -301,21 +287,21 @@ export function CreditsManager({
                 {orders.length === 0 && (
                   <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">No payment orders yet</TableCell></TableRow>
                 )}
-                {orders.map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell className="font-mono text-xs">{o.reference}</TableCell>
+                {orders.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell className="font-mono text-xs">{order.reference}</TableCell>
                     <TableCell>
-                      <p className="max-w-[170px] truncate text-sm font-medium">{o.user.name}</p>
-                      <p className="max-w-[170px] truncate text-xs text-muted-foreground">{o.user.email}</p>
+                      <p className="max-w-[170px] truncate text-sm font-medium">{order.user.name}</p>
+                      <p className="max-w-[170px] truncate text-xs text-muted-foreground">{order.user.email}</p>
                     </TableCell>
-                    <TableCell><Badge variant="outline" className="font-mono text-[10px]">{o.gateway}</Badge></TableCell>
-                    <TableCell className="text-right font-mono text-sm">{rm(o.amountSen)}</TableCell>
-                    <TableCell className="text-right font-mono text-sm">{rm(o.creditsSen)}</TableCell>
+                    <TableCell><Badge variant="outline" className="font-mono text-[10px]">{order.gateway}</Badge></TableCell>
+                    <TableCell className="text-right font-mono text-sm">{formatSen(order.amountSen)}</TableCell>
+                    <TableCell className="text-right font-mono text-sm">{formatSen(order.creditsSen)}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={ORDER_STATUS_BADGE[o.status] ?? ""}>{labelize(o.status)}</Badge>
-                      {o.failureNote && <p className="mt-0.5 max-w-[160px] truncate text-[10px] text-destructive" title={o.failureNote}>{o.failureNote}</p>}
+                      <Badge variant="outline" className={ORDER_STATUS_BADGE[order.status] ?? ""}>{labelize(order.status)}</Badge>
+                      {order.failureNote && <p className="mt-0.5 max-w-[160px] truncate text-[10px] text-destructive" title={order.failureNote}>{order.failureNote}</p>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(o.createdAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -325,10 +311,10 @@ export function CreditsManager({
       </Tabs>
 
       {/* Adjust dialog */}
-      <Dialog open={adjusting !== null} onOpenChange={(o) => { if (!o) setAdjusting(null); }}>
+      <Dialog open={adjustingAccount !== null} onOpenChange={(open) => { if (!open) setAdjustingAccount(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-serif">Adjust credits: {adjusting?.name}</DialogTitle>
+            <DialogTitle className="font-serif">Adjust credits: {adjustingAccount?.name}</DialogTitle>
             <DialogDescription>
               Amount is in sen (RM 0.01). Use a negative number to claw back credits. The change is applied immediately and recorded in the ledger with your name.
             </DialogDescription>
@@ -336,8 +322,8 @@ export function CreditsManager({
           <div className="grid gap-4">
             <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
               <span className="text-muted-foreground">Current balance: </span>
-              <span className="font-mono font-semibold">{adjusting ? rm(adjusting.credits) : ""}</span>
-              <span className="text-muted-foreground"> ({adjusting?.credits ?? 0} sen)</span>
+              <span className="font-mono font-semibold">{adjustingAccount ? formatSen(adjustingAccount.credits) : ""}</span>
+              <span className="text-muted-foreground"> ({adjustingAccount?.credits ?? 0} sen)</span>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="cr-delta">Amount (sen) *</Label>
@@ -358,8 +344,8 @@ export function CreditsManager({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAdjusting(null)} disabled={saving}>Cancel</Button>
-            <Button onClick={saveAdjust} disabled={saving}>
+            <Button variant="outline" onClick={() => setAdjustingAccount(null)} disabled={saving}>Cancel</Button>
+            <Button onClick={applyAdjustment} disabled={saving}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />} Apply adjustment
             </Button>
           </DialogFooter>

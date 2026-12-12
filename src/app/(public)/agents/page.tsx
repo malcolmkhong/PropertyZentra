@@ -16,6 +16,7 @@ import {
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
+import { searchParamValue, type PageSearchParams } from "@/components/public/search-params";
 import { AgentFilters, type AgentFilterValues } from "./_components/agent-filters";
 import { AgentCard } from "./_components/agent-card";
 import { loadAgentDirectory, filterAgents } from "./_components/agent-data";
@@ -28,27 +29,22 @@ export const metadata: Metadata = {
   alternates: { canonical: "/agents" },
 };
 
-type SP = Record<string, string | string[] | undefined>;
-
-function first(v: string | string[] | undefined): string {
-  if (Array.isArray(v)) return v[0] ?? "";
-  return v ?? "";
-}
-
-export default async function AgentsPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
+export default async function AgentsPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
+  const params = await searchParams;
+  const listingType = searchParamValue(params, "listingType");
+  const sort = searchParamValue(params, "sort");
   const query: AgentQuery = {
-    q: first(sp.q),
-    state: first(sp.state),
-    listingType: first(sp.listingType) === "SALE" || first(sp.listingType) === "RENT" ? first(sp.listingType) : "",
-    verified: first(sp.verified) === "1" ? "1" : "",
-    sort: ["listings", "newest"].includes(first(sp.sort)) ? first(sp.sort) : "",
+    q: searchParamValue(params, "q"),
+    state: searchParamValue(params, "state"),
+    listingType: listingType === "SALE" || listingType === "RENT" ? listingType : "",
+    verified: searchParamValue(params, "verified") === "1" ? "1" : "",
+    sort: ["listings", "newest"].includes(sort) ? sort : "",
   };
 
   const { profiles: allProfiles, stats, states } = await loadAgentDirectory();
   const profiles = filterAgents(allProfiles, query);
 
-  const activeCount = [query.q, query.state, query.listingType, query.verified, query.sort].filter(Boolean).length;
+  const activeFilterCount = [query.q, query.state, query.listingType, query.verified, query.sort].filter(Boolean).length;
 
   const filterValues: AgentFilterValues = {
     q: query.q,
@@ -156,7 +152,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
 
       {/* ---------- Filters ---------- */}
       <section className="mt-8 scroll-mt-24" aria-label="Agent filters">
-        <AgentFilters states={states} values={filterValues} activeCount={activeCount} />
+        <AgentFilters states={states} values={filterValues} activeCount={activeFilterCount} />
       </section>
 
       {/* ---------- Directory ---------- */}

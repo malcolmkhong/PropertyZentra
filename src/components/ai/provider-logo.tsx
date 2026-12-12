@@ -3,11 +3,9 @@
  * external image requests are needed and the marks render crisply at any size.
  *
  * Sources:
- * - OpenAI, Claude, DeepSeek, MiniMax, OpenRouter glyph paths: simple-icons
+ * - Google, OpenAI, Claude, DeepSeek, MiniMax, OpenRouter glyph paths: simple-icons
  *   (CC0-licensed path data, official brand shapes), brand hex colours from
  *   the same source.
- * - Z.ai: the official logo mark served at z-cdn.chatglm.cn/z-ai/static/logo.svg
- *   (rounded square + white Z glyph, viewBox 0 0 30 30).
  *
  * Generic presets ("OpenAI-compatible endpoint", "Anthropic-compatible
  * endpoint", "Custom provider") are not brands, so they use neutral Lucide
@@ -15,7 +13,7 @@
  */
 
 import { Bot, Blocks, Puzzle, Server, type LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
 
 type BrandGlyph = {
   name: string;
@@ -23,19 +21,7 @@ type BrandGlyph = {
   paths: { d: string; fill: string }[];
 };
 
-const ZAI_GLYPH: BrandGlyph = {
-  name: "Z.ai",
-  viewBox: "0 0 30 30",
-  paths: [
-    { d: "M24.51,28.51H5.49c-2.21,0-4-1.79-4-4V5.49c0-2.21,1.79-4,4-4h19.03c2.21,0,4,1.79,4,4v19.03C28.51,26.72,26.72,28.51,24.51,28.51z", fill: "#2D2D2D" },
-    { d: "M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z", fill: "#FFFFFF" },
-    { d: "M24.3,7.1 L13.14,22.91 L5.7,22.91 L16.86,7.1 Z", fill: "#FFFFFF" },
-    { d: "M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z", fill: "#FFFFFF" },
-  ],
-};
-
 const BRAND_GLYPHS: Record<string, BrandGlyph> = {
-  "builtin-zai": ZAI_GLYPH,
   google: {
     name: "Google",
     viewBox: "0 0 24 24",
@@ -77,11 +63,11 @@ const GENERIC_ICONS: Record<string, LucideIcon> = {
 
 export function ProviderLogo({ id, size = "sm" }: { id: string; size?: "sm" | "md" }) {
   const glyph = BRAND_GLYPHS[id];
-  const box =
+  const boxClassName =
     size === "sm"
       ? "h-5.5 w-5.5 rounded-[6px]"
       : "h-9 w-9 rounded-lg";
-  const svgSize = size === "sm" ? "h-4 w-4" : "h-6 w-6";
+  const svgClassName = size === "sm" ? "h-4 w-4" : "h-6 w-6";
 
   if (!glyph) {
     const Icon = GENERIC_ICONS[id] ?? Bot;
@@ -89,7 +75,7 @@ export function ProviderLogo({ id, size = "sm" }: { id: string; size?: "sm" | "m
       <span
         aria-hidden="true"
         className={cn(
-          box,
+          boxClassName,
           "flex shrink-0 items-center justify-center border border-border bg-muted/60 text-muted-foreground",
         )}
       >
@@ -102,13 +88,13 @@ export function ProviderLogo({ id, size = "sm" }: { id: string; size?: "sm" | "m
     <span
       aria-hidden="true"
       className={cn(
-        box,
+        boxClassName,
         "flex shrink-0 items-center justify-center border border-black/10 bg-white shadow-sm",
       )}
     >
-      <svg viewBox={glyph.viewBox} className={svgSize} role="img" aria-label={glyph.name}>
-        {glyph.paths.map((p, i) => (
-          <path key={i} d={p.d} fill={p.fill} />
+      <svg viewBox={glyph.viewBox} className={svgClassName} role="img" aria-label={glyph.name}>
+        {glyph.paths.map((path, index) => (
+          <path key={index} d={path.d} fill={path.fill} />
         ))}
       </svg>
     </span>

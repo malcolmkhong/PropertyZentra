@@ -6,8 +6,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ============ Users & Auth ============
@@ -15,6 +16,8 @@ datasource db {
 model User {
   id                 String   @id @default(cuid())
   email              String   @unique
+  emailVerified      DateTime?
+  image              String?
   password           String
   name               String
   phone              String?
@@ -40,6 +43,8 @@ model User {
   notifyAppointment  Boolean  @default(true)
   notifyListing      Boolean  @default(true)
   notifyAccount      Boolean  @default(true)
+  // Agent viewing availability JSON (working hours, slot length, days off, ...).
+  availability       String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -57,6 +62,7 @@ model User {
   inquiryMessages     InquiryMessage[]
   appointmentsAsAgent Appointment[]   @relation("AgentAppointments")
   appointmentsAsGuest Appointment[]   @relation("RequesterAppointments")
+  holds              AppointmentHold[]
   notifications       Notification[]
   leads               Lead[]          @relation("AgentLeads")
   apiKeys             ApiKey[]
@@ -438,30 +444,57 @@ model InquiryMessage {
 
 // ============ Viewing appointments ============
 
-// A viewing request always targets a listing and is owned by the listing's
-// agent. Requester may be a registered user (userId) or a public guest.
+// Viewing requests target a listing and are owned by the listing's agent; other
+// appointment kinds are the owner's own calendar entries.
 model Appointment {
-  id           String    @id @default(cuid())
-  propertyId   String
-  property     Property  @relation(fields: [propertyId], references: [id])
-  agentId      String
-  agent        User      @relation("AgentAppointments", fields: [agentId], references: [id])
-  userId       String?
-  user         User?     @relation("RequesterAppointments", fields: [userId], references: [id])
-  name         String
-  email        String
-  phone        String?
-  preferredAt  DateTime
-  note         String?
-  status       String    @default("REQUESTED") // REQUESTED | SCHEDULED | COMPLETED | CANCELLED | DECLINED
-  responseNote String? // agent note when scheduling / declining / completing
-  respondedAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  kind               String    @default("VIEWING") // VIEWING | PERSONAL | MEETING | MILESTONE | BUSY | OWN_ENTRY
+  propertyId         String?
+  property           Property? @relation(fields: [propertyId], references: [id])
+  agentId            String?
+  agent              User?     @relation("AgentAppointments", fields: [agentId], references: [id])
+  userId             String?
+  user               User?     @relation("RequesterAppointments", fields: [userId], references: [id])
+  name               String?
+  email              String?
+  phone              String?
+  preferredAt        DateTime
+  endsAt             DateTime?
+  location           String?
+  note               String?
+  status             String    @default("REQUESTED") // REQUESTED | PROPOSED | SCHEDULED | COMPLETED | CANCELLED | DECLINED | NO_SHOW
+  responseNote       String?
+  proposedAt         DateTime?
+  proposedBy         String?
+  reason             String?
+  reminder24hSentAt  DateTime?
+  reminder2hSentAt   DateTime?
+  noShowMarkedAt     DateTime?
+  respondedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  @@index([agentId, status])
-  @@index([userId, status])
-  @@index([propertyId])
+  @@index([agentId, preferredAt])
+  @@index([userId, preferredAt])
+  @@index([kind, preferredAt])
+  @@index([status, preferredAt])
+  @@index([propertyId, email, status])
+}
+
+/// Short-lived reservation of an agent viewing slot, consumed when the viewing request is stored.
+model AppointmentHold {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  agentId   String
+  startsAt  DateTime
+  endsAt    DateTime
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([userId, agentId, startsAt])
+  @@index([agentId, startsAt])
+  @@index([expiresAt])
 }
 
 // ============ Notifications (in-portal) ============
@@ -526,7 +559,7 @@ model AiAgent {
   type         String // RESEARCH | CONTENT | QUALITY | PUBLISHING | MONITORING | ORCHESTRATION
   description  String
   instructions String?
-  model        String    @default("glm-4.6")
+  model        String    @default("") // "" = platform model from Settings → AI provider
   params       String? // JSON run parameters, e.g. {"maxItems":2,"topics":["rates"]} — surfaced on the Configure dialog
   status       String    @default("IDLE") // IDLE | RUNNING | PAUSED | ERROR
   costLimitUsd Float     @default(10)
@@ -545,6 +578,7 @@ model ResearchSource {
   name             String    @id
   type             String // GOVERNMENT | PORTAL | BANK | NEWS
   url              String
+  feedUrl          String? // RSS/Atom feed the research copilots read when the AI provider has no web search
   method           String // RSS | API | CRAWL | MANUAL
   accessLevel      String    @default("PUBLIC") // PUBLIC | LICENSED | RESTRICTED
   status           String    @default("ACTIVE") // ACTIVE | INACTIVE | BLOCKED
@@ -581,7 +615,7 @@ model WorkflowRun {
   id           String    @id @default(cuid())
   workflowId   String
   workflow     Workflow  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
-  status       String    @default("RUNNING") // RUNNING | SUCCESS | FAILED | PARTIAL
+  status       String    @default("RUNNING") // RUNNING | SUCCESS | FAILED | PARTIAL | CANCELLED
   trigger      String    @default("MANUAL") // MANUAL | SCHEDULE
   startedAt    DateTime  @default(now())
   finishedAt   DateTime?
@@ -603,13 +637,19 @@ model Approval {
   payload     String? // JSON snapshot
   submittedBy String // agent key or "admin"
   source      String    @default("AI_AGENT") // AI_AGENT | ADMIN
-  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  // PROPOSED (chat card, awaiting the user's confirm/submit) | PENDING | APPROVED | REJECTED
+  // | FAILED (approved, execution failed) | CANCELLED (cancelled / withdrawn) | EXPIRED (proposal older than 24 h)
+  status      String    @default("PENDING")
   notes       String?
   requestedAt DateTime  @default(now())
   resolvedAt  DateTime?
   resolvedBy  String?
+  // the chat that proposed it (card status lookups, posting results)
+  chatSessionId String?
+  outcome     String? // result summary or failure reason, shown on the card
 
   @@index([status, type])
+  @@index([chatSessionId])
 }
 
 model SystemLog {
@@ -650,12 +690,12 @@ model Lead {
 // central provider runtime is recorded here for usage / token / cost tracking.
 model AiUsageLog {
   id              String   @id @default(cuid())
-  providerId      String // preset id (builtin-zai, openrouter, ...)
+  providerId      String // preset id (openrouter, anthropic, ...)
   providerLabel   String
-  flavor          String // openai | anthropic | builtin
+  flavor          String // openai | anthropic (older rows may say builtin)
   model           String
   operation       String // test-connection | model-sync-check | agent:<key> | ...
-  status          String   @default("SUCCESS") // SUCCESS | ERROR
+  status          String   @default("SUCCESS") // SUCCESS | ERROR | CANCELLED (the user stopped the chat turn)
   promptTokens    Int?
   completionTokens Int?
   totalTokens     Int?
@@ -666,11 +706,15 @@ model AiUsageLog {
   durationMs      Int?
   errorMessage    String?
   meta            String? // JSON
+  assistant       String? // ADMIN | AGENT | MEMBER for chat operations
+  chatSessionId   String?
+  userId          String? // the account the call was made for (chat)
   createdAt       DateTime @default(now())
 
   @@index([createdAt])
   @@index([providerId, createdAt])
   @@index([status, createdAt])
+  @@index([assistant, createdAt])
 }
 
 model Setting {
@@ -680,6 +724,85 @@ model Setting {
   label     String?
   updatedAt DateTime @updatedAt
 }
+
+// ============ Map data cache (TomTom) ============
+// Reusable map data the backend collects once and serves from here, so a
+// visitor never triggers a third-party call. One row per (kind, scope, key):
+//   kind  TRAFFIC_FLOW | TRAFFIC_STATS | ROUTE | SEARCH
+//   scope a coarse area / property / corridor the data belongs to
+//   key   the request parameters, hashed
+model MapCache {
+  id        String   @id @default(cuid())
+  kind      String // TRAFFIC_FLOW | TRAFFIC_STATS | ROUTE | SEARCH
+  scope     String // e.g. "area:old-klang-road" | "property:cmx2s…" | "route:…"
+  key       String // hashed request parameters
+  payload   String // JSON
+  fetchedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@unique([kind, scope, key])
+  @@index([kind, expiresAt])
+}
+
+// Shared, demand-driven traffic feed. One row per area keeps the last answer so
+// every visitor inside the 10-minute window reads the same API result.
+// `refreshing` is a short-lived claim, not a schedule: a refresh only starts
+// when a visitor asks for data that is missing or older than the TTL.
+model TrafficFeedCache {
+  id               String    @id @default(cuid())
+  kind             String // FLOW
+  scope            String // e.g. "point:101.687,3.139"
+  key              String    @unique // "FLOW:point:101.687,3.139"
+  payload          String // JSON TrafficLine[]
+  fetchedAt        DateTime
+  expiresAt        DateTime
+  refreshing       Boolean   @default(false)
+  refreshStartedAt DateTime?
+  lastError        String?
+
+  @@index([kind, expiresAt])
+}
+
+// Every successful feed refresh is kept as a real observation. These rows are
+// the platform's own traffic history for business insight; historical map
+// modes aggregate them by Malaysian time-of-day bucket.
+model TrafficObservation {
+  id         String   @id @default(cuid())
+  kind       String // FLOW
+  scope      String // same coarse area as TrafficFeedCache.scope
+  bucket     String // EARLY_MORNING | MORNING_PEAK | AFTERNOON | EVENING_PEAK | NIGHT | LATE_NIGHT
+  capturedAt DateTime @default(now())
+  payload    String // JSON TrafficLine[]
+
+  @@index([kind, scope, bucket, capturedAt])
+}
+
+// One shared POI result per property area. There is no expiry: the first load
+// is the only TomTom call. Later visitors read this row; refreshing is only a
+// short-lived claim while the first load is running.
+model PoiFeedCache {
+  id               String    @id @default(cuid())
+  scope            String    @unique
+  payload          String // JSON PoiItem[]
+  fetchedAt        DateTime
+  refreshing       Boolean   @default(false)
+  refreshStartedAt DateTime?
+  lastError        String?
+}
+
+// Nearby-place data is loaded from TomTom once per property area and kept as a
+// snapshot. This table is both the cache (latest row) and reusable history:
+// later business insight can compare POI growth around a property over time.
+model PoiSnapshot {
+  id         String   @id @default(cuid())
+  scope      String // "poi:lat,lng" coarse property point
+  capturedAt DateTime @default(now())
+  payload    String // JSON PoiItem[]
+  source     String   @default("tomtom") // provider that produced the snapshot
+
+  @@index([scope, capturedAt])
+}
+
 
 // ============ Developer Platform: API Keys, Subscriptions, Request Logs ============
 // Machine-to-machine access for AI agents (Claude Code / Codex / MCP) and
@@ -746,35 +869,51 @@ model ApiRequestLog {
 }
 
 // ============ AI Chat: sessions and messages (90-day retention) ============
-// One assistant dock shared by ADMIN / AGENT / USER. Sessions belong to their
-// user and never cross accounts; role decides the tool whitelist.
+// Three assistants share one engine (src/lib/ai/assistants): ADMIN (Console Assistant),
+// AGENT (Agent Assistant), MEMBER (RumahIQ Assistant). Every session belongs to one user
+// and one assistant; history never crosses accounts or assistants.
 
 model ChatSession {
-  id            String        @id @default(cuid())
-  userId        String
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title         String        @default("New chat")
-  language      String        @default("en") // en | zh | ms
-  messageCount  Int           @default(0)
-  lastMessageAt DateTime      @default(now())
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  messages      ChatMessage[]
+  id               String        @id @default(cuid())
+  userId           String
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assistant        String        @default("MEMBER") // ADMIN | AGENT | MEMBER
+  title            String        @default("New chat")
+  language         String        @default("en") // en | zh | ms
+  model            String? // the user's model choice in this chat: "provider:model" or "auto" (preference for the next chat)
+  messageCount     Int           @default(0)
+  promptTokens     Int           @default(0)
+  completionTokens Int           @default(0)
+  creditsSen       Int           @default(0)
+  costUsd          Float         @default(0) // provider cost estimate (0 when unknown)
+  lastMessageAt    DateTime      @default(now())
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  messages         ChatMessage[]
 
   @@index([userId, lastMessageAt])
+  @@index([userId, assistant, lastMessageAt])
+  blocks           ChatBlock[]
 }
 
-// meta: JSON — { tokens, costUsd, costSen, model, tools: [{tool, title, input, output, error, approvalId}], trace }
+// meta: JSON — { usage, model, tools: [{tool, title, input, output, error, approvalId}], language, ... }
+// Usage columns are set on ASSISTANT replies (null on USER / SYSTEM rows and older replies without usage).
 model ChatMessage {
-  id        String      @id @default(cuid())
-  sessionId String
-  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  role      String // USER | ASSISTANT | SYSTEM
-  content   String
-  meta      String?
-  createdAt DateTime    @default(now())
+  id               String      @id @default(cuid())
+  sessionId        String
+  session          ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role             String // USER | ASSISTANT | SYSTEM
+  content          String
+  meta             String?
+  model            String? // "provider:model"
+  promptTokens     Int?
+  completionTokens Int?
+  creditsSen       Int?
+  costUsd          Float?
+  createdAt        DateTime    @default(now())
 
   @@index([sessionId, createdAt])
+  blocks           ChatBlock[]
 }
 
 // ============ Credits (sen = RM 0.01) ============
@@ -817,4 +956,307 @@ model PaymentOrder {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+// One UI block of an assistant reply (src/lib/genui, docs/AI-GENUI.md). Owner-written props,
+// user-written state, optimistic concurrency by rev. Deleted with its chat session or its reply.
+model ChatBlock {
+  id         String       @id // "blk_…", generated at block_start (stable through stream → DB)
+  sessionId  String
+  session    ChatSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  messageId  String? // the stored reply (null only while the turn runs)
+  message    ChatMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  turnId     String // the user message that started the turn
+  alias      String // "b1" — model-facing, unique within the turn
+  seq        Int // order inside the reply
+  component  String // registry id
+  version    Int // props schema version
+  rev        Int          @default(0)
+  ownerKind  String // TURN | RUN | ACTION
+  ownerRef   String? // runId / runToken / approvalId (null for TURN)
+  status     String // LOADING | READY | EMPTY | RUNNING | DONE | ERROR | CANCELLED
+  props      String // JSON, zod-validated, ≤ 32 KB
+  state      String? // JSON, ≤ 4 KB
+  fallback   String // plain text
+  source     String? // JSON {tool, step, args (masked)} for reruns and audit
+  supersedes String? // block id of an earlier reply this one updates
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([sessionId, updatedAt])
+  @@index([messageId])
+  @@index([ownerKind, ownerRef])
+}
+
+// ============ Phase 0: Memory / Knowledge / AI governance ============
+// Portable string fields keep the schema usable on local SQLite until the
+// production datasource moves to Neon Postgres. JSON stays in String columns.
+
+model AiMemory {
+  id             String    @id @default(cuid())
+  scopeType      String // VISITOR | MEMBER | INVESTOR | AGENT | AGENCY | ADMIN_PERSONAL | PLATFORM_WORK
+  scopeId        String?
+  assistant      String // VISITOR | MEMBER | AGENT | ADMIN
+  namespace      String // MEMBER_HOME_SEARCH | INVESTOR_PORTFOLIO | AGENT_WORK ...
+  key            String
+  category       String    @default("fact")
+  value          String // JSON typed value
+  sourceType     String    @default("user_explicit")
+  sourceChatId   String?
+  sourceMessageId String?
+  confidence     Float     @default(0.6)
+  status         String    @default("active")
+  accessLevel    String    @default("private")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  expiresAt      DateTime?
+  lastUsedAt     DateTime?
+  useCount       Int       @default(0)
+
+  @@unique([scopeType, scopeId, assistant, namespace, key])
+  @@index([scopeType, scopeId, status, updatedAt])
+  @@index([namespace, status, expiresAt])
+  @@index([assistant, status, confidence])
+}
+
+model AiChatSummary {
+  id            String   @id @default(cuid())
+  chatSessionId String
+  fromMessageId String?
+  toMessageId   String?
+  summary       String
+  tokenEstimate Int
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+
+  @@unique([chatSessionId, toMessageId])
+  @@index([chatSessionId, status])
+}
+
+model KbDocument {
+  id          String   @id @default(cuid())
+  scope       String // MEMBER | INVESTOR | AGENT | ADMIN | ORG
+  title       String
+  sourceType  String   @default("manual")
+  sourceUrl   String?
+  sourcePath  String?
+  ownerId     String?
+  status      String   @default("DRAFT")
+  version     Int      @default(1)
+  language    String   @default("en")
+  effectiveAt DateTime?
+  reviewAt    DateTime?
+  expiresAt   DateTime?
+  accessLevel String   @default("role")
+  createdBy   String?
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([scope, status])
+  @@index([status, reviewAt])
+}
+
+model KbChunk {
+  id              String   @id @default(cuid())
+  documentId      String
+  documentVersion Int
+  ordinal         Int
+  text            String
+  tokenCount      Int
+  contentHash     String
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+
+  @@index([documentId, status])
+  @@index([contentHash])
+}
+
+model KbChange {
+  id         String   @id @default(cuid())
+  documentId String
+  action     String
+  beforeJson String?
+  afterJson  String?
+  actorId    String
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([documentId, createdAt])
+}
+
+model AiDataConsent {
+  id            String    @id @default(cuid())
+  userId        String
+  consentType   String
+  status        String    @default("ACTIVE")
+  policyVersion String
+  source        String    @default("settings")
+  grantedAt     DateTime  @default(now())
+  withdrawnAt   DateTime?
+  expiresAt     DateTime?
+  metadata      String?
+
+  @@unique([userId, consentType])
+  @@index([status, consentType])
+}
+
+model AiMemoryEvent {
+  id            String   @id @default(cuid())
+  scopeType     String
+  scopeId       String?
+  namespace     String
+  key           String?
+  action        String
+  actorType     String
+  actorId       String?
+  chatSessionId String?
+  reason        String?
+  meta          String?
+  createdAt     DateTime @default(now())
+
+  @@index([scopeType, scopeId, createdAt])
+  @@index([action, createdAt])
+}
+
+model AiModelCatalogue {
+  id              String   @id @default(cuid())
+  providerKey     String
+  modelId         String
+  displayName     String
+  description     String?
+  family          String?
+  capabilitiesJson String  @default("{}")
+  contextWindow   Int?
+  maxOutputTokens Int?
+  inputPricePerM  Float?
+  outputPricePerM Float?
+  cachePricePerM  Float?
+  currency        String   @default("USD")
+  pricingSource   String   @default("estimated")
+  pricingUpdatedAt DateTime?
+  isAvailable     Boolean  @default(true)
+  isEnabled       Boolean  @default(true)
+  isDefaultFast   Boolean  @default(false)
+  isDefaultStrong Boolean  @default(false)
+  assignedRoles   String?
+  discoverySource String   @default("cf_api")
+  lastDiscoveredAt DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([providerKey, modelId])
+  @@index([isEnabled, isAvailable])
+}
+
+model AiCustomProvider {
+  id                  String    @id @default(cuid())
+  providerKey         String    @unique
+  displayName         String
+  gatewayProviderPath String
+  apiType             String    @default("openai_compatible")
+  encryptedApiKey     String?
+  discoveryEndpoint   String?
+  pricingEndpoint     String?
+  isEnabled           Boolean   @default(true)
+  syncStatus          String    @default("idle")
+  lastSyncAt          DateTime?
+  lastSyncError       String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
+
+model AnalyticsFact {
+  id         String   @id @default(cuid())
+  factKey    String
+  scope      String   @default("GLOBAL")
+  scopeValue String?
+  period     String
+  value      String
+  source     String
+  createdAt  DateTime @default(now())
+
+  @@unique([factKey, scope, scopeValue, period])
+  @@index([factKey, period])
+}
+
+model AiDatasetSnapshot {
+  id             String    @id @default(cuid())
+  name           String
+  description    String?
+  sourceCriteria String
+  consentBasis   String
+  status         String    @default("DRAFT")
+  filePath       String?
+  createdBy      String
+  approvedBy     String?
+  createdAt      DateTime  @default(now())
+  exportedAt     DateTime?
+  deletedAt      DateTime?
+
+  @@index([status, createdAt])
+}
+
+model AiJobLedger {
+  id          String    @id @default(cuid())
+  jobKey      String
+  scope       String?
+  status      String    @default("PENDING")
+  attempts    Int       @default(0)
+  payload     String?
+  error       String?
+  runAfter    DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAfter])
+  @@index([jobKey, status])
+}
+
+// ============ Better Auth (parallel with NextAuth during cutover) ============
+// Better Auth ownership verification and future Google-first sessions use these
+// tables. Existing User rows stay valid; these columns are additive and nullable.
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([token])
+}
+
+model Account {
+  id                String    @id @default(cuid())
+  userId            String
+  accountId         String
+  providerId        String
+  accessToken       String?
+  refreshToken      String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope             String?
+  idToken           String?
+  password          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier, value])
 }

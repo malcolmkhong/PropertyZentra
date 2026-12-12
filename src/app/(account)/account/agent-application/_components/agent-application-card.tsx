@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Building2, CheckCircle2, Clock3, XCircle, Loader2, ShieldCheck } from "lucide-react";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
 type Values = { agency: string; license: string; phone: string; bio: string };
 
@@ -59,7 +60,7 @@ export function AgentApplicationCard({
   const [values, setValues] = useState<Values>(defaults);
   const [submitting, startTransition] = useTransition();
 
-  const set = (key: keyof Values, value: string) => setValues((v) => ({ ...v, [key]: value }));
+  const setField = (key: keyof Values, value: string) => setValues((current) => ({ ...current, [key]: value }));
 
   if (role === "AGENT" && agentStatus === "APPROVED") {
     return (
@@ -78,19 +79,15 @@ export function AgentApplicationCard({
     );
   }
 
-  const info = agentStatus !== "NONE" ? STATUS_INFO[agentStatus] : null;
+  const statusInfo = agentStatus !== "NONE" ? STATUS_INFO[agentStatus] : null;
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     startTransition(async () => {
-      const res = await fetch("/api/agent/apply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        toast.error(data?.error || "Could not submit your application.");
+      try {
+        await apiJson("/api/agent/apply", { method: "POST", body: JSON.stringify(values) }, "Could not submit your application.");
+      } catch (error) {
+        toast.error(apiErrorMessage(error, "Could not submit your application."));
         return;
       }
       toast.success("Application submitted", {
@@ -118,15 +115,15 @@ export function AgentApplicationCard({
       )}
 
       {/* status card */}
-      {info && (
+      {statusInfo && (
         <div className="rounded-lg border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant="outline" className={`text-[11px] ${info.className}`}>
-              <info.icon className="mr-1 h-3 w-3" /> {info.label}
+            <Badge variant="outline" className={`text-[11px] ${statusInfo.className}`}>
+              <statusInfo.icon className="mr-1 h-3 w-3" /> {statusInfo.label}
             </Badge>
             {agentAppliedAt && <span className="text-xs text-muted-foreground">Applied {formatDate(agentAppliedAt)}</span>}
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">{info.hint}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{statusInfo.hint}</p>
           {agentStatus === "REJECTED" && agentReviewNote && (
             <p className="mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
               Reviewer note: {agentReviewNote}
@@ -155,7 +152,7 @@ export function AgentApplicationCard({
                 minLength={2}
                 maxLength={120}
                 value={values.agency}
-                onChange={(e) => set("agency", e.target.value)}
+                onChange={(event) => setField("agency", event.target.value)}
                 placeholder="e.g. Hartanah Realty Sdn Bhd"
               />
             </div>
@@ -167,7 +164,7 @@ export function AgentApplicationCard({
                 minLength={3}
                 maxLength={40}
                 value={values.license}
-                onChange={(e) => set("license", e.target.value)}
+                onChange={(event) => setField("license", event.target.value)}
                 placeholder="e.g. REN 12345 / REA 1234"
               />
             </div>
@@ -179,7 +176,7 @@ export function AgentApplicationCard({
                 minLength={6}
                 maxLength={40}
                 value={values.phone}
-                onChange={(e) => set("phone", e.target.value)}
+                onChange={(event) => setField("phone", event.target.value)}
                 placeholder="+6012-345 6789"
               />
             </div>
@@ -190,7 +187,7 @@ export function AgentApplicationCard({
                 rows={4}
                 maxLength={2000}
                 value={values.bio}
-                onChange={(e) => set("bio", e.target.value)}
+                onChange={(event) => setField("bio", event.target.value)}
                 placeholder="Your experience, coverage areas, specialities — shown on your public agent profile."
               />
             </div>

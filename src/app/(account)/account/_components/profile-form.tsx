@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
 type Profile = {
   id: string;
@@ -41,9 +42,7 @@ export function ProfileForm() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/account", { cache: "no-store" });
-        if (!res.ok) throw new Error();
-        const data = await res.json();
+        const data = await apiJson<Profile>("/api/account", { cache: "no-store" });
         if (!cancelled) {
           setProfile({
             id: data.id,
@@ -70,13 +69,13 @@ export function ProfileForm() {
     };
   }, []);
 
-  const set = <K extends keyof Profile>(key: K, value: Profile[K]) => {
-    setProfile((p) => (p ? { ...p, [key]: value } : p));
+  const setField = <K extends keyof Profile>(key: K, value: Profile[K]) => {
+    setProfile((current) => (current ? { ...current, [key]: value } : current));
     setFieldError(null);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!profile) return;
     if (profile.name.trim().length < 2) {
       setFieldError("Name must be at least 2 characters.");
@@ -85,9 +84,8 @@ export function ProfileForm() {
     setSaving(true);
     setFieldError(null);
     try {
-      const res = await fetch("/api/account", {
+      await apiJson("/api/account", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: profile.name.trim(),
           phone: profile.phone?.trim() || "",
@@ -101,17 +99,12 @@ export function ProfileForm() {
           notifyListing: profile.notifyListing,
           notifyAccount: profile.notifyAccount,
         }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        toast.error(data?.error || "Could not save your profile.");
-        return;
-      }
+      }, "Could not save your profile.");
       toast.success("Profile updated", { description: "Your details and notification preferences have been saved." });
       // Refresh the JWT session so the account sidebar reflects a new name immediately.
       updateSession({ name: profile.name.trim() });
-    } catch {
-      toast.error("Network error — please try again.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {
       setSaving(false);
     }
@@ -153,7 +146,7 @@ export function ProfileForm() {
                 id="profile-name"
                 value={profile.name}
                 maxLength={FIELD_LIMITS.name}
-                onChange={(e) => set("name", e.target.value)}
+                onChange={(event) => setField("name", event.target.value)}
                 autoComplete="name"
               />
             </div>
@@ -165,7 +158,7 @@ export function ProfileForm() {
                 placeholder="+60 12-345 6789"
                 value={profile.phone ?? ""}
                 maxLength={FIELD_LIMITS.phone}
-                onChange={(e) => set("phone", e.target.value)}
+                onChange={(event) => setField("phone", event.target.value)}
                 autoComplete="tel"
               />
             </div>
@@ -183,7 +176,7 @@ export function ProfileForm() {
                 placeholder="e.g. IQ Realty Sdn Bhd"
                 value={profile.agency ?? ""}
                 maxLength={FIELD_LIMITS.agency}
-                onChange={(e) => set("agency", e.target.value)}
+                onChange={(event) => setField("agency", event.target.value)}
               />
             </div>
           </div>
@@ -196,7 +189,7 @@ export function ProfileForm() {
               placeholder="A short introduction — what you are looking for, preferred areas, budget range..."
               value={profile.bio ?? ""}
               maxLength={FIELD_LIMITS.bio}
-              onChange={(e) => set("bio", e.target.value)}
+              onChange={(event) => setField("bio", event.target.value)}
             />
             <p className="text-right text-xs text-muted-foreground">
               {(profile.bio ?? "").length}/{FIELD_LIMITS.bio}
@@ -216,7 +209,7 @@ export function ProfileForm() {
               </div>
               <Switch
                 checked={profile.emailNotifications}
-                onCheckedChange={(v) => set("emailNotifications", v)}
+                onCheckedChange={(checked) => setField("emailNotifications", checked)}
                 aria-label="Toggle account notifications"
               />
             </div>
@@ -229,7 +222,7 @@ export function ProfileForm() {
               </div>
               <Switch
                 checked={profile.priceAlertEmails}
-                onCheckedChange={(v) => set("priceAlertEmails", v)}
+                onCheckedChange={(checked) => setField("priceAlertEmails", checked)}
                 aria-label="Toggle price alert emails"
               />
             </div>
@@ -242,7 +235,7 @@ export function ProfileForm() {
               </div>
               <Switch
                 checked={profile.newsletter}
-                onCheckedChange={(v) => set("newsletter", v)}
+                onCheckedChange={(checked) => setField("newsletter", checked)}
                 aria-label="Toggle monthly newsletter"
               />
             </div>
@@ -260,15 +253,15 @@ export function ProfileForm() {
               ["notifyAppointment", "Viewing appointments", "Viewing requests, confirmations, declines and completions."],
               ["notifyListing", "Listing updates", "Moderation results, approval decisions and review notes on your listings."],
               ["notifyAccount", "Account & security", "Agent application results, suspension notices and account changes."],
-            ] as const).map(([key, title, desc]) => (
+            ] as const).map(([key, title, description]) => (
               <div key={key} className="flex items-center justify-between gap-4 rounded-md border p-3.5">
                 <div>
                   <p className="text-sm font-medium">{title}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
                 </div>
                 <Switch
                   checked={profile[key]}
-                  onCheckedChange={(v) => set(key, v)}
+                  onCheckedChange={(checked) => setField(key, checked)}
                   aria-label={`Toggle ${title.toLowerCase()}`}
                 />
               </div>

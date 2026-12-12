@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireAdminFresh } from "@/lib/auth/server/session";
 
 export const dynamic = "force-dynamic";
 

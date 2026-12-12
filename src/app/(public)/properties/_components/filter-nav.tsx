@@ -16,15 +16,15 @@ export function useFilterNav(values: FilterValues) {
 
   const update = useCallback(
     (patch: Record<string, string | null>, opts?: { keepPage?: boolean }) => {
-      const qs = new URLSearchParams();
-      for (const [k, v] of Object.entries(values)) if (v) qs.set(k, v);
-      for (const [k, v] of Object.entries(patch)) {
-        if (v == null || v === "") qs.delete(k);
-        else qs.set(k, v);
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
+      for (const [key, value] of Object.entries(patch)) {
+        if (value == null || value === "") params.delete(key);
+        else params.set(key, value);
       }
-      if (!opts?.keepPage) qs.delete("page");
-      const s = qs.toString();
-      router.push(s ? `${pathname}?${s}` : pathname);
+      if (!opts?.keepPage) params.delete("page");
+      const queryString = params.toString();
+      router.push(queryString ? `${pathname}?${queryString}` : pathname);
     },
     [values, router, pathname]
   );

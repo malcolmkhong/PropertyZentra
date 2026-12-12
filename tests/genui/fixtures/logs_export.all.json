@@ -1,0 +1,9 @@
+{
+  "tool": "logs_export",
+  "args": {},
+  "role": "ADMIN",
+  "result": {
+    "summary": "366 log row(s) match (all levels, last 7 day(s)). Admin-only CSV download (sign-in required; the download is recorded in the audit log): /api/admin/logs?format=csv&days=7&date=2026-12-07",
+    "link": "/api/admin/logs?format=csv&days=7&date=2026-12-07"
+  }
+}

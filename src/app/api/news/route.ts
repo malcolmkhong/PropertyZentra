@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { readPagination } from "@/lib/core/pagination";
+import { db } from "@/lib/core/db";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const category = sp.get("category")?.trim() || undefined;
     const q = sp.get("q")?.trim() || undefined;
-    const page = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
-    const pageSize = Math.min(60, Math.max(1, Number.parseInt(sp.get("pageSize") || "12", 10) || 12));
+    const { page, pageSize, skip } = readPagination(sp, { defaultPageSize: 12, maxPageSize: 60 });
 
     const NEWS_CATEGORIES = ["MARKET", "POLICY", "FINANCING", "INFRASTRUCTURE", "INDUSTRY", "LEGAL"];
     const where: Record<string, unknown> = { status: "PUBLISHED" };
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
       db.newsArticle.findMany({
         where,
         orderBy: [{ publishedAt: "desc" }],
-        skip: (page - 1) * pageSize,
+        skip,
         take: pageSize,
         select: {
           id: true,

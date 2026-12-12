@@ -1,0 +1,51 @@
+{
+  "tool": "market_stats_get",
+  "args": {
+    "scopeValue": "cheras"
+  },
+  "role": "USER",
+  "result": {
+    "summary": "Market statistics (\"cheras\", latest period of each series), sorted by scope (national, state, area, property type), then name: all 1 record(s). Data available: Dec 2025 – Nov 2026.\n1. Area Cheras (cheras), Nov 2026 (2026-11): median RM 418,500, RM 427 psf, 39 transaction(s), source NAPIC (sample) · id cmx2s24m800jrrjhaegolydvx",
+    "table": {
+      "columns": [
+        "Scope",
+        "Name",
+        "Period",
+        "Median",
+        "PSF",
+        "Volume"
+      ],
+      "rows": [
+        [
+          "Area",
+          "Cheras",
+          "Nov 2026",
+          "RM 418,500",
+          427,
+          39
+        ]
+      ]
+    },
+    "data": {
+      "kind": "market_series",
+      "sort": "SCOPE",
+      "latest": true,
+      "total": 1,
+      "rows": [
+        {
+          "id": "cmx2s24m800jrrjhaegolydvx",
+          "scope": "AREA",
+          "scopeValue": "cheras",
+          "name": "Cheras",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 418500,
+          "medianPsf": 427,
+          "volume": 39,
+          "yoy": null
+        }
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

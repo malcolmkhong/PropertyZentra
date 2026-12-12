@@ -2,263 +2,123 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Bot, Check, ClipboardCheck, Loader2, RefreshCw, X } from "lucide-react";
+import { ClipboardCheck, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Card, CardContent } from "@/components/ui/card";
+import { FilterSelect, valueOptions } from "@/components/admin/filter-select";
 import { EmptyState } from "@/components/shared/empty-state";
-import { PageGuide } from "@/components/shared/page-guide";
-import { timeAgo, labelize } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { AI_PIPELINE_STEPS, PageGuide } from "@/components/shared/page-guide";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { ALL_FILTER, labelize } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
+import { AI_ACTION_STATUS_BADGE } from "@/lib/core/status-badges";
+import { ApprovalCard, STATUS_LABEL, type ApprovalRow, type Decision } from "./approval-card";
 
-export type ApprovalRow = {
-  id: string;
-  type: string;
-  refId: string;
-  title: string;
-  summary: string | null;
-  payload: string | null;
-  submittedBy: string;
-  source: string;
-  status: string;
-  notes: string | null;
-  requestedAt: string;
-  resolvedAt: string | null;
-  resolvedBy: string | null;
-};
+const APPROVAL_TYPES = ["PROPERTY", "PROJECT", "BLOG", "NEWS", "TRANSACTION", "MARKET_DATA", "AI_ACTION"];
 
-const TYPES = ["PROPERTY", "PROJECT", "BLOG", "NEWS", "TRANSACTION", "MARKET_DATA", "AI_ACTION"];
+type StatusTab = { value: string; label: string; empty: string };
 
-const HINTS: Record<string, { approve: string; reject: string }> = {
-  PROPERTY: {
-    approve: "Approving will activate this listing and mark it verified.",
-    reject: "Rejecting will set the listing to inactive.",
-  },
-  PROJECT: {
-    approve: "Approving will activate this project and mark it verified.",
-    reject: "Rejecting records the decision; the project record is unchanged.",
-  },
-  BLOG: {
-    approve: "Approving will publish this article immediately.",
-    reject: "Rejecting will archive this article.",
-  },
-  NEWS: {
-    approve: "Approving will publish this news entry and mark it verified.",
-    reject: "Rejecting will archive this news entry.",
-  },
-  TRANSACTION: {
-    approve: "Approving records this transaction batch as verified data.",
-    reject: "Rejecting records the decision; no data change.",
-  },
-  MARKET_DATA: {
-    approve: "Approving records this statistics batch as verified.",
-    reject: "Rejecting records the decision; no data change.",
-  },
-  AI_ACTION: {
-    approve: "Approving executes the AI's requested action immediately and reports the result to the requester.",
-    reject: "Rejecting cancels the request — nothing is executed.",
-  },
-};
+const STATUS_TABS: StatusTab[] = [
+  { value: "PENDING", label: "Pending", empty: "Nothing pending" },
+  { value: "APPROVED", label: "Approved", empty: "No approved items yet" },
+  { value: "FAILED", label: "Failed", empty: "No failed actions" },
+  { value: "REJECTED", label: "Rejected", empty: "No rejected items yet" },
+  { value: ALL_FILTER, label: "All", empty: "Nothing here yet" },
+];
 
-const STATUS_BADGE: Record<string, string> = {
-  PENDING: "border-bronze-100 bg-bronze-50 text-bronze-dark",
-  APPROVED: "border-transparent bg-emerald-700 text-white",
-  REJECTED: "border-transparent bg-muted text-muted-foreground",
-};
+/** Chat cards nobody submitted to the queue — shown only with "Show drafts". */
+const DRAFT_TABS: StatusTab[] = [
+  { value: "PROPOSED", label: "Drafts in chat", empty: "No unconfirmed chat drafts" },
+  { value: "CANCELLED", label: "Cancelled", empty: "Nothing cancelled" },
+  { value: "EXPIRED", label: "Expired", empty: "Nothing expired" },
+];
 
-const TYPE_BADGE: Record<string, string> = {
-  AI_ACTION: "border-transparent bg-bronze text-charcoal",
-};
-
-function PayloadViewer({ payload, type }: { payload: string | null; type: string }) {
-  const [open, setOpen] = useState(false);
-  if (type !== "AI_ACTION" || !payload) return null;
-  let pretty = payload;
-  try { pretty = JSON.stringify(JSON.parse(payload), null, 2); } catch { /* keep raw */ }
-  return (
-    <div className="rounded-md border bg-muted/40">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-        aria-expanded={open}
-      >
-        Technical details — exact tool request (raw, unmodified)
-        <span>{open ? "−" : "+"}</span>
-      </button>
-      {open && (
-        <pre className="max-h-56 overflow-auto scrollbar-thin border-t px-3 py-2 font-mono text-[11px] leading-relaxed">{pretty}</pre>
-      )}
-    </div>
-  );
-}
-
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
-function ApprovalCard({
-  item,
-  onAction,
-  busy,
-}: {
-  item: ApprovalRow;
-  onAction: (item: ApprovalRow, action: "APPROVE" | "REJECT", notes: string) => void;
-  busy: boolean;
-}) {
-  const [notes, setNotes] = useState(item.notes ?? "");
-  const hint = HINTS[item.type];
-  const resolved = item.status !== "PENDING";
-
-  return (
-    <Card className="rounded-lg border bg-card shadow-sm">
-      <CardContent className="flex flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={cn("border-transparent bg-charcoal text-white", TYPE_BADGE[item.type])}>{labelize(item.type)}</Badge>
-          <Badge variant="outline" className={STATUS_BADGE[item.status]}>{labelize(item.status)}</Badge>
-          <Badge variant="outline" className="gap-1 font-mono text-[11px]">
-            <Bot className="h-3 w-3" /> {item.submittedBy}
-          </Badge>
-          <span className="ml-auto text-xs text-muted-foreground">
-            {resolved ? (
-              <>
-                Resolved by <span className="font-medium text-foreground">{item.resolvedBy ?? "—"}</span> · {item.resolvedAt ? timeAgo(item.resolvedAt) : "—"}
-              </>
-            ) : (
-              <>Requested {timeAgo(item.requestedAt)}</>
-            )}
-          </span>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-semibold leading-snug">{item.title}</h3>
-          {item.summary && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.summary}</p>}
-          <p className="mt-1 font-mono text-[10px] text-muted-foreground">ref: {item.refId}</p>
-        </div>
-
-        {!resolved && hint && (
-          <p className="rounded-md border border-bronze-100 bg-bronze-50/70 px-2.5 py-1.5 text-xs text-bronze-dark">
-            {hint.approve} {hint.reject}
-          </p>
-        )}
-
-        <PayloadViewer payload={item.payload} type={item.type} />
-
-        <div className="grid gap-1.5">
-          <label htmlFor={`notes-${item.id}`} className="text-xs font-medium text-muted-foreground">Reviewer notes</label>
-          <Textarea
-            id={`notes-${item.id}`}
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder={resolved ? "Notes recorded at resolution" : "Optional note recorded with your decision"}
-            disabled={resolved}
-          />
-        </div>
-
-        {!resolved && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              className="h-9 min-w-[110px] bg-bronze text-white hover:bg-bronze-dark"
-              disabled={busy}
-              onClick={() => onAction(item, "APPROVE", notes)}
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-9 min-w-[100px] border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive"
-              disabled={busy}
-              onClick={() => onAction(item, "REJECT", notes)}
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Reject
-            </Button>
-            {hint && <span className="text-xs text-muted-foreground" aria-hidden>{hint.reject}</span>}
-          </div>
-        )}
-
-        {resolved && item.notes && (
-          <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Notes:</span> {item.notes}
-          </p>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+const COUNT_CHIPS = ["PENDING", "APPROVED", "FAILED", "REJECTED"];
+const DRAFT_COUNT_CHIPS = ["PROPOSED", "CANCELLED", "EXPIRED"];
 
 export function ApprovalsManager({
   initialItems,
   initialCounts,
+  currentUserId,
 }: {
   initialItems: ApprovalRow[];
   initialCounts: Record<string, number>;
+  currentUserId: string;
 }) {
-  const [tab, setTab] = useState("PENDING");
-  const [type, setType] = useState("ALL");
+  const [statusTab, setStatusTab] = useState("PENDING");
+  const [typeFilter, setTypeFilter] = useState(ALL_FILTER);
+  const [showDrafts, setShowDrafts] = useState(false);
   const [items, setItems] = useState<ApprovalRow[]>(initialItems);
   const [counts, setCounts] = useState<Record<string, number>>(initialCounts);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const mounted = useRef(false);
+  // the server already rendered the first list (PENDING, all types) — skip the initial fetch
+  const hasMounted = useRef(false);
 
-  const load = useCallback(async (status: string, t: string) => {
+  const load = useCallback(async (status: string, type: string, drafts: boolean) => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams({ status, pageSize: "100" });
-      if (t !== "ALL") qs.set("type", t);
-      const data = await apiJson<{ items: ApprovalRow[]; counts: Record<string, number> }>(`/api/admin/approvals?${qs.toString()}`);
+      const params = new URLSearchParams({ status, pageSize: "100" });
+      if (type !== ALL_FILTER) params.set("type", type);
+      if (drafts) params.set("drafts", "1");
+      const data = await apiJson<{ items: ApprovalRow[]; counts: Record<string, number> }>(`/api/admin/approvals?${params.toString()}`);
       setItems(data.items);
       setCounts(data.counts);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load approvals");
+      toast.error(errorMessage(e, "Failed to load approvals"));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    load(tab, type);
-  }, [tab, type, load]);
+    if (!hasMounted.current) { hasMounted.current = true; return; }
+    load(statusTab, typeFilter, showDrafts);
+  }, [statusTab, typeFilter, showDrafts, load]);
 
-  const refresh = useCallback(() => load(tab, type), [load, tab, type]);
+  const refresh = useCallback(() => load(statusTab, typeFilter, showDrafts), [load, statusTab, typeFilter, showDrafts]);
 
-  async function decide(item: ApprovalRow, action: "APPROVE" | "REJECT", notes: string) {
+  function toggleDrafts(on: boolean) {
+    setShowDrafts(on);
+    if (!on && DRAFT_TABS.some((tab) => tab.value === statusTab)) setStatusTab("PENDING");
+  }
+
+  async function decide(item: ApprovalRow, decision: Decision, notes: string) {
     setBusyId(item.id);
     try {
-      await apiJson(`/api/admin/approvals/${item.id}`, {
+      const { item: outcome } = await apiJson<{ item: { status: string; summary: string } }>(`/api/admin/approvals/${item.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ action, notes: notes.trim() || undefined }),
+        body: JSON.stringify({ action: decision, notes: notes.trim() || undefined }),
       });
-      toast.success(
-        action === "APPROVE"
-          ? `Approved: ${item.title} — side effects applied where applicable`
-          : `Rejected: ${item.title}`,
-      );
+      if (outcome.status === "FAILED") {
+        toast.error(`Approved, but it failed: ${item.title}`, { description: outcome.summary });
+      } else {
+        toast.success(
+          decision === "APPROVE"
+            ? `Approved: ${item.title} — side effects applied where applicable`
+            : `Rejected: ${item.title}`,
+        );
+      }
       await refresh();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Decision failed";
-      if (msg.toLowerCase().includes("already")) {
-        toast.warning(msg, { description: "The approval was resolved elsewhere — list refreshed." });
+      const message = errorMessage(e, "Decision failed");
+      if (/already|not been submitted/i.test(message)) {
+        toast.warning(message, { description: "The request was handled elsewhere — list refreshed." });
         await refresh();
       } else {
-        toast.error(msg);
+        toast.error(message);
       }
     } finally {
       setBusyId(null);
     }
   }
 
-  const renderCards = (rows: ApprovalRow[]) => {
+  const tabs = showDrafts ? [...STATUS_TABS, ...DRAFT_TABS] : STATUS_TABS;
+
+  const renderCards = () => {
     if (loading) {
       return (
         <div className="flex items-center justify-center rounded-lg border border-dashed bg-card py-14 text-sm text-muted-foreground">
@@ -266,14 +126,14 @@ export function ApprovalsManager({
         </div>
       );
     }
-    if (rows.length === 0) {
+    if (items.length === 0) {
       return (
         <EmptyState
           icon={ClipboardCheck}
-          title={tab === "PENDING" ? "Nothing pending" : tab === "APPROVED" ? "No approved items yet" : "No rejected items yet"}
+          title={tabs.find((tab) => tab.value === statusTab)?.empty ?? "Nothing here"}
           description={
-            tab === "PENDING"
-              ? "AI-generated listings, articles and data batches will queue here for review."
+            statusTab === "PENDING"
+              ? "AI-generated listings, articles, data batches and assistant requests that need approval queue here."
               : "Resolved decisions will appear here with their reviewer and outcome."
           }
         />
@@ -281,8 +141,8 @@ export function ApprovalsManager({
     }
     return (
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {rows.map((item) => (
-          <ApprovalCard key={item.id} item={item} onAction={decide} busy={busyId === item.id} />
+        {items.map((item) => (
+          <ApprovalCard key={item.id} item={item} currentUserId={currentUserId} onDecide={decide} busy={busyId === item.id} />
         ))}
       </div>
     );
@@ -293,13 +153,15 @@ export function ApprovalsManager({
       <PageGuide
         storageKey="approvals"
         step={4}
-        pipelineSteps={["Research Sources", "Copilots", "Workflows", "Approval Center", "Published content"]}
+        pipelineSteps={AI_PIPELINE_STEPS}
         intro="Nothing the AI produces goes live until a human approves it here — this is the safety gate of the whole automation pipeline."
         entries={[
-          { q: "What does this page do?", a: "Every draft the copilots and workflows create — plus every action an AI assistant requests in chat (Ai Action cards) — queues here. Approve applies the real side effect; Reject archives the item with no changes." },
-          { q: "What exactly happens when I approve?", a: "It depends on the type — the coloured hint on each card states the exact effect (e.g. a Blog approval publishes the article immediately; a Property approval activates and verifies the listing; an Ai Action runs the requested tool right away and reports the result back to the requester's chat)." },
-          { q: "Who submitted each request?", a: "The badge next to the type shows the requester (copilot key or user name). AI chat actions always show who asked for them — you are approving a person's request, not just a machine's." },
-          { q: "Can I leave a note?", a: "Yes — the reviewer note is stored with the decision and shown to the requester where applicable. Every decision is also recorded in the audit trail." },
+          { q: "What does this page do?", a: "Every draft the copilots and workflows create — plus every change an AI assistant prepared in chat that needs approval (Ai Action cards) — queues here. Approve applies the real side effect; Reject archives the item with no changes." },
+          { q: "What exactly happens when I approve?", a: "It depends on the type — the coloured hint on each card states the exact effect (e.g. a Blog approval publishes the article immediately; a Property approval activates and verifies the listing; an Ai Action runs the requested tool right away and shows the result on the requester's chat card)." },
+          { q: "Who submitted each request?", a: "The badge next to the type shows the requester (the person or copilot name; hover for the raw id) and, for AI actions, which assistant they used. You are approving a person's request, not just a machine's." },
+          { q: "Can I decide in the chat instead?", a: "Yes — in the Console Assistant, requests that need approval show Approve and Deny on the card. It is the same decision with the same audit trail; whoever decides first wins, the other sees it as already resolved." },
+          { q: "What are drafts in chat?", a: "Changes an assistant prepared that the requester has not confirmed yet, or cancelled, or let expire (after 24 hours). Turn on Show drafts to see them; they cannot be approved here." },
+          { q: "Can I leave a note?", a: "Yes — the reviewer note is stored with the decision and shown to the requester on their chat card when you reject. Every decision is also recorded in the audit trail." },
           { q: "Technical details section?", a: "Ai Action cards can expand to the exact raw tool request (unmodified JSON) — useful for auditing precisely what will run before you approve it." },
         ]}
         next={{ text: "Approved content goes live automatically — see what visitors see.", href: "/admin/ai", label: "Back to AI Overview" }}
@@ -307,36 +169,33 @@ export function ApprovalsManager({
 
       {/* Header chips */}
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" className={cn(STATUS_BADGE.PENDING)}>Pending: {counts.PENDING ?? 0}</Badge>
-        <Badge variant="outline" className={cn(STATUS_BADGE.APPROVED)}>Approved: {counts.APPROVED ?? 0}</Badge>
-        <Badge variant="outline" className={cn(STATUS_BADGE.REJECTED)}>Rejected: {counts.REJECTED ?? 0}</Badge>
-        <div className="ml-auto flex items-center gap-2">
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="h-9 w-44" aria-label="Filter by type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All types</SelectItem>
-              {TYPES.map((t) => (
-                <SelectItem key={t} value={t}>{labelize(t)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {(showDrafts ? [...COUNT_CHIPS, ...DRAFT_COUNT_CHIPS] : COUNT_CHIPS).map((status) => (
+          <Badge key={status} variant="outline" className={AI_ACTION_STATUS_BADGE[status]}>{STATUS_LABEL[status]}: {counts[status] ?? 0}</Badge>
+        ))}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Switch id="approvals-show-drafts" checked={showDrafts} onCheckedChange={toggleDrafts} />
+            <Label htmlFor="approvals-show-drafts" className="text-xs font-medium">Show drafts</Label>
+          </div>
+          <FilterSelect
+            value={typeFilter}
+            onValueChange={setTypeFilter}
+            allLabel="All types"
+            options={valueOptions(APPROVAL_TYPES, labelize)}
+            ariaLabel="Filter by type"
+            triggerClassName="h-9 w-44"
+          />
           <Button variant="outline" size="sm" className="h-9" onClick={refresh} disabled={loading}>
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Refresh
           </Button>
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label="Approval status tabs">
-          <TabsTrigger value="PENDING">Pending</TabsTrigger>
-          <TabsTrigger value="APPROVED">Approved</TabsTrigger>
-          <TabsTrigger value="REJECTED">Rejected</TabsTrigger>
+      <Tabs value={statusTab} onValueChange={setStatusTab}>
+        <TabsList aria-label="Approval status tabs" className="h-auto flex-wrap">
+          {tabs.map((tab) => <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>)}
         </TabsList>
-        <TabsContent value="PENDING" className="mt-2">{renderCards(items)}</TabsContent>
-        <TabsContent value="APPROVED" className="mt-2">{renderCards(items)}</TabsContent>
-        <TabsContent value="REJECTED" className="mt-2">{renderCards(items)}</TabsContent>
+        {tabs.map((tab) => <TabsContent key={tab.value} value={tab.value} className="mt-2">{renderCards()}</TabsContent>)}
       </Tabs>
     </div>
   );

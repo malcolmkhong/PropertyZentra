@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { CreditsManager } from "./_components/credits-manager";
 
 export const metadata: Metadata = {
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminCreditsPage() {
-  const [users, totals, tx, orders] = await Promise.all([
+  const [users, totals, ledgerEntries, orders] = await Promise.all([
     db.user.findMany({
       select: { id: true, name: true, email: true, role: true, status: true, credits: true, createdAt: true },
       orderBy: { credits: "desc" },
@@ -38,14 +38,14 @@ export default async function AdminCreditsPage() {
 
   return (
     <CreditsManager
-      initialUsers={users.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() }))}
+      initialUsers={users.map((user) => ({ ...user, createdAt: user.createdAt.toISOString() }))}
       totalBalanceSen={totals._sum.credits ?? 0}
       userCount={totals._count._all}
-      initialTx={tx.map((t) => ({ ...t, createdAt: t.createdAt.toISOString() }))}
-      initialOrders={orders.map((o) => ({
-        ...o,
-        createdAt: o.createdAt.toISOString(),
-        paidAt: o.paidAt ? o.paidAt.toISOString() : null,
+      initialLedgerEntries={ledgerEntries.map((entry) => ({ ...entry, createdAt: entry.createdAt.toISOString() }))}
+      initialOrders={orders.map((order) => ({
+        ...order,
+        createdAt: order.createdAt.toISOString(),
+        paidAt: order.paidAt ? order.paidAt.toISOString() : null,
       }))}
     />
   );

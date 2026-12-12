@@ -10,11 +10,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatRM } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { monthlyInstalment } from "../../home-loan/_components/loan-math";
+import { formatRM } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
+import { monthlyInstalment } from "@/components/finance/loan-math";
 import { CalcCard, PriceInput, ResultRow } from "./calc-card";
-import { SliderField } from "./slider-field";
+import { SliderField } from "@/components/public/slider-field";
 
 const CashFlowChart = dynamic(() => import("./cash-flow-chart"), {
   ssr: false,

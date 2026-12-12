@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { NewsManager } from "./_components/news-manager";
 
 export const metadata: Metadata = {
@@ -14,24 +14,24 @@ export default async function AdminNewsPage() {
     db.newsArticle.count(),
   ]);
 
-  const items = articles.map((n) => ({
-    id: n.id,
-    slug: n.slug,
-    title: n.title,
-    summary: n.summary,
-    content: n.content,
-    publisher: n.publisher,
-    sourceUrl: n.sourceUrl,
-    cover: n.cover,
-    category: n.category,
-    aiSummary: n.aiSummary,
-    relatedAreas: n.relatedAreas,
-    relatedCategories: n.relatedCategories,
-    status: n.status,
-    publishedAt: n.publishedAt.toISOString(),
-    verifiedAt: n.verifiedAt ? n.verifiedAt.toISOString() : null,
-    createdAt: n.createdAt.toISOString(),
-    updatedAt: n.updatedAt.toISOString(),
+  const items = articles.map((article) => ({
+    id: article.id,
+    slug: article.slug,
+    title: article.title,
+    summary: article.summary,
+    content: article.content,
+    publisher: article.publisher,
+    sourceUrl: article.sourceUrl,
+    cover: article.cover,
+    category: article.category,
+    aiSummary: article.aiSummary,
+    relatedAreas: article.relatedAreas,
+    relatedCategories: article.relatedCategories,
+    status: article.status,
+    publishedAt: article.publishedAt.toISOString(),
+    verifiedAt: article.verifiedAt ? article.verifiedAt.toISOString() : null,
+    createdAt: article.createdAt.toISOString(),
+    updatedAt: article.updatedAt.toISOString(),
   }));
 
   return <NewsManager initialItems={items} initialTotal={total} />;

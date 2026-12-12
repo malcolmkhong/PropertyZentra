@@ -1,0 +1,179 @@
+{
+  "tool": "property_get",
+  "args": {
+    "ids": [
+      "sunway-velocity-two-direct-mall-link-2-bedrooms-20",
+      "setia-sky-residences-2-1-serviced-rental-with-klcc-view-48"
+    ]
+  },
+  "role": "USER",
+  "result": {
+    "summary": "\"Sunway Velocity Two — Direct Mall Link 2 Bedrooms\" (id cmx2s24a80033rjhay3xfvzb1, slug sunway-velocity-two-direct-mall-link-2-bedrooms-20, /property/sunway-velocity-two-direct-mall-link-2-bedrooms-20); RM 598,000 (sale), RM 704 psf; Serviced Residence, Leasehold, 850 sqft built-up; 2 bed / 2 bath / 1 car park(s), floor 29 of 38; furnishing Fully Furnished, condition New, maintenance RM 300/month; Cheras, project Sunway Velocity Two, Cheras, Kuala Lumpur, Kuala Lumpur Kuala Lumpur; agent Tan Wei Jin, status Active, verification Verified, featured, posted 28 Nov 2026, 12:38 pm\n\"Setia Sky Residences — 2+1 Serviced Rental with KLCC View\" (id cmx2s24bg004nrjha3rfq05ej, slug setia-sky-residences-2-1-serviced-rental-with-klcc-view-48, /property/setia-sky-residences-2-1-serviced-rental-with-klcc-view-48); RM 5,600 per month (rent), RM 5 psf; Condominium, Freehold, 1,216 sqft built-up; 3 bed / 2 bath / 1 car park(s), floor 30 of 38; furnishing Fully Furnished, condition Renovated, maintenance RM 760/month; KLCC, project Setia Sky Residences, KLCC, Kuala Lumpur, Kuala Lumpur Kuala Lumpur; agent Tan Wei Jin, status Active, verification Agent submitted, posted 27 Nov 2026, 12:38 pm",
+    "data": {
+      "kind": "property_compare",
+      "item": [
+        {
+          "id": "cmx2s24a80033rjhay3xfvzb1",
+          "slug": "sunway-velocity-two-direct-mall-link-2-bedrooms-20",
+          "title": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms"
+        },
+        {
+          "id": "cmx2s24bg004nrjha3rfq05ej",
+          "slug": "setia-sky-residences-2-1-serviced-rental-with-klcc-view-48",
+          "title": "Setia Sky Residences — 2+1 Serviced Rental with KLCC View"
+        }
+      ],
+      "items": [
+        {
+          "id": "cmx2s24a80033rjhay3xfvzb1",
+          "slug": "sunway-velocity-two-direct-mall-link-2-bedrooms-20",
+          "title": "Sunway Velocity Two — Direct Mall Link 2 Bedrooms",
+          "price": "RM 598,000",
+          "city": "Cheras",
+          "state": "Kuala Lumpur",
+          "bedrooms": 2,
+          "bathrooms": 2,
+          "propertyType": "Serviced Residence",
+          "listingType": "SALE",
+          "builtUpSqft": 850,
+          "tenure": "Leasehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/989f14377627.jpg",
+          "priceValue": 598000,
+          "originalPrice": null,
+          "psf": 703.5294117647059,
+          "propertyTypeCode": "SERVICED_RESIDENCE",
+          "tenureCode": "LEASEHOLD",
+          "carParks": 1,
+          "address": "Cheras, Kuala Lumpur",
+          "areaName": "Cheras",
+          "projectName": "Sunway Velocity Two",
+          "verification": "VERIFIED",
+          "featured": true,
+          "latitude": 3.096710760825314,
+          "longitude": 101.7211187088373,
+          "furnish": "FULLY_FURNISHED",
+          "condition": "NEW",
+          "occupancy": "VACANT",
+          "maintenanceFee": 300,
+          "floor": 29,
+          "totalFloors": 38,
+          "landArea": null,
+          "facilities": [
+            "Swimming Pool",
+            "Wading Pool",
+            "Gymnasium",
+            "Sauna",
+            "Tennis Court",
+            "Squash Court",
+            "Playground",
+            "BBQ Area",
+            "Multipurpose Hall",
+            "Convenience Store"
+          ],
+          "areaSlug": "cheras",
+          "projectSlug": "sunway-velocity-two",
+          "postedAt": "2026-11-28T04:38:07.664Z",
+          "posted": "28 Nov 2026, 12:38 pm"
+        },
+        {
+          "id": "cmx2s24bg004nrjha3rfq05ej",
+          "slug": "setia-sky-residences-2-1-serviced-rental-with-klcc-view-48",
+          "title": "Setia Sky Residences — 2+1 Serviced Rental with KLCC View",
+          "price": "RM 5,600",
+          "city": "KLCC",
+          "state": "Kuala Lumpur",
+          "bedrooms": 3,
+          "bathrooms": 2,
+          "propertyType": "Condominium",
+          "listingType": "RENT",
+          "builtUpSqft": 1216,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/d61ac51ad1c7.jpg",
+          "priceValue": 5600,
+          "originalPrice": null,
+          "psf": null,
+          "propertyTypeCode": "CONDOMINIUM",
+          "tenureCode": "FREEHOLD",
+          "carParks": 1,
+          "address": "KLCC, Kuala Lumpur",
+          "areaName": "KLCC",
+          "projectName": "Setia Sky Residences",
+          "verification": "AGENT_SUBMITTED",
+          "featured": false,
+          "latitude": 3.155903304130491,
+          "longitude": 101.7148436767288,
+          "furnish": "FULLY_FURNISHED",
+          "condition": "RENOVATED",
+          "occupancy": "VACANT",
+          "maintenanceFee": 760,
+          "floor": 30,
+          "totalFloors": 38,
+          "landArea": null,
+          "facilities": [
+            "Swimming Pool",
+            "Wading Pool",
+            "Gymnasium",
+            "Sauna",
+            "Tennis Court",
+            "Squash Court",
+            "Playground",
+            "BBQ Area",
+            "Multipurpose Hall",
+            "Convenience Store"
+          ],
+          "areaSlug": "klcc",
+          "projectSlug": "setia-sky-residences",
+          "postedAt": "2026-11-27T04:38:07.708Z",
+          "posted": "27 Nov 2026, 12:38 pm"
+        }
+      ]
+    },
+    "table": {
+      "columns": [
+        "",
+        "Sunway Velocity Two — Direct Mall Link 2 Bedrooms",
+        "Setia Sky Residences — 2+1 Serviced Rental with KLCC View"
+      ],
+      "rows": [
+        [
+          "Price",
+          "RM 598,000",
+          "RM 5,600"
+        ],
+        [
+          "PSF",
+          "RM 704",
+          "RM 5"
+        ],
+        [
+          "Type",
+          "Serviced Residence",
+          "Condominium"
+        ],
+        [
+          "Tenure",
+          "Leasehold",
+          "Freehold"
+        ],
+        [
+          "Built-up",
+          "850 sqft",
+          "1,216 sqft"
+        ],
+        [
+          "Bed / bath",
+          "2 / 2",
+          "3 / 2"
+        ],
+        [
+          "Area",
+          "Cheras",
+          "KLCC"
+        ]
+      ]
+    },
+    "link": "/property/sunway-velocity-two-direct-mall-link-2-bedrooms-20"
+  }
+}

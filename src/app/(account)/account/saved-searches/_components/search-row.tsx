@@ -4,24 +4,16 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { formatDate, formatRM } from "@/lib/format";
+import { formatDate, formatRM, labelize, TENURE_LABELS } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Loader2, Play, Search, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Play, Search, Trash2 } from "lucide-react";
+import { cn } from "@/lib/core/utils";
+import { savedSearchParams, searchHref, type SavedSearchParams } from "@/lib/property/client/saved-search-params";
 
 type SavedSearch = {
   id: string;
@@ -41,38 +33,38 @@ function slugToLabel(slug: string): string {
   return AREA_LABELS[slug] || slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** Human-readable chips for a saved search query object. */
-function describeSearch(q: Record<string, unknown>): string[] {
+/**
+ * Human-readable chips for a saved search, from its stored form (savedSearchParams: numbers as
+ * numbers, older names such as `carParks` read as `parking`).
+ */
+export function describeSearch(filters: Record<string, unknown>): string[] {
   const chips: string[] = [];
-  if (typeof q.q === "string" && q.q.trim()) chips.push(`Keyword: "${q.q.trim()}"`);
-  if (typeof q.area === "string" && q.area) chips.push(`Area: ${slugToLabel(q.area)}`);
-  if (typeof q.state === "string" && q.state) chips.push(`State: ${q.state}`);
-  if (q.listingType === "RENT") chips.push("For rent");
-  else if (q.listingType === "SALE") chips.push("For sale");
-  if (typeof q.type === "string" && q.type) chips.push(q.type.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()));
-  if (typeof q.tenure === "string" && q.tenure) chips.push(q.tenure === "FREEHOLD" ? "Freehold" : q.tenure === "LEASEHOLD" ? "Leasehold" : slugToLabel(q.tenure.toLowerCase()));
-  if (typeof q.minPrice === "number" && q.minPrice > 0) chips.push(`Min ${formatRM(q.minPrice, { compact: true })}`);
-  if (typeof q.maxPrice === "number" && q.maxPrice > 0) chips.push(`Max ${formatRM(q.maxPrice, { compact: true })}`);
-  const beds = Number(q.beds);
+  if (typeof filters.q === "string" && filters.q.trim()) chips.push(`Keyword: "${filters.q.trim()}"`);
+  if (typeof filters.area === "string" && filters.area) chips.push(`Area: ${slugToLabel(filters.area)}`);
+  if (typeof filters.state === "string" && filters.state) chips.push(`State: ${filters.state}`);
+  if (filters.listingType === "RENT") chips.push("For rent");
+  else if (filters.listingType === "SALE") chips.push("For sale");
+  if (typeof filters.type === "string" && filters.type) chips.push(labelize(filters.type));
+  if (typeof filters.tenure === "string" && filters.tenure) chips.push(TENURE_LABELS[filters.tenure] ?? slugToLabel(filters.tenure.toLowerCase()));
+  if (typeof filters.minPrice === "number" && filters.minPrice > 0) chips.push(`Min ${formatRM(filters.minPrice, { compact: true })}`);
+  if (typeof filters.maxPrice === "number" && filters.maxPrice > 0) chips.push(`Max ${formatRM(filters.maxPrice, { compact: true })}`);
+  const beds = Number(filters.beds);
   if (Number.isFinite(beds) && beds > 0) chips.push(`${beds}+ beds`);
-  const baths = Number(q.baths);
+  const baths = Number(filters.baths);
   if (Number.isFinite(baths) && baths > 0) chips.push(`${baths}+ baths`);
-  const cp = Number(q.carParks);
-  if (Number.isFinite(cp) && cp > 0) chips.push(`${cp}+ car parks`);
+  const parking = Number(filters.parking);
+  if (Number.isFinite(parking) && parking > 0) chips.push(`${parking}+ car parks`);
   return chips;
 }
 
-/** Rebuild a /properties query string from the stored JSON params. */
-function buildSearchHref(q: Record<string, unknown>): string {
-  const keys = ["q", "area", "state", "type", "tenure", "listingType", "minPrice", "maxPrice", "beds", "baths", "carParks"];
-  const sp = new URLSearchParams();
-  for (const k of keys) {
-    const v = q[k];
-    if (v === undefined || v === null || v === "") continue;
-    sp.set(k, String(v));
+/** A stored query (JSON text, new or older form) as the stored-form params; {} when unreadable. */
+export function storedFilters(query: string): SavedSearchParams {
+  try {
+    const stored = JSON.parse(query);
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? savedSearchParams(stored as Record<string, unknown>) : {};
+  } catch {
+    return {};
   }
-  const qs = sp.toString();
-  return qs ? `/properties?${qs}` : "/properties";
 }
 
 export function SavedSearchRow({ id, name, query, alertsEnabled, createdAt }: SavedSearch) {
@@ -83,38 +75,25 @@ export function SavedSearchRow({ id, name, query, alertsEnabled, createdAt }: Sa
   const [deleted, setDeleted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const parsed = useMemo<Record<string, unknown>>(() => {
-    try {
-      const v = JSON.parse(query);
-      return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-    } catch {
-      return {};
-    }
-  }, [query]);
-
-  const chips = useMemo(() => describeSearch(parsed), [parsed]);
-  const searchHref = useMemo(() => buildSearchHref(parsed), [parsed]);
+  // every filter of the search (parking, furnishing …), older rows' names included
+  const filters = useMemo(() => storedFilters(query), [query]);
+  const chips = useMemo(() => describeSearch(filters), [filters]);
+  const runHref = useMemo(() => searchHref(filters), [filters]);
 
   const toggleAlerts = async (next: boolean) => {
     setEnabled(next); // optimistic
     setToggling(true);
     try {
-      const res = await fetch("/api/saved-searches", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, alertsEnabled: next }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setEnabled(!next);
-        toast.error(data?.error || "Could not update alert preference.");
-        return;
-      }
+      await apiJson(
+        "/api/saved-searches",
+        { method: "PATCH", body: JSON.stringify({ id, alertsEnabled: next }) },
+        "Could not update alert preference."
+      );
       toast.success(next ? "Email alerts enabled" : "Email alerts turned off", { description: name });
       router.refresh();
-    } catch {
+    } catch (error) {
       setEnabled(!next);
-      toast.error("Network error — please try again.");
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {
       setToggling(false);
     }
@@ -123,17 +102,12 @@ export function SavedSearchRow({ id, name, query, alertsEnabled, createdAt }: Sa
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/saved-searches?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        toast.error(data?.error || "Could not delete this search.");
-        return;
-      }
+      await apiJson(`/api/saved-searches?id=${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete this search.");
       setDeleted(true);
       toast.success("Saved search deleted", { description: name });
       router.refresh();
-    } catch {
-      toast.error("Network error — please try again.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {
       setDeleting(false);
       setConfirmOpen(false);
@@ -155,9 +129,9 @@ export function SavedSearchRow({ id, name, query, alertsEnabled, createdAt }: Sa
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {chips.length > 0 ? (
-              chips.map((c) => (
-                <Badge key={c} variant="outline" className="bg-muted/60 font-normal text-muted-foreground">
-                  {c}
+              chips.map((chip) => (
+                <Badge key={chip} variant="outline" className="bg-muted/60 font-normal text-muted-foreground">
+                  {chip}
                 </Badge>
               ))
             ) : (
@@ -170,45 +144,29 @@ export function SavedSearchRow({ id, name, query, alertsEnabled, createdAt }: Sa
         <div className="flex flex-col items-start gap-3 lg:items-end">
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="min-h-11 lg:min-h-9">
-              <Link href={searchHref}>
+              <Link href={runHref}>
                 <Play className="mr-1.5 h-3.5 w-3.5" /> Run search
               </Link>
             </Button>
 
-            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-              <AlertDialogTrigger asChild>
+            <ConfirmDialog
+              open={confirmOpen}
+              onOpenChange={setConfirmOpen}
+              trigger={
                 <Button variant="ghost" size="sm" className="min-h-11 text-destructive hover:bg-destructive/5 hover:text-destructive lg:min-h-9">
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
                 </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete this saved search?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    &ldquo;{name}&rdquo; will be removed permanently. Any alerts tied to it will stop immediately.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleDelete();
-                    }}
-                    disabled={deleting}
-                    className="bg-destructive text-white hover:bg-destructive/90"
-                  >
-                    {deleting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Deleting...
-                      </>
-                    ) : (
-                      "Delete"
-                    )}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+              }
+              title="Delete this saved search?"
+              description={
+                <>
+                  &ldquo;{name}&rdquo; will be removed permanently. Any alerts tied to it will stop immediately.
+                </>
+              }
+              pending={deleting}
+              pendingLabel="Deleting..."
+              onConfirm={handleDelete}
+            />
           </div>
 
           <div className="flex items-center gap-2.5">

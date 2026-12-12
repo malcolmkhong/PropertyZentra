@@ -1,0 +1,945 @@
+{
+  "tool": "market_stats_get",
+  "args": {
+    "scope": "STATE",
+    "months": 12
+  },
+  "role": "USER",
+  "result": {
+    "summary": "Market statistics (State, latest 12 month(s) of each series), sorted by scope (national, state, area, property type), then name: all 48 record(s). Data available: Dec 2025 – Nov 2026.\n1. State Johor, Nov 2026 (2026-11): median RM 430,000, RM 339 psf, 5,163 transaction(s), source NAPIC (sample) · id cmx2s24il00gfrjhai8ittnba\n2. State Johor, Oct 2026 (2026-10): median RM 429,000, RM 338 psf, 2,985 transaction(s), source NAPIC (sample) · id cmx2s24ik00gerjhahjeodjeb\n3. State Johor, Sep 2026 (2026-09): median RM 428,500, RM 337 psf, 4,670 transaction(s), source NAPIC (sample) · id cmx2s24ij00gdrjhau3f1qb08\n4. State Johor, Aug 2026 (2026-08): median RM 427,500, RM 336 psf, 4,721 transaction(s), source NAPIC (sample) · id cmx2s24ii00gcrjhax1li48mq\n5. State Johor, Jul 2026 (2026-07): median RM 426,500, RM 336 psf, 2,650 transaction(s), source NAPIC (sample) · id cmx2s24ii00gbrjhaq4uvywhj\n6. State Johor, Jun 2026 (2026-06): median RM 425,500, RM 335 psf, 4,721 transaction(s), source NAPIC (sample) · id cmx2s24ih00garjhahrch0f4v\n7. State Johor, May 2026 (2026-05): median RM 424,500, RM 334 psf, 4,801 transaction(s), source NAPIC (sample) · id cmx2s24ig00g9rjhabadony9k\n8. State Johor, Apr 2026 (2026-04): median RM 423,500, RM 333 psf, 4,977 transaction(s), source NAPIC (sample) · id cmx2s24if00g8rjhajqj2i41r\n9. State Johor, Mar 2026 (2026-03): median RM 423,000, RM 332 psf, 3,914 transaction(s), source NAPIC (sample) · id cmx2s24ie00g7rjha21zmezk4\n10. State Johor, Feb 2026 (2026-02): median RM 422,000, RM 332 psf, 4,322 transaction(s), source NAPIC (sample) · id cmx2s24id00g6rjhaxi14byko\n11. State Johor, Jan 2026 (2026-01): median RM 421,000, RM 331 psf, 3,138 transaction(s), source NAPIC (sample) · id cmx2s24ic00g5rjha81v1h0n9\n12. State Johor, Dec 2025 (2025-12): median RM 420,000, RM 330 psf, 5,100 transaction(s), source NAPIC (sample) · id cmx2s24ib00g4rjha5g8bu2fr\n13. State Kuala Lumpur, Nov 2026 (2026-11): median RM 799,000, RM 765 psf, 2,423 transaction(s), source NAPIC (sample) · id cmx2s24i000frrjha9n700fcr\n14. State Kuala Lumpur, Oct 2026 (2026-10): median RM 797,000, RM 763 psf, 4,793 transaction(s), source NAPIC (sample) · id cmx2s24hz00fqrjha9a9sq2nb\n15. State Kuala Lumpur, Sep 2026 (2026-09): median RM 795,500, RM 761 psf, 3,880 transaction(s), source NAPIC (sample) · id cmx2s24hy00fprjhaztr5thve\n16. State Kuala Lumpur, Aug 2026 (2026-08): median RM 793,500, RM 759 psf, 4,331 transaction(s), source NAPIC (sample) · id cmx2s24hx00forjhadsykwhgk\n17. State Kuala Lumpur, Jul 2026 (2026-07): median RM 792,000, RM 758 psf, 3,941 transaction(s), source NAPIC (sample) · id cmx2s24hx00fnrjhaf20iwzo7\n18. State Kuala Lumpur, Jun 2026 (2026-06): median RM 790,500, RM 756 psf, 4,800 transaction(s), source NAPIC (sample) · id cmx2s24hw00fmrjha2n7xjimr\n19. State Kuala Lumpur, May 2026 (2026-05): median RM 788,500, RM 754 psf, 2,630 transaction(s), source NAPIC (sample) · id cmx2s24hv00flrjha2dcc3cvd\n20. State Kuala Lumpur, Apr 2026 (2026-04): median RM 787,000, RM 752 psf, 2,631 transaction(s), source NAPIC (sample) · id cmx2s24hu00fkrjhabhhryljo\n21. State Kuala Lumpur, Mar 2026 (2026-03): median RM 785,000, RM 750 psf, 4,629 transaction(s), source NAPIC (sample) · id cmx2s24hu00fjrjha1o90znhs\n22. State Kuala Lumpur, Feb 2026 (2026-02): median RM 783,500, RM 749 psf, 4,153 transaction(s), source NAPIC (sample) · id cmx2s24ht00firjhad0v5bacx\n23. State Kuala Lumpur, Jan 2026 (2026-01): median RM 781,500, RM 747 psf, 2,415 transaction(s), source NAPIC (sample) · id cmx2s24hs00fhrjhaz026s489\n24. State Kuala Lumpur, Dec 2025 (2025-12): median RM 780,000, RM 745 psf, 4,058 transaction(s), source NAPIC (sample) · id cmx2s24hr00fgrjhak63bps62\n25. State Penang, Nov 2026 (2026-11): median RM 604,500, RM 493 psf, 3,097 transaction(s), source NAPIC (sample) · id cmx2s24ix00grrjhadd2p9uxz\n26. State Penang, Oct 2026 (2026-10): median RM 603,000, RM 492 psf, 3,190 transaction(s), source NAPIC (sample) · id cmx2s24ix00gqrjha1s3q1kny\n27. State Penang, Sep 2026 (2026-09): median RM 601,500, RM 490 psf, 3,325 transaction(s), source NAPIC (sample) · id cmx2s24iw00gprjha06aq9lky\n28. State Penang, Aug 2026 (2026-08): median RM 600,500, RM 489 psf, 2,433 transaction(s), source NAPIC (sample) · id cmx2s24iv00gorjha32qzbee5\n29. State Penang, Jul 2026 (2026-07): median RM 599,000, RM 488 psf, 3,244 transaction(s), source NAPIC (sample) · id cmx2s24iu00gnrjhanlsd4y6h\n30. State Penang, Jun 2026 (2026-06): median RM 598,000, RM 487 psf, 4,315 transaction(s), source NAPIC (sample) · id cmx2s24it00gmrjhasjvvyl3r\n31. State Penang, May 2026 (2026-05): median RM 596,500, RM 486 psf, 5,054 transaction(s), source NAPIC (sample) · id cmx2s24is00glrjhaage470qe\n32. State Penang, Apr 2026 (2026-04): median RM 595,000, RM 485 psf, 4,388 transaction(s), source NAPIC (sample) · id cmx2s24ir00gkrjha4u0how42\n33. State Penang, Mar 2026 (2026-03): median RM 594,000, RM 483 psf, 4,562 transaction(s), source NAPIC (sample) · id cmx2s24iq00gjrjha3m69x1fe\n34. State Penang, Feb 2026 (2026-02): median RM 592,500, RM 482 psf, 2,622 transaction(s), source NAPIC (sample) · id cmx2s24ip00girjhanq8gvoje\n35. State Penang, Jan 2026 (2026-01): median RM 591,500, RM 481 psf, 2,971 transaction(s), source NAPIC (sample) · id cmx2s24io00ghrjhas7m9cpsn\n36. State Penang, Dec 2025 (2025-12): median RM 590,000, RM 480 psf, 4,176 transaction(s), source NAPIC (sample) · id cmx2s24in00ggrjhakv4kqj23\n37. State Selangor, Nov 2026 (2026-11): median RM 573,500, RM 436 psf, 4,146 transaction(s), source NAPIC (sample) · id cmx2s24ia00g3rjhaz2jnbu5n\n38. State Selangor, Oct 2026 (2026-10): median RM 572,500, RM 435 psf, 3,757 transaction(s), source NAPIC (sample) · id cmx2s24i900g2rjhaxen27vky\n39. State Selangor, Sep 2026 (2026-09): median RM 571,000, RM 434 psf, 5,190 transaction(s), source NAPIC (sample) · id cmx2s24i800g1rjha4lnroemm\n40. State Selangor, Aug 2026 (2026-08): median RM 570,000, RM 433 psf, 4,407 transaction(s), source NAPIC (sample) · id cmx2s24i800g0rjhabefp57m4\n41. State Selangor, Jul 2026 (2026-07): median RM 568,500, RM 432 psf, 2,777 transaction(s), source NAPIC (sample) · id cmx2s24i700fzrjha9172rpdn\n42. State Selangor, Jun 2026 (2026-06): median RM 567,500, RM 431 psf, 3,914 transaction(s), source NAPIC (sample) · id cmx2s24i600fyrjhaefr4ujdm\n43. State Selangor, May 2026 (2026-05): median RM 566,000, RM 430 psf, 4,065 transaction(s), source NAPIC (sample) · id cmx2s24i500fxrjhacnh1ab9x\n44. State Selangor, Apr 2026 (2026-04): median RM 565,000, RM 429 psf, 3,407 transaction(s), source NAPIC (sample) · id cmx2s24i400fwrjhauh0lrwu8\n45. State Selangor, Mar 2026 (2026-03): median RM 563,500, RM 428 psf, 2,895 transaction(s), source NAPIC (sample) · id cmx2s24i300fvrjha9krrbr68\n46. State Selangor, Feb 2026 (2026-02): median RM 562,500, RM 427 psf, 4,322 transaction(s), source NAPIC (sample) · id cmx2s24i200furjhasxwioot3\n47. State Selangor, Jan 2026 (2026-01): median RM 561,000, RM 426 psf, 5,181 transaction(s), source NAPIC (sample) · id cmx2s24i100ftrjhag95zcxlg\n48. State Selangor, Dec 2025 (2025-12): median RM 560,000, RM 425 psf, 3,105 transaction(s), source NAPIC (sample) · id cmx2s24i100fsrjhary5w17r1",
+    "table": {
+      "columns": [
+        "Scope",
+        "Name",
+        "Period",
+        "Median",
+        "PSF",
+        "Volume"
+      ],
+      "rows": [
+        [
+          "State",
+          "Johor",
+          "Nov 2026",
+          "RM 430,000",
+          339,
+          5163
+        ],
+        [
+          "State",
+          "Johor",
+          "Oct 2026",
+          "RM 429,000",
+          338,
+          2985
+        ],
+        [
+          "State",
+          "Johor",
+          "Sep 2026",
+          "RM 428,500",
+          337,
+          4670
+        ],
+        [
+          "State",
+          "Johor",
+          "Aug 2026",
+          "RM 427,500",
+          336,
+          4721
+        ],
+        [
+          "State",
+          "Johor",
+          "Jul 2026",
+          "RM 426,500",
+          336,
+          2650
+        ],
+        [
+          "State",
+          "Johor",
+          "Jun 2026",
+          "RM 425,500",
+          335,
+          4721
+        ],
+        [
+          "State",
+          "Johor",
+          "May 2026",
+          "RM 424,500",
+          334,
+          4801
+        ],
+        [
+          "State",
+          "Johor",
+          "Apr 2026",
+          "RM 423,500",
+          333,
+          4977
+        ],
+        [
+          "State",
+          "Johor",
+          "Mar 2026",
+          "RM 423,000",
+          332,
+          3914
+        ],
+        [
+          "State",
+          "Johor",
+          "Feb 2026",
+          "RM 422,000",
+          332,
+          4322
+        ],
+        [
+          "State",
+          "Johor",
+          "Jan 2026",
+          "RM 421,000",
+          331,
+          3138
+        ],
+        [
+          "State",
+          "Johor",
+          "Dec 2025",
+          "RM 420,000",
+          330,
+          5100
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Nov 2026",
+          "RM 799,000",
+          765,
+          2423
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Oct 2026",
+          "RM 797,000",
+          763,
+          4793
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Sep 2026",
+          "RM 795,500",
+          761,
+          3880
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Aug 2026",
+          "RM 793,500",
+          759,
+          4331
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Jul 2026",
+          "RM 792,000",
+          758,
+          3941
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Jun 2026",
+          "RM 790,500",
+          756,
+          4800
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "May 2026",
+          "RM 788,500",
+          754,
+          2630
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Apr 2026",
+          "RM 787,000",
+          752,
+          2631
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Mar 2026",
+          "RM 785,000",
+          750,
+          4629
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Feb 2026",
+          "RM 783,500",
+          749,
+          4153
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Jan 2026",
+          "RM 781,500",
+          747,
+          2415
+        ],
+        [
+          "State",
+          "Kuala Lumpur",
+          "Dec 2025",
+          "RM 780,000",
+          745,
+          4058
+        ],
+        [
+          "State",
+          "Penang",
+          "Nov 2026",
+          "RM 604,500",
+          493,
+          3097
+        ],
+        [
+          "State",
+          "Penang",
+          "Oct 2026",
+          "RM 603,000",
+          492,
+          3190
+        ],
+        [
+          "State",
+          "Penang",
+          "Sep 2026",
+          "RM 601,500",
+          490,
+          3325
+        ],
+        [
+          "State",
+          "Penang",
+          "Aug 2026",
+          "RM 600,500",
+          489,
+          2433
+        ],
+        [
+          "State",
+          "Penang",
+          "Jul 2026",
+          "RM 599,000",
+          488,
+          3244
+        ],
+        [
+          "State",
+          "Penang",
+          "Jun 2026",
+          "RM 598,000",
+          487,
+          4315
+        ],
+        [
+          "State",
+          "Penang",
+          "May 2026",
+          "RM 596,500",
+          486,
+          5054
+        ],
+        [
+          "State",
+          "Penang",
+          "Apr 2026",
+          "RM 595,000",
+          485,
+          4388
+        ],
+        [
+          "State",
+          "Penang",
+          "Mar 2026",
+          "RM 594,000",
+          483,
+          4562
+        ],
+        [
+          "State",
+          "Penang",
+          "Feb 2026",
+          "RM 592,500",
+          482,
+          2622
+        ],
+        [
+          "State",
+          "Penang",
+          "Jan 2026",
+          "RM 591,500",
+          481,
+          2971
+        ],
+        [
+          "State",
+          "Penang",
+          "Dec 2025",
+          "RM 590,000",
+          480,
+          4176
+        ],
+        [
+          "State",
+          "Selangor",
+          "Nov 2026",
+          "RM 573,500",
+          436,
+          4146
+        ],
+        [
+          "State",
+          "Selangor",
+          "Oct 2026",
+          "RM 572,500",
+          435,
+          3757
+        ],
+        [
+          "State",
+          "Selangor",
+          "Sep 2026",
+          "RM 571,000",
+          434,
+          5190
+        ],
+        [
+          "State",
+          "Selangor",
+          "Aug 2026",
+          "RM 570,000",
+          433,
+          4407
+        ],
+        [
+          "State",
+          "Selangor",
+          "Jul 2026",
+          "RM 568,500",
+          432,
+          2777
+        ],
+        [
+          "State",
+          "Selangor",
+          "Jun 2026",
+          "RM 567,500",
+          431,
+          3914
+        ],
+        [
+          "State",
+          "Selangor",
+          "May 2026",
+          "RM 566,000",
+          430,
+          4065
+        ],
+        [
+          "State",
+          "Selangor",
+          "Apr 2026",
+          "RM 565,000",
+          429,
+          3407
+        ],
+        [
+          "State",
+          "Selangor",
+          "Mar 2026",
+          "RM 563,500",
+          428,
+          2895
+        ],
+        [
+          "State",
+          "Selangor",
+          "Feb 2026",
+          "RM 562,500",
+          427,
+          4322
+        ],
+        [
+          "State",
+          "Selangor",
+          "Jan 2026",
+          "RM 561,000",
+          426,
+          5181
+        ],
+        [
+          "State",
+          "Selangor",
+          "Dec 2025",
+          "RM 560,000",
+          425,
+          3105
+        ]
+      ]
+    },
+    "data": {
+      "kind": "market_series",
+      "sort": "SCOPE",
+      "latest": false,
+      "months": 12,
+      "total": 48,
+      "rows": [
+        {
+          "id": "cmx2s24il00gfrjhai8ittnba",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-11",
+          "medianPrice": 430000,
+          "medianPsf": 339,
+          "volume": 5163,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ik00gerjhahjeodjeb",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-10",
+          "medianPrice": 429000,
+          "medianPsf": 338,
+          "volume": 2985,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ij00gdrjhau3f1qb08",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-09",
+          "medianPrice": 428500,
+          "medianPsf": 337,
+          "volume": 4670,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ii00gcrjhax1li48mq",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-08",
+          "medianPrice": 427500,
+          "medianPsf": 336,
+          "volume": 4721,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ii00gbrjhaq4uvywhj",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-07",
+          "medianPrice": 426500,
+          "medianPsf": 336,
+          "volume": 2650,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ih00garjhahrch0f4v",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-06",
+          "medianPrice": 425500,
+          "medianPsf": 335,
+          "volume": 4721,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ig00g9rjhabadony9k",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-05",
+          "medianPrice": 424500,
+          "medianPsf": 334,
+          "volume": 4801,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24if00g8rjhajqj2i41r",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-04",
+          "medianPrice": 423500,
+          "medianPsf": 333,
+          "volume": 4977,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ie00g7rjha21zmezk4",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-03",
+          "medianPrice": 423000,
+          "medianPsf": 332,
+          "volume": 3914,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24id00g6rjhaxi14byko",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-02",
+          "medianPrice": 422000,
+          "medianPsf": 332,
+          "volume": 4322,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ic00g5rjha81v1h0n9",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2026-01",
+          "medianPrice": 421000,
+          "medianPsf": 331,
+          "volume": 3138,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ib00g4rjha5g8bu2fr",
+          "scope": "STATE",
+          "scopeValue": "Johor",
+          "name": "Johor",
+          "period": "2025-12",
+          "medianPrice": 420000,
+          "medianPsf": 330,
+          "volume": 5100,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i000frrjha9n700fcr",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 799000,
+          "medianPsf": 765,
+          "volume": 2423,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hz00fqrjha9a9sq2nb",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-10",
+          "medianPrice": 797000,
+          "medianPsf": 763,
+          "volume": 4793,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hy00fprjhaztr5thve",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-09",
+          "medianPrice": 795500,
+          "medianPsf": 761,
+          "volume": 3880,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hx00forjhadsykwhgk",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-08",
+          "medianPrice": 793500,
+          "medianPsf": 759,
+          "volume": 4331,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hx00fnrjhaf20iwzo7",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-07",
+          "medianPrice": 792000,
+          "medianPsf": 758,
+          "volume": 3941,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hw00fmrjha2n7xjimr",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-06",
+          "medianPrice": 790500,
+          "medianPsf": 756,
+          "volume": 4800,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hv00flrjha2dcc3cvd",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-05",
+          "medianPrice": 788500,
+          "medianPsf": 754,
+          "volume": 2630,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hu00fkrjhabhhryljo",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-04",
+          "medianPrice": 787000,
+          "medianPsf": 752,
+          "volume": 2631,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hu00fjrjha1o90znhs",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-03",
+          "medianPrice": 785000,
+          "medianPsf": 750,
+          "volume": 4629,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ht00firjhad0v5bacx",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-02",
+          "medianPrice": 783500,
+          "medianPsf": 749,
+          "volume": 4153,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hs00fhrjhaz026s489",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2026-01",
+          "medianPrice": 781500,
+          "medianPsf": 747,
+          "volume": 2415,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24hr00fgrjhak63bps62",
+          "scope": "STATE",
+          "scopeValue": "Kuala Lumpur",
+          "name": "Kuala Lumpur",
+          "period": "2025-12",
+          "medianPrice": 780000,
+          "medianPsf": 745,
+          "volume": 4058,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ix00grrjhadd2p9uxz",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-11",
+          "medianPrice": 604500,
+          "medianPsf": 493,
+          "volume": 3097,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ix00gqrjha1s3q1kny",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-10",
+          "medianPrice": 603000,
+          "medianPsf": 492,
+          "volume": 3190,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24iw00gprjha06aq9lky",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-09",
+          "medianPrice": 601500,
+          "medianPsf": 490,
+          "volume": 3325,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24iv00gorjha32qzbee5",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-08",
+          "medianPrice": 600500,
+          "medianPsf": 489,
+          "volume": 2433,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24iu00gnrjhanlsd4y6h",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-07",
+          "medianPrice": 599000,
+          "medianPsf": 488,
+          "volume": 3244,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24it00gmrjhasjvvyl3r",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-06",
+          "medianPrice": 598000,
+          "medianPsf": 487,
+          "volume": 4315,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24is00glrjhaage470qe",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-05",
+          "medianPrice": 596500,
+          "medianPsf": 486,
+          "volume": 5054,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ir00gkrjha4u0how42",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-04",
+          "medianPrice": 595000,
+          "medianPsf": 485,
+          "volume": 4388,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24iq00gjrjha3m69x1fe",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-03",
+          "medianPrice": 594000,
+          "medianPsf": 483,
+          "volume": 4562,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ip00girjhanq8gvoje",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-02",
+          "medianPrice": 592500,
+          "medianPsf": 482,
+          "volume": 2622,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24io00ghrjhas7m9cpsn",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2026-01",
+          "medianPrice": 591500,
+          "medianPsf": 481,
+          "volume": 2971,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24in00ggrjhakv4kqj23",
+          "scope": "STATE",
+          "scopeValue": "Penang",
+          "name": "Penang",
+          "period": "2025-12",
+          "medianPrice": 590000,
+          "medianPsf": 480,
+          "volume": 4176,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ia00g3rjhaz2jnbu5n",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 573500,
+          "medianPsf": 436,
+          "volume": 4146,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i900g2rjhaxen27vky",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-10",
+          "medianPrice": 572500,
+          "medianPsf": 435,
+          "volume": 3757,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i800g1rjha4lnroemm",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-09",
+          "medianPrice": 571000,
+          "medianPsf": 434,
+          "volume": 5190,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i800g0rjhabefp57m4",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-08",
+          "medianPrice": 570000,
+          "medianPsf": 433,
+          "volume": 4407,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i700fzrjha9172rpdn",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-07",
+          "medianPrice": 568500,
+          "medianPsf": 432,
+          "volume": 2777,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i600fyrjhaefr4ujdm",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-06",
+          "medianPrice": 567500,
+          "medianPsf": 431,
+          "volume": 3914,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i500fxrjhacnh1ab9x",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-05",
+          "medianPrice": 566000,
+          "medianPsf": 430,
+          "volume": 4065,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i400fwrjhauh0lrwu8",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-04",
+          "medianPrice": 565000,
+          "medianPsf": 429,
+          "volume": 3407,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i300fvrjha9krrbr68",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-03",
+          "medianPrice": 563500,
+          "medianPsf": 428,
+          "volume": 2895,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i200furjhasxwioot3",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-02",
+          "medianPrice": 562500,
+          "medianPsf": 427,
+          "volume": 4322,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i100ftrjhag95zcxlg",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2026-01",
+          "medianPrice": 561000,
+          "medianPsf": 426,
+          "volume": 5181,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24i100fsrjhary5w17r1",
+          "scope": "STATE",
+          "scopeValue": "Selangor",
+          "name": "Selangor",
+          "period": "2025-12",
+          "medianPrice": 560000,
+          "medianPsf": 425,
+          "volume": 3105,
+          "yoy": null
+        }
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

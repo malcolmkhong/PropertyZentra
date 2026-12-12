@@ -8,7 +8,7 @@ instrumentation.ts (Node runtime)
         └── engine.ts     runWorkflow(id, trigger)
               ├── WorkflowRun row (RUNNING → SUCCESS|PARTIAL|FAILED)
               ├── per-step runAgent(agentKey, params, logs[])
-              │     ├── web_search / LLM via z-ai-web-dev-sdk (server-only)
+              │     ├── research (provider web search, else source feeds) + LLM via runAiCompletion (server-only)
               │     └── produces PENDING records + Approval rows
               └── Workflow.lastRunAt / nextRunAt advanced by intervalMinutes
 ```

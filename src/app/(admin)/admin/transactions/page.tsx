@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { TransactionsManager } from "./_components/transactions-manager";
-import type { AreaOption, TransactionListItem } from "./_components/transactions-manager";
+import type { TransactionListItem } from "./_components/transactions-manager";
+import { PAGE_SIZE } from "./_components/transactions-manager/transactions-types";
 
 export const metadata: Metadata = {
   title: "Transactions",
@@ -9,37 +10,32 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminTransactionsPage() {
-  const pageSize = 20;
-
   const [rows, total, areas] = await Promise.all([
     db.transaction.findMany({
       orderBy: { date: "desc" },
-      take: pageSize,
-      include: {
-        area: { select: { name: true, slug: true } },
-        project: { select: { name: true } },
-      },
+      take: PAGE_SIZE,
+      include: { area: { select: { name: true } } },
     }),
     db.transaction.count(),
     db.area.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, state: true } }),
   ]);
 
-  const items: TransactionListItem[] = rows.map((r) => ({
-    id: r.id,
-    date: r.date.toISOString(),
-    price: r.price,
-    psf: r.psf,
-    size: r.size,
-    propertyType: r.propertyType,
-    tenure: r.tenure,
-    bedrooms: r.bedrooms,
-    address: r.address,
-    projectName: r.projectName,
-    areaId: r.areaId,
-    areaName: r.area?.name ?? null,
-    state: r.state,
-    source: r.source,
-    isSample: r.isSample,
+  const items: TransactionListItem[] = rows.map((transaction) => ({
+    id: transaction.id,
+    date: transaction.date.toISOString(),
+    price: transaction.price,
+    psf: transaction.psf,
+    size: transaction.size,
+    propertyType: transaction.propertyType,
+    tenure: transaction.tenure,
+    bedrooms: transaction.bedrooms,
+    address: transaction.address,
+    projectName: transaction.projectName,
+    areaId: transaction.areaId,
+    areaName: transaction.area?.name ?? null,
+    state: transaction.state,
+    source: transaction.source,
+    isSample: transaction.isSample,
   }));
 
   return (
@@ -53,7 +49,7 @@ export default async function AdminTransactionsPage() {
       <TransactionsManager
         initialItems={items}
         initialTotal={total}
-        areas={areas as AreaOption[]}
+        areas={areas}
       />
     </div>
   );

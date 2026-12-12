@@ -1,6 +1,6 @@
 "use client"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import React, { useCallback, useEffect, useRef, useState } from "react"
 
 export type Mode = "typewriter" | "fade"
@@ -276,13 +276,16 @@ function useTextStream({
   }
 }
 
+/** HTML tags only — React's intrinsic list also contains R3F tags like `color` (needs `args`). */
+type ResponseStreamTag = "div" | "span" | "p" | "strong" | "em" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "section" | "article" | "aside"
+
 export type ResponseStreamProps = {
   textStream: string | AsyncIterable<string>
   mode?: Mode
   speed?: number // 1-100, where 1 is slowest and 100 is fastest
   className?: string
   onComplete?: () => void
-  as?: keyof React.JSX.IntrinsicElements // Element type to render
+  as?: ResponseStreamTag // Element type to render
   fadeDuration?: number // Custom fade duration in ms (overrides speed)
   segmentDelay?: number // Custom delay between segments in ms (overrides speed)
   characterChunkSize?: number // Custom characters per frame for typewriter mode (overrides speed)
@@ -386,7 +389,7 @@ function ResponseStream({
     }
   }
 
-  const Container = as as keyof React.JSX.IntrinsicElements
+  const Container = as
 
   return <Container className={className}>{renderContent()}</Container>
 }

@@ -1,0 +1,94 @@
+{
+  "tool": "transactions_summary",
+  "args": {},
+  "role": "USER",
+  "result": {
+    "summary": "176 transaction record(s) (all years). Records available: 15 Feb 2025 – 15 Nov 2026. Average price RM 901,841, average RM 585 psf, range RM 236,000 – RM 2,858,000. By property type (most records first): Condominium 48 (avg RM 587,250, RM 586 psf); Apartment 32 (avg RM 595,063, RM 577 psf); Bungalow 32 (avg RM 1,209,344, RM 583 psf); Semi-Detached 32 (avg RM 1,170,594, RM 605 psf); Terrace House 32 (avg RM 1,104,250, RM 576 psf).",
+    "data": {
+      "kind": "summary",
+      "item": {
+        "count": 176,
+        "avgPrice": 901840.9090909091,
+        "avgPsf": 585.3068181818181,
+        "minPrice": 236000,
+        "maxPrice": 2858000,
+        "year": null,
+        "propertyType": null,
+        "availableFrom": "2025-02-15",
+        "availableTo": "2026-11-15"
+      },
+      "byType": [
+        {
+          "propertyType": "CONDOMINIUM",
+          "label": "Condominium",
+          "count": 48,
+          "avgPrice": 587250,
+          "avgPsf": 586.0416666666666
+        },
+        {
+          "propertyType": "APARTMENT",
+          "label": "Apartment",
+          "count": 32,
+          "avgPrice": 595062.5,
+          "avgPsf": 576.78125
+        },
+        {
+          "propertyType": "BUNGALOW",
+          "label": "Bungalow",
+          "count": 32,
+          "avgPrice": 1209343.75,
+          "avgPsf": 582.71875
+        },
+        {
+          "propertyType": "SEMI_DETACHED",
+          "label": "Semi-Detached",
+          "count": 32,
+          "avgPrice": 1170593.75,
+          "avgPsf": 604.5625
+        },
+        {
+          "propertyType": "TERRACE",
+          "label": "Terrace House",
+          "count": 32,
+          "avgPrice": 1104250,
+          "avgPsf": 576.0625
+        }
+      ]
+    },
+    "table": {
+      "columns": [
+        "Property type",
+        "Count",
+        "Avg price"
+      ],
+      "rows": [
+        [
+          "Condominium",
+          48,
+          "RM 587,250"
+        ],
+        [
+          "Apartment",
+          32,
+          "RM 595,063"
+        ],
+        [
+          "Bungalow",
+          32,
+          "RM 1,209,344"
+        ],
+        [
+          "Semi-Detached",
+          32,
+          "RM 1,170,594"
+        ],
+        [
+          "Terrace House",
+          32,
+          "RM 1,104,250"
+        ]
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

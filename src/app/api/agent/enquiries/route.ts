@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
-import { requireAgent } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireAgent } from "@/lib/auth/server/session";
 
 export const dynamic = "force-dynamic";
 

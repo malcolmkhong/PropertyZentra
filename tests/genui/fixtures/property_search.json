@@ -1,0 +1,90 @@
+{
+  "tool": "property_search",
+  "args": {
+    "area": "KLCC",
+    "propertyType": "high-rise",
+    "maxPrice": 1500000,
+    "sort": "price_asc",
+    "limit": 8
+  },
+  "role": "USER",
+  "result": {
+    "summary": "Listings matching area KLCC, Condominium / Serviced Residence / Apartment, price any – RM 1,500,000, sorted by price, lowest first: all 2 listing(s).\n1. \"Setia Sky Residences — 2+1 Serviced Rental with KLCC View\" — RM 5,600 · for rent · Condominium · 3 bd / 2 ba · 1,216 sqft · Freehold · KLCC, Kuala Lumpur · id cmx2s24bg004nrjha3rfq05ej · slug setia-sky-residences-2-1-serviced-rental-with-klcc-view-48 · /property/setia-sky-residences-2-1-serviced-rental-with-klcc-view-48\n2. \"Binjai 8 — Compact 1+1 Bedroom Investor Unit (Tenant in Place)\" — RM 760,000 · for sale · Condominium · 1 bd / 1 ba · 726 sqft · RM 1,047 psf · Freehold · KLCC, Kuala Lumpur · id cmx2s249j0025rjhap71zfusg · slug binjai-8-compact-1-1-bedroom-investor-unit-tenant-in-place-3 · /property/binjai-8-compact-1-1-bedroom-investor-unit-tenant-in-place-3",
+    "data": {
+      "kind": "property_cards",
+      "items": [
+        {
+          "id": "cmx2s24bg004nrjha3rfq05ej",
+          "slug": "setia-sky-residences-2-1-serviced-rental-with-klcc-view-48",
+          "title": "Setia Sky Residences — 2+1 Serviced Rental with KLCC View",
+          "price": "RM 5,600",
+          "city": "KLCC",
+          "state": "Kuala Lumpur",
+          "bedrooms": 3,
+          "bathrooms": 2,
+          "propertyType": "Condominium",
+          "listingType": "RENT",
+          "builtUpSqft": 1216,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/d61ac51ad1c7.jpg",
+          "priceValue": 5600,
+          "originalPrice": null,
+          "psf": null,
+          "propertyTypeCode": "CONDOMINIUM",
+          "tenureCode": "FREEHOLD",
+          "carParks": 1,
+          "address": "KLCC, Kuala Lumpur",
+          "areaName": "KLCC",
+          "projectName": "Setia Sky Residences",
+          "verification": "AGENT_SUBMITTED",
+          "featured": false,
+          "latitude": 3.155903304130491,
+          "longitude": 101.7148436767288
+        },
+        {
+          "id": "cmx2s249j0025rjhap71zfusg",
+          "slug": "binjai-8-compact-1-1-bedroom-investor-unit-tenant-in-place-3",
+          "title": "Binjai 8 — Compact 1+1 Bedroom Investor Unit (Tenant in Place)",
+          "price": "RM 760,000",
+          "city": "KLCC",
+          "state": "Kuala Lumpur",
+          "bedrooms": 1,
+          "bathrooms": 1,
+          "propertyType": "Condominium",
+          "listingType": "SALE",
+          "builtUpSqft": 726,
+          "tenure": "Freehold",
+          "status": "ACTIVE",
+          "image": "/uploads/seed/bde480aa6ecc.jpg",
+          "priceValue": 760000,
+          "originalPrice": null,
+          "psf": 1046.831955922865,
+          "propertyTypeCode": "CONDOMINIUM",
+          "tenureCode": "FREEHOLD",
+          "carParks": 1,
+          "address": "KLCC, Kuala Lumpur",
+          "areaName": "KLCC",
+          "projectName": "Binjai 8",
+          "verification": "AGENT_SUBMITTED",
+          "featured": false,
+          "latitude": 3.153681719342433,
+          "longitude": 101.7130745731277
+        }
+      ],
+      "total": 2,
+      "offset": 0
+    },
+    "images": [
+      {
+        "url": "/uploads/seed/d61ac51ad1c7.jpg",
+        "alt": "Setia Sky Residences — 2+1 Serviced Rental with KLCC View"
+      },
+      {
+        "url": "/uploads/seed/bde480aa6ecc.jpg",
+        "alt": "Binjai 8 — Compact 1+1 Bedroom Investor Unit (Tenant in Place)"
+      }
+    ],
+    "link": "/properties"
+  }
+}

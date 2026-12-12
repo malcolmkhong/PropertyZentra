@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import { getFreshUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getFreshUser } from "@/lib/auth/server/session";
 import { ListingsManager } from "./_components/listings-manager";
 
 export const metadata: Metadata = { title: "My Listings" };

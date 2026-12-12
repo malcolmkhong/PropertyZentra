@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { db } from "@/lib/db";
-import { formatDate, labelize, parseList } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { formatDate, labelize, parseList } from "@/lib/core/format";
 import { ArrowLeft, BadgeCheck, CalendarDays, ExternalLink, Newspaper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -134,13 +134,13 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
               <div>
                 <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Related areas</p>
                 <div className="flex flex-wrap gap-2">
-                  {areas.map((a) => (
+                  {areas.map((area) => (
                     <Link
-                      key={a.slug}
-                      href={`/areas/${a.slug}`}
+                      key={area.slug}
+                      href={`/areas/${area.slug}`}
                       className="inline-flex min-h-9 items-center rounded-full border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:border-bronze hover:text-bronze-dark"
                     >
-                      {a.name}
+                      {area.name}
                     </Link>
                   ))}
                 </div>
@@ -152,9 +152,9 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
                   Related property categories
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {relatedCategories.map((c) => (
-                    <Badge key={c} variant="outline">
-                      {labelize(c)}
+                  {relatedCategories.map((category) => (
+                    <Badge key={category} variant="outline">
+                      {labelize(category)}
                     </Badge>
                   ))}
                 </div>

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { ProjectsManager } from "./_components/projects-manager";
-import type { AreaOption, ProjectListItem } from "./_components/projects-manager";
+import type { ProjectListItem } from "./_components/projects-manager";
+import { PAGE_SIZE } from "./_components/projects-manager/projects-types";
 
 export const metadata: Metadata = {
   title: "Projects",
@@ -9,43 +10,41 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminProjectsPage() {
-  const pageSize = 20;
-
   const [rows, total, areas] = await Promise.all([
     db.project.findMany({
       orderBy: { name: "asc" },
-      take: pageSize,
-      include: { area: { select: { name: true, slug: true } } },
+      take: PAGE_SIZE,
+      include: { area: { select: { name: true } } },
     }),
     db.project.count(),
     db.area.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, state: true } }),
   ]);
 
-  const items: ProjectListItem[] = rows.map((r) => ({
-    id: r.id,
-    slug: r.slug,
-    name: r.name,
-    developer: r.developer,
-    type: r.type,
-    tenure: r.tenure,
-    address: r.address,
-    areaId: r.areaId,
-    areaName: r.area?.name ?? null,
-    completionYear: r.completionYear,
-    totalUnits: r.totalUnits,
-    blocks: r.blocks,
-    floors: r.floors,
-    maintenanceFee: r.maintenanceFee,
-    description: r.description,
-    facilities: r.facilities,
-    image: r.image,
-    images: r.images,
-    latitude: r.latitude,
-    longitude: r.longitude,
-    medianPsf: r.medianPsf,
-    priceFrom: r.priceFrom,
-    status: r.status,
-    verified: r.verified,
+  const items: ProjectListItem[] = rows.map((project) => ({
+    id: project.id,
+    slug: project.slug,
+    name: project.name,
+    developer: project.developer,
+    type: project.type,
+    tenure: project.tenure,
+    address: project.address,
+    areaId: project.areaId,
+    areaName: project.area?.name ?? null,
+    completionYear: project.completionYear,
+    totalUnits: project.totalUnits,
+    blocks: project.blocks,
+    floors: project.floors,
+    maintenanceFee: project.maintenanceFee,
+    description: project.description,
+    facilities: project.facilities,
+    image: project.image,
+    images: project.images,
+    latitude: project.latitude,
+    longitude: project.longitude,
+    medianPsf: project.medianPsf,
+    priceFrom: project.priceFrom,
+    status: project.status,
+    verified: project.verified,
   }));
 
   return (
@@ -56,7 +55,7 @@ export default async function AdminProjectsPage() {
           Manage developments and buildings, their details, verification and status.
         </p>
       </div>
-      <ProjectsManager initialItems={items} initialTotal={total} areas={areas as AreaOption[]} />
+      <ProjectsManager initialItems={items} initialTotal={total} areas={areas} />
     </div>
   );
 }

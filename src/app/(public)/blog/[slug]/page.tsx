@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { formatDate, parseList } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { recordBlogPostView } from "@/lib/services/view-counter";
+import { formatDate, parseList } from "@/lib/core/format";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -11,7 +12,6 @@ import {
   CalendarDays,
   Clock3,
   ExternalLink,
-  Eye,
   User,
 } from "lucide-react";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
@@ -51,12 +51,11 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
   const post = await db.blogPost.findUnique({ where: { slug } });
   if (!post || post.status !== "PUBLISHED") notFound();
 
-  // Fire-and-forget view counter
-  db.blogPost
-    .update({ where: { id: post.id }, data: { views: { increment: 1 } } })
-    .catch(() => {});
+  // Fire-and-forget view counter (shown to admins only, never on the public site)
+  void recordBlogPostView(post.id);
 
   const headings = extractHeadings(post.content);
+  const tocItems = headings.filter((heading) => heading.text);
   const references = parseList<{ label: string; url: string }>(post.references);
   const areaSlugs = parseList<string>(post.relatedAreas);
   const areas = areaSlugs.length
@@ -78,7 +77,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
         <Breadcrumbs items={[{ label: "Blog", href: "/blog" }, { label: post.category }]} className="mb-6" />
       </div>
 
-      <div className={headings.length >= 2 ? "xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-10" : ""}>
+      <div className={tocItems.length >= 2 ? "xl:grid xl:grid-cols-[minmax(0,1fr)_220px] xl:gap-10" : ""}>
         <div className="mx-auto min-w-0 max-w-3xl">
           {/* Header */}
           <header className="space-y-4">
@@ -112,10 +111,6 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
                 <Clock3 className="h-4 w-4" />
                 {post.readingMinutes ?? 3} min read
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Eye className="h-4 w-4" />
-                {(post.views + 1).toLocaleString("en-MY")} views
-              </span>
             </div>
           </header>
 
@@ -135,7 +130,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
 
           {/* Body with TOC */}
           <div className="mt-8">
-            <ArticleMarkdown content={post.content} />
+            <ArticleMarkdown content={post.content} headings={headings} />
           </div>
 
           {/* References */}
@@ -143,15 +138,15 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
             <section className="mt-10 rounded-lg border bg-card p-5 shadow-sm" aria-label="References">
               <h2 className="font-serif text-base font-semibold text-foreground">References</h2>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
-                {references.map((ref, i) => (
-                  <li key={`${ref.url}-${i}`} className="pl-1">
+                {references.map((reference, index) => (
+                  <li key={`${reference.url}-${index}`} className="pl-1">
                     <a
-                      href={ref.url}
+                      href={reference.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-start gap-1 font-medium text-bronze-dark underline-offset-2 hover:underline"
                     >
-                      {ref.label}
+                      {reference.label}
                       <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     </a>
                   </li>
@@ -165,13 +160,13 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
             <section className="mt-8" aria-label="Related areas">
               <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Related areas</p>
               <div className="flex flex-wrap gap-2">
-                {areas.map((a) => (
+                {areas.map((area) => (
                   <Link
-                    key={a.slug}
-                    href={`/areas/${a.slug}`}
+                    key={area.slug}
+                    href={`/areas/${area.slug}`}
                     className="inline-flex min-h-9 items-center rounded-full border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-bronze hover:text-bronze-dark"
                   >
-                    {a.name}
+                    {area.name}
                   </Link>
                 ))}
               </div>
@@ -212,9 +207,9 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
         </div>
 
         {/* Sticky TOC aside (xl+) */}
-        {headings.length >= 2 && (
+        {tocItems.length >= 2 && (
           <aside className="hidden self-start xl:sticky xl:top-24 xl:block" aria-label="Article contents">
-            <TableOfContents items={headings} />
+            <TableOfContents items={tocItems} />
             <div className="mt-4 rounded-lg border bg-bronze-50 p-4">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-bronze-dark">
                 <BookOpen className="h-3.5 w-3.5" />

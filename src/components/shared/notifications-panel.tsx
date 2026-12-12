@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/core/format";
+import { apiJson } from "@/lib/core/api-client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Bell, CheckCheck, Inbox, CalendarClock, Building2, UserRound, Info, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { AlertTriangle, Bell, CheckCheck, Inbox, CalendarClock, Building2, UserRound, Info, Loader2 } from "lucide-react";
+import { cn } from "@/lib/core/utils";
+import { URGENT_NOTIFICATION_TYPES } from "./notifications-bell";
 
 type Notification = {
   id: string;
@@ -27,6 +29,7 @@ const TYPE_ICON: Record<string, typeof Bell> = {
   LISTING: Building2,
   ACCOUNT: UserRound,
   SYSTEM: Info,
+  AI_INCIDENT: AlertTriangle,
 };
 
 const TYPE_BADGE: Record<string, string> = {
@@ -35,6 +38,7 @@ const TYPE_BADGE: Record<string, string> = {
   LISTING: "",
   ACCOUNT: "border-transparent bg-charcoal text-white",
   SYSTEM: "border-transparent bg-muted text-muted-foreground",
+  AI_INCIDENT: "border-transparent bg-destructive text-white",
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -43,6 +47,7 @@ const TYPE_LABEL: Record<string, string> = {
   LISTING: "Listing",
   ACCOUNT: "Account",
   SYSTEM: "System",
+  AI_INCIDENT: "Urgent",
 };
 
 export function NotificationsPanel() {
@@ -55,39 +60,37 @@ export function NotificationsPanel() {
 
   // initial load + reload after mark-read actions (refreshKey bump)
   useEffect(() => {
-    let alive = true;
-    fetch("/api/notifications")
-      .then((r) => (r.ok ? r.json() : null))
+    let isCurrent = true;
+    apiJson<{ notifications?: Notification[] }>("/api/notifications")
       .then((data) => {
-        if (alive && data?.notifications) setItems(data.notifications as Notification[]);
+        if (isCurrent && data.notifications) setItems(data.notifications);
       })
       .catch(() => {});
     return () => {
-      alive = false;
+      isCurrent = false;
     };
   }, [refreshKey]);
 
-  const reload = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const reload = useCallback(() => setRefreshKey((key) => key + 1), []);
 
-  async function markRead(n: Notification, read: boolean) {
-    setBusyId(n.id);
-    const res = await fetch(`/api/notifications/${n.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ read }),
-    });
-    setBusyId(null);
-    if (!res.ok) {
+  async function markRead(notification: Notification, read: boolean) {
+    setBusyId(notification.id);
+    try {
+      await apiJson(`/api/notifications/${notification.id}`, { method: "PATCH", body: JSON.stringify({ read }) });
+    } catch {
       toast.error("Could not update the notification.");
       return;
+    } finally {
+      setBusyId(null);
     }
     reload();
     startTransition(() => router.refresh());
   }
 
   async function markAllRead() {
-    const res = await fetch("/api/notifications", { method: "POST" });
-    if (!res.ok) {
+    try {
+      await apiJson("/api/notifications", { method: "POST" });
+    } catch {
       toast.error("Could not mark all as read.");
       return;
     }
@@ -101,8 +104,8 @@ export function NotificationsPanel() {
       <div className="rounded-lg border bg-card p-4">
         <Skeleton className="h-4 w-40" />
         <div className="mt-4 flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-start gap-3">
+          {[0, 1, 2].map((placeholder) => (
+            <div key={placeholder} className="flex items-start gap-3">
               <Skeleton className="h-8 w-8 rounded-full" />
               <div className="flex-1 space-y-1.5">
                 <Skeleton className="h-3.5 w-1/2" />
@@ -115,7 +118,7 @@ export function NotificationsPanel() {
     );
   }
 
-  const unreadCount = items.filter((n) => !n.read).length;
+  const unreadCount = items.filter((notification) => !notification.read).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -140,39 +143,40 @@ export function NotificationsPanel() {
         </div>
       ) : (
         <ul className="flex flex-col overflow-hidden rounded-lg border bg-card" aria-label="Notifications">
-          {items.map((n) => {
-            const Icon = TYPE_ICON[n.type] ?? Bell;
+          {items.map((notification) => {
+            const Icon = TYPE_ICON[notification.type] ?? Bell;
+            const urgent = URGENT_NOTIFICATION_TYPES.has(notification.type);
             return (
               <li
-                key={n.id}
+                key={notification.id}
                 className={cn(
                   "flex items-start gap-3 border-b px-4 py-3.5 last:border-b-0",
-                  !n.read && "bg-bronze-50/40"
+                  !notification.read && (urgent ? "border-l-4 border-l-destructive bg-destructive/5" : "bg-bronze-50/40")
                 )}
               >
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                  <Icon className="h-4 w-4 text-bronze-dark" />
+                <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full", urgent ? "bg-destructive/10" : "bg-muted")}>
+                  <Icon className={cn("h-4 w-4", urgent ? "text-destructive" : "text-bronze-dark")} aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className={cn("text-sm", n.read ? "font-normal text-foreground/80" : "font-semibold")}>{n.title}</p>
-                    <span className={`inline-flex rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${TYPE_BADGE[n.type] ?? ""}`}>
-                      {TYPE_LABEL[n.type] ?? n.type}
+                    <p className={cn("text-sm", notification.read ? "font-normal text-foreground/80" : "font-semibold")}>{notification.title}</p>
+                    <span className={`inline-flex rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${TYPE_BADGE[notification.type] ?? ""}`}>
+                      {TYPE_LABEL[notification.type] ?? notification.type}
                     </span>
-                    {!n.read && <span className="h-1.5 w-1.5 rounded-full bg-bronze" aria-label="unread" />}
+                    {!notification.read && <span className="h-1.5 w-1.5 rounded-full bg-bronze" aria-label="unread" />}
                   </div>
-                  {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
+                  {notification.body && <p className="mt-0.5 text-sm text-muted-foreground">{notification.body}</p>}
                   <div className="mt-1.5 flex items-center gap-3">
-                    <p className="text-xs text-muted-foreground">{timeAgo(n.createdAt)}</p>
+                    <p className="text-xs text-muted-foreground">{timeAgo(notification.createdAt)}</p>
                     <button
-                      onClick={() => markRead(n, !n.read)}
-                      disabled={busyId === n.id}
+                      onClick={() => markRead(notification, !notification.read)}
+                      disabled={busyId === notification.id}
                       className="text-xs font-medium text-bronze-dark hover:underline disabled:opacity-50"
                     >
-                      {busyId === n.id ? <Loader2 className="h-3 w-3 animate-spin" /> : n.read ? "Mark as unread" : "Mark as read"}
+                      {busyId === notification.id ? <Loader2 className="h-3 w-3 animate-spin" /> : notification.read ? "Mark as unread" : "Mark as read"}
                     </button>
-                    {n.link && (
-                      <Link href={n.link} className="text-xs font-medium text-bronze-dark hover:underline">
+                    {notification.link && (
+                      <Link href={notification.link} className="text-xs font-medium text-bronze-dark hover:underline">
                         Open
                       </Link>
                     )}

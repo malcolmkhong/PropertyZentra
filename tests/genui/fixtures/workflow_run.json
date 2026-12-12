@@ -1,0 +1,42 @@
+{
+  "tool": "workflow_run",
+  "args": {
+    "id": "cmx2s24uf00qprjhasyhmivhg"
+  },
+  "role": "ADMIN",
+  "result": {
+    "summary": "Workflow \"SEO & Source Health Check\" started in the background (run cmxdar3950005kwls0976i7mm). Its result will be posted in this chat and in your notifications when it finishes; it can be cancelled while it runs.",
+    "data": {
+      "name": "SEO & Source Health Check",
+      "ref": "cmxdar3950005kwls0976i7mm",
+      "runId": "cmxdar3950005kwls0976i7mm",
+      "phase": "running",
+      "startedAt": "2026-12-07T13:19:07.564Z",
+      "steps": [
+        {
+          "key": "monitoring",
+          "label": "Monitoring Agent",
+          "status": "running"
+        },
+        {
+          "key": "seo_optimizer",
+          "label": "SEO Agent",
+          "status": "pending"
+        }
+      ],
+      "journal": [
+        {
+          "ts": "2026-12-07T13:19:07.619Z",
+          "level": "INFO",
+          "message": "Workflow \"SEO & Source Health Check\" started (MANUAL)"
+        }
+      ],
+      "items": 0,
+      "kind": "run_progress",
+      "runKind": "workflow",
+      "runRef": "cmxdar3950005kwls0976i7mm"
+    },
+    "link": "/admin/workflows",
+    "running": true
+  }
+}

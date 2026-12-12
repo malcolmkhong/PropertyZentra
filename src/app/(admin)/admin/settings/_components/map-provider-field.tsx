@@ -1,6 +1,6 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { ExternalLink, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,12 +8,12 @@ import {
   DEFAULT_MAP_PROVIDER,
   MAP_PROVIDERS,
   getMapProvider,
-} from "@/lib/map-providers";
+} from "@/lib/map/map-providers";
 
 /**
- * Curated dropdown for the map tiles provider. Admins pick a provider (or a
- * custom style URL) instead of typing an arbitrary string, so the maps can
- * never be broken by a typo.
+ * Curated dropdown for the map style. Admins pick one of TomTom's standard
+ * styles instead of typing an arbitrary string, so the maps can never be broken
+ * by a typo. The API key is stored server-side and never reaches the browser.
  */
 export function MapProviderField({
   values,
@@ -22,98 +22,76 @@ export function MapProviderField({
   values: Record<string, string>;
   setValue: (key: string, v: string) => void;
 }) {
-  const selected = getMapProvider(values.mapProvider) ?? getMapProvider(DEFAULT_MAP_PROVIDER)!;
+  const provider = getMapProvider(DEFAULT_MAP_PROVIDER)!;
+  const styleOptions = MAP_PROVIDERS.filter((option) => option.id === DEFAULT_MAP_PROVIDER);
   const apiKey = values.mapProviderApiKey ?? "";
-  const customUrl = values.mapCustomStyleUrl ?? "";
-  const missingKey = selected.requiresKey && apiKey.trim() === "";
-  const missingUrl = selected.needsCustomUrl && customUrl.trim() === "";
+  const apiKeyMissing = provider.requiresKey && apiKey.trim() === "";
 
   return (
     <div className="grid gap-4">
       <div className="grid gap-1.5">
-        <Label htmlFor="set-mapProvider">Map tiles provider</Label>
-        <Select value={selected.id} onValueChange={(v) => setValue("mapProvider", v)}>
+        <Label htmlFor="set-mapProvider">Map style</Label>
+        <Select value={provider.id} onValueChange={(providerId) => setValue("mapProvider", providerId)}>
           <SelectTrigger id="set-mapProvider" className="w-full md:w-80">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {MAP_PROVIDERS.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
+            {styleOptions.map((option) => (
+              <SelectItem key={option.id} value={option.id}>
                 <span className="flex items-center gap-2">
                   <span className="flex items-center gap-0.5" aria-hidden>
-                    {p.swatch.map((c, i) => (
+                    {option.swatch.map((color) => (
                       <span
-                        key={i}
-                        className="h-2.5 w-2.5 rounded-full border border-black/10"
-                        style={{ backgroundColor: c }}
+                        key={color}
+                        className="h-3 w-3 rounded-sm border border-black/10"
+                        style={{ backgroundColor: color }}
                       />
                     ))}
                   </span>
-                  <span className="font-medium">{p.vendor}</span>
-                  <span className="text-muted-foreground">— {p.label}</span>
+                  {option.label}
                 </span>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <p className="font-mono text-[11px] text-muted-foreground">mapProvider</p>
+        <p className="text-xs text-muted-foreground">{provider.description}</p>
       </div>
 
-      <div className="rounded-lg border bg-muted/30 p-3">
-        <p className="text-sm font-medium">{selected.vendor} · {selected.label}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{selected.description}</p>
-        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{selected.licenseNote}</p>
-        {missingKey && (
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-destructive">
-            <TriangleAlert className="h-3 w-3" />
-            No API key saved yet — maps will keep using the Positron fallback until a key is added below.
-          </p>
-        )}
-        {missingUrl && (
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-destructive">
-            <TriangleAlert className="h-3 w-3" />
-            No style URL saved yet — maps will keep using the Positron fallback until a https style JSON URL is added below.
-          </p>
-        )}
+      <div className="grid gap-1.5">
+        <Label htmlFor="set-mapProviderApiKey">TomTom API key</Label>
+        <Input
+          id="set-mapProviderApiKey"
+          value={apiKey}
+          onChange={(e) => setValue("mapProviderApiKey", e.target.value)}
+          placeholder="Your TomTom Maps API key"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <p className="text-xs text-muted-foreground">
+          mapProviderApiKey — stored on the server only. The browser never receives it; map requests go through
+          our own proxy, which adds the key on the way out.{" "}
+          <a
+            href={provider.keySignupUrl ?? "https://developer.tomtom.com/maps-api/register"}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-bronze-dark underline underline-offset-2"
+          >
+            Get a TomTom key
+            <ExternalLink className="h-3 w-3" aria-hidden />
+          </a>
+        </p>
       </div>
 
-      {selected.requiresKey && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="set-mapProviderApiKey">API key</Label>
-          <Input
-            id="set-mapProviderApiKey"
-            value={apiKey}
-            onChange={(e) => setValue("mapProviderApiKey", e.target.value)}
-            placeholder="Paste your MapTiler API key"
-            className="font-mono text-xs"
-            autoComplete="off"
-          />
-          <p className="font-mono text-[11px] text-muted-foreground">
-            mapProviderApiKey —{" "}
-            {selected.keySignupUrl && (
-              <a href={selected.keySignupUrl} target="_blank" rel="noreferrer" className="underline">
-                get a free key
-              </a>
-            )}
-          </p>
-        </div>
-      )}
+      {apiKeyMissing ? (
+        <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            No TomTom API key is saved yet, so the map tiles will not load. Save a key above to switch the maps on.
+          </span>
+        </p>
+      ) : null}
 
-      {selected.needsCustomUrl && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="set-mapCustomStyleUrl">Custom style URL</Label>
-          <Input
-            id="set-mapCustomStyleUrl"
-            value={customUrl}
-            onChange={(e) => setValue("mapCustomStyleUrl", e.target.value)}
-            placeholder="https://your-host.example.com/style.json"
-            className="font-mono text-xs"
-          />
-          <p className="font-mono text-[11px] text-muted-foreground">
-            mapCustomStyleUrl — must point to a MapLibre style JSON over https
-          </p>
-        </div>
-      )}
+      <p className="text-xs text-muted-foreground/80">{provider.licenseNote}</p>
     </div>
   );
 }

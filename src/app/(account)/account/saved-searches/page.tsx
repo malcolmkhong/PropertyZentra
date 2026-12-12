@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getSessionUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getSessionUser } from "@/lib/auth/server/session";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -57,14 +57,14 @@ export default async function SavedSearchesPage() {
           />
         ) : (
           <div className="flex flex-col gap-3">
-            {items.map((s) => (
+            {items.map((search) => (
               <SavedSearchRow
-                key={s.id}
-                id={s.id}
-                name={s.name}
-                query={s.query}
-                alertsEnabled={s.alertsEnabled}
-                createdAt={s.createdAt.toISOString()}
+                key={search.id}
+                id={search.id}
+                name={search.name}
+                query={search.query}
+                alertsEnabled={search.alertsEnabled}
+                createdAt={search.createdAt.toISOString()}
               />
             ))}
           </div>

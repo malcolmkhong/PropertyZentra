@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PROPERTY_TYPE_LABELS } from "@/lib/format";
+import { PROPERTY_TYPE_LABELS } from "@/lib/core/format";
 
 export type HeroAreaOption = {
   slug: string;
@@ -21,16 +21,16 @@ export function HeroSearchBar({ areas }: { areas: HeroAreaOption[] }) {
   const router = useRouter();
   const [area, setArea] = useState("all");
   const [type, setType] = useState("all");
-  const [q, setQ] = useState("");
+  const [keyword, setKeyword] = useState("");
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (area && area !== "all") params.set("area", area);
     if (type && type !== "all") params.set("type", type);
-    if (q.trim()) params.set("q", q.trim());
-    const qs = params.toString();
-    router.push(qs ? `/properties?${qs}` : "/properties");
+    if (keyword.trim()) params.set("q", keyword.trim());
+    const queryString = params.toString();
+    router.push(queryString ? `/properties?${queryString}` : "/properties");
   };
 
   const labelClass = "mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground";
@@ -53,9 +53,9 @@ export function HeroSearchBar({ areas }: { areas: HeroAreaOption[] }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All locations</SelectItem>
-              {areas.map((a) => (
-                <SelectItem key={a.slug} value={a.slug}>
-                  {a.name} · {a.state}
+              {areas.map((areaOption) => (
+                <SelectItem key={areaOption.slug} value={areaOption.slug}>
+                  {areaOption.name} · {areaOption.state}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -87,8 +87,8 @@ export function HeroSearchBar({ areas }: { areas: HeroAreaOption[] }) {
           </label>
           <Input
             id="hero-search-q"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
             placeholder="Project, street or title"
             maxLength={80}
             className="h-11"

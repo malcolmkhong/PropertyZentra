@@ -1,6 +1,6 @@
 # Database
 
-SQLite database at `db/custom.db`, schema in `prisma/schema.prisma` (22 models).
+Neon Postgres database via Prisma, schema in `prisma/schema.prisma`. `DATABASE_URL` is the pooled Neon URL; `DIRECT_URL` is the direct Neon URL used by Prisma CLI. The database was created with `prisma db push` and seeded on 2026-12-13.
 SQLite has no native JSON/enum/list types, so:
 
 - **Enums are plain `String` columns** with documented value sets (enforced at app level).
@@ -60,6 +60,11 @@ SQLite has no native JSON/enum/list types, so:
   maxTenure, min/max loan, lockInYears, fees/eligibility/features JSON, sourceUrl, lastVerified.
 
 ### AI backend
+- **AiMemory / AiChatSummary** — centralized scoped memory facts (private by `scopeType`, `scopeId`, `assistant`, `namespace`) and rolling chat summaries.
+- **KbDocument / KbChunk / KbChange** — approved role-isolated knowledge documents, chunks, and version/approval history.
+- **AiDataConsent / AiMemoryEvent** — PDPA consent state and memory-specific audit events.
+- **AiModelCatalogue / AiCustomProvider** — Cloudflare-discovered models, pricing/capability metadata, assignments, and encrypted custom-provider credentials. `/admin/ai/models` reads and manages the catalogue.
+- **AnalyticsFact / AiDatasetSnapshot / AiJobLedger** — anonymized aggregates, governed dataset candidates, and durable background-job claims.
 - **AiAgent** — key (primary key: news_research, blog_writer, …), name, type, description,
   instructions (system prompt), model, status `IDLE|RUNNING|PAUSED|ERROR`, costLimitUsd,
   tokensUsed, costUsd, runCount, successCount, failureCount, lastRunAt, lastError.
@@ -97,8 +102,11 @@ constraint that doubles as an upsert key), `BlogPost(status, category)`, `NewsAr
 
 ## Seeding
 
-`bun prisma/seed.ts` (idempotent — wipes and reseeds): 5 users, 16 areas, 20 projects,
+`bun prisma/seed.ts --yes` (idempotent — wipes and reseeds): 5 users, 16 areas, 20 projects,
 54 properties (incl. 6 PENDING for the approval queue and 10 rentals), 176 sample transactions,
 324 market statistics, 13 rate records, 10 banks / 13 products, 12 blog posts + versions,
 13 news articles, 11 agents, 12 sources, 8 workflows, approvals (incl. 2 resolved history),
 28 system logs, 15 settings, demo-user saves/alerts. See `docs/SEED-DATA.md`.
+Without `--yes` the script only prints a warning — it erases everything, including settings and the AI provider setup.
+The seed records every demo row in the `demoDataManifest` setting; Admin → Settings → Danger zone → **Remove demo data**
+takes a backup and deletes exactly those rows (`src/lib/services/demo-data.ts`), keeping the admin login, settings, AI setup, areas and banks.

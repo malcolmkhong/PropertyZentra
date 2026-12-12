@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, ExternalLink, Building2 } from "lucide-react";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
 type ProfileValues = {
   name: string;
@@ -26,19 +26,15 @@ export function AgentProfileForm({ profile, activeListings }: { profile: Profile
   const [values, setValues] = useState(profile);
   const [saving, startTransition] = useTransition();
 
-  const set = (key: keyof ProfileValues, value: string) => setValues((v) => ({ ...v, [key]: value }));
+  const setField = (key: keyof ProfileValues, value: string) => setValues((current) => ({ ...current, [key]: value }));
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
     startTransition(async () => {
-      const res = await fetch("/api/agent/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        toast.error(data?.error || "Could not save your profile.");
+      try {
+        await apiJson("/api/agent/profile", { method: "PUT", body: JSON.stringify(values) }, "Could not save your profile.");
+      } catch (error) {
+        toast.error(apiErrorMessage(error, "Could not save your profile."));
         return;
       }
       toast.success("Profile saved");
@@ -81,19 +77,19 @@ export function AgentProfileForm({ profile, activeListings }: { profile: Profile
       <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="name">Display name *</Label>
-          <Input id="name" required minLength={2} maxLength={80} value={values.name} onChange={(e) => set("name", e.target.value)} />
+          <Input id="name" required minLength={2} maxLength={80} value={values.name} onChange={(event) => setField("name", event.target.value)} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="phone">Contact phone</Label>
-          <Input id="phone" maxLength={40} value={values.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+6012-345 6789" />
+          <Input id="phone" maxLength={40} value={values.phone} onChange={(event) => setField("phone", event.target.value)} placeholder="+6012-345 6789" />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="agency">Agency / company</Label>
-          <Input id="agency" maxLength={120} value={values.agency} onChange={(e) => set("agency", e.target.value)} placeholder="e.g. Hartanah Realty" />
+          <Input id="agency" maxLength={120} value={values.agency} onChange={(event) => setField("agency", event.target.value)} placeholder="e.g. Hartanah Realty" />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="license">REN/REA registration no.</Label>
-          <Input id="license" maxLength={40} value={values.license} onChange={(e) => set("license", e.target.value)} placeholder="e.g. REN 12345" />
+          <Input id="license" maxLength={40} value={values.license} onChange={(event) => setField("license", event.target.value)} placeholder="e.g. REN 12345" />
         </div>
         <div className="grid gap-2 sm:col-span-2">
           <Label htmlFor="bio">About you</Label>
@@ -102,7 +98,7 @@ export function AgentProfileForm({ profile, activeListings }: { profile: Profile
             rows={5}
             maxLength={2000}
             value={values.bio}
-            onChange={(e) => set("bio", e.target.value)}
+            onChange={(event) => setField("bio", event.target.value)}
             placeholder="Tell buyers and renters about your experience, coverage areas and specialities."
           />
         </div>

@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { CalcCard, PriceInput, ResultRow } from "./calc-card";
-import { SliderField } from "./slider-field";
-import { formatRM } from "@/lib/format";
+import { SliderField } from "@/components/public/slider-field";
+import { formatRM } from "@/lib/core/format";
 
 /** Rental yield: gross and net yield from price, rent, costs and vacancy. */
 export default function RentalYield() {

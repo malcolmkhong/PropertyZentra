@@ -17,13 +17,13 @@ export function AutomationSection({
   setValue: (key: string, v: string) => void;
 }) {
   const autoPublish = values["aiAutoPublish"] === "true";
-  const rawPolicy = (values["approvalPolicy"] ?? "").trim();
-  // Derive the effective policy; anything unexpected is treated as approval-required.
-  const effective: "approval" | "auto" = autoPublish ? "auto" : "approval";
-  const saved = effective === "auto" ? "AUTO_PUBLISH" : "ALL_AI_CONTENT";
+  const storedApprovalPolicy = (values["approvalPolicy"] ?? "").trim();
+  // The policy follows aiAutoPublish; any other aiAutoPublish value is treated as approval-required.
+  const policy: "approval" | "auto" = autoPublish ? "auto" : "approval";
+  const normalisedApprovalPolicy = policy === "auto" ? "AUTO_PUBLISH" : "ALL_AI_CONTENT";
 
-  function onPolicyChange(v: string) {
-    if (v === "auto") {
+  function onPolicyChange(nextPolicy: string) {
+    if (nextPolicy === "auto") {
       setValue("aiAutoPublish", "true");
       setValue("approvalPolicy", "AUTO_PUBLISH");
     } else {
@@ -36,7 +36,7 @@ export function AutomationSection({
     <div className="flex flex-col gap-4">
       <div className="grid gap-1.5">
         <Label htmlFor="set-approvalPolicy">Publishing policy</Label>
-        <Select value={effective} onValueChange={onPolicyChange}>
+        <Select value={policy} onValueChange={onPolicyChange}>
           <SelectTrigger id="set-approvalPolicy" className="w-full md:w-96" aria-label="Publishing policy">
             <SelectValue />
           </SelectTrigger>
@@ -64,8 +64,8 @@ export function AutomationSection({
           </SelectContent>
         </Select>
         <p className="font-mono text-[11px] text-muted-foreground">
-          aiAutoPublish = {String(autoPublish)} · approvalPolicy = {saved}
-          {rawPolicy && rawPolicy !== saved && " (saving normalises the previously saved value)"}
+          aiAutoPublish = {String(autoPublish)} · approvalPolicy = {normalisedApprovalPolicy}
+          {storedApprovalPolicy && storedApprovalPolicy !== normalisedApprovalPolicy && " (saving normalises the previously saved value)"}
         </p>
       </div>
 
@@ -79,7 +79,7 @@ export function AutomationSection({
             auto-publish enabled, rejected items never go live.
           </span>
         </p>
-        {effective === "auto" && (
+        {policy === "auto" && (
           <p className="mt-2 flex items-start gap-1.5 text-amber-800">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>Auto-publish is ON — new AI drafts are published to the public site without human review. Switch back to approval mode to re-enable the queue.</span>

@@ -1,0 +1,23 @@
+{
+  "tool": "agent_run",
+  "args": {
+    "key": "monitoring"
+  },
+  "role": "ADMIN",
+  "result": {
+    "summary": "Copilot \"Monitoring Agent\" started in the background. Its result will be posted in this chat and in your notifications when it finishes.",
+    "data": {
+      "name": "Monitoring Agent",
+      "ref": "cop_d8bff1b4792e4931977c",
+      "phase": "running",
+      "startedAt": "2026-12-07T13:19:22.505Z",
+      "steps": [],
+      "journal": [],
+      "kind": "run_progress",
+      "runKind": "copilot",
+      "runRef": "cop_d8bff1b4792e4931977c"
+    },
+    "link": "/admin/copilots",
+    "running": true
+  }
+}

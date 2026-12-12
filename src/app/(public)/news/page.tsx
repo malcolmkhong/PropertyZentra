@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { Info, Newspaper } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { NewsCategoryChips, NEWS_CATEGORIES } from "./_components/category-chips";
 import { NewsCard } from "./_components/news-card";
 import { FeaturedNewsCard } from "./_components/featured-news-card";
+import type { PageSearchParams } from "@/components/public/search-params";
 
 export const metadata: Metadata = {
   title: "Property News",
@@ -20,12 +21,12 @@ const PAGE_SIZE = 9;
 export default async function NewsPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<PageSearchParams>;
 }) {
-  const sp = await searchParams;
-  const rawCategory = typeof sp.category === "string" ? sp.category : undefined;
+  const params = await searchParams;
+  const rawCategory = typeof params.category === "string" ? params.category : undefined;
   const category = NEWS_CATEGORIES.some((c) => c.value === rawCategory) ? rawCategory : undefined;
-  const page = Math.max(1, Number.parseInt(typeof sp.page === "string" ? sp.page : "1", 10) || 1);
+  const page = Math.max(1, Number.parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1);
 
   const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
 

@@ -1,4 +1,4 @@
-# Seeded content reference (after `bun prisma/seed.ts`)
+# Seeded content reference (after `bun prisma/seed.ts --yes`)
 
 Counts: 5 users, 16 areas, 20 projects, 54 properties, 176 transactions, 324 market stats,
 12 blog posts, 13 news articles, 10 banks / 13 products, 11 AI agents, 12 sources, 8 workflows,
@@ -73,10 +73,11 @@ Maybank · CIMB · Public Bank · RHB · Hong Leong · AmBank · Alliance · Ban
 ## Settings keys
 siteName, tagline, contactEmail, contactPhone, officeAddress, currency, heroImage, heroImageAlt,
 aiAutoPublish ("false"), approvalPolicy ("ALL_AI_CONTENT"), listingExpiryDays ("90"), featuredSlots ("8"),
-dataDisclaimer, mapProvider ("openfreemap"), footerNote
+dataDisclaimer, mapProvider ("tomtom-street-light"), mapProviderApiKey (""), footerNote
 
 ## Image pools (docs/images/image-assets.json)
 hero(4) condo_ext(6) condo_int(6) terrace(6) semid(4) bungalow(4) bedroom(4) facilities(4)
 klcc(2) montkiara(2) bangsar(2) pj(2) subang(2) shahalam(2) cheras(2) cyberjaya(2) puchong(2) ampang(2) kajang(2)
 setia(2) troika(2) market(2) keys(2) team(2) reno(2)
-All URLs are https://z-cdn.chatglm.cn/... (whitelisted in next.config).
+All images are local files in `public/uploads/seed/` (served as `/uploads/seed/...`).
+Images that were no longer available point to `/uploads/seed/placeholder.webp` until replaced.

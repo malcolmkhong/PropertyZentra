@@ -14,7 +14,7 @@ import {
   ScrollText,
   Sofa,
 } from "lucide-react";
-import { formatRM, formatSqft, labelize, TENURE_LABELS } from "@/lib/format";
+import { formatRM, formatSqft, labelize, TENURE_LABELS } from "@/lib/core/format";
 
 type Fact = { icon: React.ComponentType<{ className?: string }>; label: string; value: string };
 
@@ -75,11 +75,11 @@ export function KeyFacts({
 
   return (
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-sm sm:grid-cols-4">
-      {facts.map((f) => (
-        <div key={f.label} className="bg-card p-4">
-          <f.icon className="h-4 w-4 text-bronze-dark" aria-hidden />
-          <p className="mt-2.5 text-xs text-muted-foreground">{f.label}</p>
-          <p className="mt-0.5 text-sm font-medium leading-snug text-foreground">{f.value}</p>
+      {facts.map((fact) => (
+        <div key={fact.label} className="bg-card p-4">
+          <fact.icon className="h-4 w-4 text-bronze-dark" aria-hidden />
+          <p className="mt-2.5 text-xs text-muted-foreground">{fact.label}</p>
+          <p className="mt-0.5 text-sm font-medium leading-snug text-foreground">{fact.value}</p>
         </div>
       ))}
     </div>

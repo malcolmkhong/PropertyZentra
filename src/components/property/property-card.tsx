@@ -7,9 +7,18 @@ import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { BedDouble, Bath, Car, Ruler, Heart, ArrowLeftRight, BadgeCheck, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { parseList, formatSqft, labelize, formatRM } from "@/lib/format";
+import { cn } from "@/lib/core/utils";
+import { parseList, formatSqft, labelize, formatRM } from "@/lib/core/format";
+import { apiJson, ApiError } from "@/lib/core/api-client";
+
+/** localStorage key holding the slugs picked for the property comparison page. */
+export const COMPARE_KEY = "rumahiq:compare";
+/** Most properties the comparison page shows side by side. */
+export const MAX_COMPARE = 3;
+
+/** ❤ / ⇄ on the photo: 32 px with a mouse, 44 px tap targets on touch screens (coarse pointer). */
+const CARD_ICON_BUTTON =
+  "flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors hover:bg-white [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11";
 
 export type PropertyCardData = {
   id: string;
@@ -39,13 +48,13 @@ export function PropertyCard({ property, className, compact = false }: { propert
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const images = parseList<string>(property.images);
-  const img = images[0];
+  const coverImage = images[0];
   const isRent = property.listingType === "RENT";
-  const reduced = property.originalPrice && property.originalPrice > property.price;
+  const isPriceReduced = property.originalPrice && property.originalPrice > property.price;
 
-  const toggleSave = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const toggleSave = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     if (!session?.user) {
       toast.error("Sign in to save properties", { description: "Create a free account to build your watchlist." });
       return;
@@ -53,18 +62,16 @@ export function PropertyCard({ property, className, compact = false }: { propert
     setSaving(true);
     try {
       if (!saved) {
-        const res = await fetch("/api/saved-properties", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ propertyId: property.id }),
-        });
-        if (res.status === 409) toast.info("Already in your saved properties");
-        else if (!res.ok) throw new Error();
-        else toast.success("Saved to your watchlist");
+        try {
+          await apiJson("/api/saved-properties", { method: "POST", body: JSON.stringify({ propertyId: property.id }) });
+          toast.success("Saved to your watchlist");
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 409)) throw error;
+          toast.info("Already in your saved properties");
+        }
         setSaved(true);
       } else {
-        const res = await fetch(`/api/saved-properties?propertyId=${property.id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error();
+        await apiJson(`/api/saved-properties?propertyId=${property.id}`, { method: "DELETE" });
         toast.success("Removed from saved properties");
         setSaved(false);
       }
@@ -75,22 +82,22 @@ export function PropertyCard({ property, className, compact = false }: { propert
     }
   };
 
-  const addToCompare = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const addToCompare = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
     try {
-      const list: string[] = JSON.parse(localStorage.getItem("rumahiq:compare") || "[]");
-      if (list.includes(property.slug)) {
+      const comparedSlugs: string[] = JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]");
+      if (comparedSlugs.includes(property.slug)) {
         toast.info("Already in comparison");
         return;
       }
-      if (list.length >= 3) {
-        toast.error("Comparison is limited to 3 properties", { description: "Open the comparison page to manage your selection." });
+      if (comparedSlugs.length >= MAX_COMPARE) {
+        toast.error(`Comparison is limited to ${MAX_COMPARE} properties`, { description: "Open the comparison page to manage your selection." });
         return;
       }
-      list.push(property.slug);
-      localStorage.setItem("rumahiq:compare", JSON.stringify(list));
-      toast.success(`Added to compare (${list.length}/3)`, {
+      comparedSlugs.push(property.slug);
+      localStorage.setItem(COMPARE_KEY, JSON.stringify(comparedSlugs));
+      toast.success(`Added to compare (${comparedSlugs.length}/${MAX_COMPARE})`, {
         description: property.title,
         action: { label: "Open", onClick: () => (window.location.href = "/compare") },
       });
@@ -108,9 +115,9 @@ export function PropertyCard({ property, className, compact = false }: { propert
       )}
     >
       <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-        {img ? (
+        {coverImage ? (
           <Image
-            src={img}
+            src={coverImage}
             alt={property.title}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -124,21 +131,21 @@ export function PropertyCard({ property, className, compact = false }: { propert
             {isRent ? "For Rent" : "For Sale"}
           </Badge>
           {property.featured && <Badge variant="outline" className="border-white/70 bg-charcoal/70 text-white backdrop-blur">Featured</Badge>}
-          {reduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Price Reduced</Badge>}
+          {isPriceReduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Price Reduced</Badge>}
         </div>
         <div className="absolute right-2.5 top-2.5 flex gap-1.5">
           <button
             onClick={toggleSave}
             disabled={saving}
             aria-label={saved ? "Remove from saved" : "Save property"}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors hover:bg-white"
+            className={CARD_ICON_BUTTON}
           >
             <Heart className={cn("h-4 w-4 transition-colors", saved ? "fill-bronze text-bronze" : "text-foreground/70")} />
           </button>
           <button
             onClick={addToCompare}
             aria-label="Add to comparison"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors hover:bg-white"
+            className={CARD_ICON_BUTTON}
           >
             <ArrowLeftRight className="h-4 w-4 text-foreground/70" />
           </button>
@@ -195,33 +202,5 @@ export function PropertyCardSkeleton() {
         <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
       </div>
     </div>
-  );
-}
-
-export function PropertySaveButton({ propertyId }: { propertyId: string }) {
-  const { data: session } = useSession();
-  const [saved, setSaved] = useState(false);
-  const toggle = async () => {
-    if (!session?.user) {
-      toast.error("Sign in to save properties");
-      return;
-    }
-    if (!saved) {
-      const res = await fetch("/api/saved-properties", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId }),
-      });
-      if (res.ok) { setSaved(true); toast.success("Saved to your watchlist"); }
-    } else {
-      const res = await fetch(`/api/saved-properties?propertyId=${propertyId}`, { method: "DELETE" });
-      if (res.ok) { setSaved(false); toast.success("Removed from saved properties"); }
-    }
-  };
-  return (
-    <Button variant="outline" onClick={toggle} className="w-full">
-      <Heart className={cn("mr-2 h-4 w-4", saved && "fill-bronze text-bronze")} />
-      {saved ? "Saved" : "Save property"}
-    </Button>
   );
 }

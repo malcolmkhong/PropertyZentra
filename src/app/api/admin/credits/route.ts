@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
-import { applyCreditEvent } from "@/lib/credits";
+import { db } from "@/lib/core/db";
+import { requireAdminFresh } from "@/lib/auth/server/session";
+import { CreditAdjustError, adminAdjustCredits } from "@/lib/payments/credits";
 
 export const dynamic = "force-dynamic";
 
@@ -33,26 +33,10 @@ export async function POST(req: NextRequest) {
   if (error) return error;
   try {
     const body = (await req.json()) as { userId?: string; delta?: number; note?: string };
-    const userId = body.userId;
-    const delta = Math.round(Number(body.delta));
-    if (!userId) return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    if (!Number.isInteger(delta) || delta === 0) {
-      return NextResponse.json({ error: "delta must be a non-zero integer amount in sen" }, { status: 400 });
-    }
-    const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, credits: true } });
-    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    if (target.credits + delta < 0) {
-      return NextResponse.json({ error: `Adjustment would leave a negative balance (current ${(target.credits / 100).toFixed(2)} RM)` }, { status: 400 });
-    }
-    const { balanceAfter } = await applyCreditEvent({
-      userId,
-      delta,
-      reason: "ADMIN_ADJUST",
-      note: body.note?.trim() || undefined,
-      actorId: user.id,
-    });
+    const { userId, balanceAfter } = await adminAdjustCredits({ userId: body.userId, delta: body.delta, note: body.note, actorId: user.id });
     return NextResponse.json({ ok: true, userId, balanceSen: balanceAfter });
   } catch (e) {
+    if (e instanceof CreditAdjustError) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error("POST /api/admin/credits", e);
     return NextResponse.json({ error: "Adjustment failed" }, { status: 500 });
   }

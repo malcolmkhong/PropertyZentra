@@ -1,26 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { PROFILE_SELECT, ProfileError, updateAccountProfile } from "@/lib/services/profile";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
-
-const PROFILE_SELECT = {
-  id: true,
-  name: true,
-  email: true,
-  phone: true,
-  role: true,
-  bio: true,
-  agency: true,
-  avatar: true,
-  emailNotifications: true,
-  priceAlertEmails: true,
-  newsletter: true,
-  notifyEnquiry: true,
-  notifyAppointment: true,
-  notifyListing: true,
-  notifyAccount: true,
-} as const;
 
 const publicUser = (u: {
   id: string;
@@ -90,7 +73,7 @@ export async function GET() {
 
 /**
  * PATCH /api/account
- * body: any of { name, phone, bio, agency, emailNotifications, priceAlertEmails, newsletter }
+ * body: any of { name, phone, bio, agency, emailNotifications, priceAlertEmails, newsletter, notify* }
  * 200 -> updated profile
  */
 export async function PATCH(req: NextRequest) {
@@ -101,70 +84,17 @@ export async function PATCH(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return bad("Invalid request body.");
 
-    const data: {
-      name?: string;
-      phone?: string | null;
-      bio?: string | null;
-      agency?: string | null;
-      emailNotifications?: boolean;
-      priceAlertEmails?: boolean;
-      newsletter?: boolean;
-      notifyEnquiry?: boolean;
-      notifyAppointment?: boolean;
-      notifyListing?: boolean;
-      notifyAccount?: boolean;
-    } = {};
-
-    if (body.name !== undefined) {
-      const name = typeof body.name === "string" ? body.name.trim() : "";
-      if (name.length < 2 || name.length > 80) return bad("Name must be between 2 and 80 characters.");
-      data.name = name;
-    }
-    if (body.phone !== undefined) {
-      const phone = typeof body.phone === "string" ? body.phone.trim() : "";
-      if (phone.length > 20) return bad("Phone number must be 20 characters or fewer.");
-      data.phone = phone || null;
-    }
-    if (body.bio !== undefined) {
-      const bio = typeof body.bio === "string" ? body.bio.trim() : "";
-      if (bio.length > 600) return bad("Bio must be 600 characters or fewer.");
-      data.bio = bio || null;
-    }
-    if (body.agency !== undefined) {
-      const agency = typeof body.agency === "string" ? body.agency.trim() : "";
-      if (agency.length > 80) return bad("Agency name must be 80 characters or fewer.");
-      data.agency = agency || null;
-    }
-    for (const key of [
-      "emailNotifications",
-      "priceAlertEmails",
-      "newsletter",
-      "notifyEnquiry",
-      "notifyAppointment",
-      "notifyListing",
-      "notifyAccount",
-    ] as const) {
-      if (body[key] !== undefined) {
-        if (typeof body[key] !== "boolean") return bad(`${key} must be true or false.`);
-        data[key] = body[key];
-      }
-    }
-
-    if (Object.keys(data).length === 0) return bad("Nothing to update.");
-
     const owner =
       (user.id ? await db.user.findUnique({ where: { id: user.id }, select: { id: true } }) : null) ??
       (await db.user.findUnique({ where: { email: user.email }, select: { id: true } }));
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
 
-    const updated = await db.user.update({
-      where: { id: owner.id },
-      data,
-      select: PROFILE_SELECT,
-    });
+    // rules in src/lib/services/profile.ts
+    const updated = await updateAccountProfile(owner.id, body);
 
     return NextResponse.json(publicUser(updated));
   } catch (e) {
+    if (e instanceof ProfileError) return bad(e.message);
     console.error("[api/account] PATCH failed:", e);
     return NextResponse.json({ error: "Could not update your profile." }, { status: 500 });
   }

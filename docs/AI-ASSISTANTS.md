@@ -1,0 +1,214 @@
+# AI assistants — Console, Agent and RumahIQ
+
+Three assistants share one chat engine, one dock and one tool catalog, but each has its own
+profile (name, tools, models, prices, limits), its own chat history and its own place in the site.
+Core code: `src/lib/ai/assistants/` (contract in `types.ts`, client-safe); chat engine and API in
+`src/lib/ai/chat-*.ts` and `src/app/api/ai/chat/`; dock UI in `src/components/chat/`
+(see `docs/AI-CHAT-UI.md`); results shown as live site components (GenUI, `docs/AI-GENUI.md`);
+admin page in `src/app/(admin)/admin/assistants/`.
+
+| Key | Default name | Appears on | Who may use it | Tools run as | Defaults |
+|---|---|---|---|---|---|
+| `ADMIN` | Console Assistant | `/admin/**` | admins | ADMIN | 12 steps, 200 s, no credits, confirm "when required" |
+| `AGENT` | Agent Assistant | `/agent/**` | APPROVED agents | AGENT | 8 steps, 150 s, credits, confirm "always" |
+| `MEMBER` | RumahIQ Assistant | public pages + `/account` | any active signed-in account | USER | 6 steps, 90 s, credits, confirm "always" |
+
+- **Which assistant a page gets:** `assistantForPath` (`routing.ts`) — sign-in pages and guests get
+  none. The dock (`ai-dock.tsx`, one root mount) calls it in the browser; the server never trusts
+  the dock and re-checks with `assistantAccess` (`chat-assistant.ts`): 403 `ASSISTANT_NOT_ALLOWED`.
+- **Request without `assistant`:** resolved from `path`, else the account's home assistant
+  (`homeAssistantFor`: admins → ADMIN, approved agents → AGENT, everyone else → MEMBER).
+- **Persona:** built in (`src/lib/ai/prompts/{member,agent,admin}/persona text via index.ts`),
+  never editable; the admin's extra instructions are appended after it as house rules.
+
+## Profiles and the Assistants page
+
+Profiles are stored in one Setting row, `aiAssistants` (`ASSISTANTS_SETTING_KEY`), created with the
+defaults on first read (`store.ts`). The generic settings API and the AI settings tools refuse this
+key (`BLOCKED_SETTING_KEYS`, "managed on AI & Automation → Assistants"): the AI cannot change
+assistant settings.
+
+Admin → AI & Automation → **Assistants** (`/admin/assistants`) shows one card per assistant (on/off
+switch, models, price range, last 30 days: messages, tokens, credits, provider cost) and a
+**Configure** dialog with four tabs:
+
+| Tab | Fields (limits in `ASSISTANT_LIMITS`) |
+|---|---|
+| General | display name (2–40), greeting (≤ 200; empty = the dock's translated greeting), up to 4 suggested questions (empty = built-in) |
+| Models & prices | allowed models (1–8, from every provider with a saved key), label shown to users, price override (sen / 1K tokens, blank = platform price), Auto role (detected / fast / strong), default model (Auto when ≥ 2 models) |
+| Tools | the role's tools grouped by permission category, on/off; the matrix decision of each is shown and linked to Settings → AI permissions. The assistant's GenUI components follow from its enabled tools and actor role (a tool switched off removes its components and their actions) |
+| Behaviour | assistant on/off, extra instructions (≤ 4,000), max steps (1–12, admin 1–16), time limit (30–240 s), ask before every change (`always` / `when_required`), charge credits |
+
+API: `GET /api/admin/assistants` → `{ assistants: AdminAssistantView[], models: AdminModelChoice[] }`;
+`GET /api/admin/assistants/[key]`; `PUT /api/admin/assistants/[key]` with any subset of the
+editable fields → 400 `{ error, errors: [{ field, message }] }` (the page runs the same pure
+validator, `validateProfilePatch` in `profiles.ts`). Every save writes an AUDIT row
+(`assistant_update`). The page links to `/admin/settings#settings-ai-provider`,
+`#settings-ai-permissions` and `#settings-credits`; the settings page opens the named section.
+
+## Models and Auto
+
+- **Allowed models** are `provider:model` references (`ModelRef`) of any provider with a saved key
+  (providers may be mixed). A model whose provider stops offering it stays allowed but is flagged
+  (`unavailableModels`).
+- **The user's choice** is stored on `ChatSession.model` (`"auto"` or a ref) and remembered for the
+  next chat (`preferredModelOf`); `ChatMessage.model` is the model a reply actually ran on. A choice
+  that is no longer allowed silently falls back to the default; an explicit invalid choice in a
+  request is 400 `MODEL_NOT_ALLOWED`.
+- **Auto** (`classifyQuestion` / `routeAutoModel`, deterministic, en / ms / zh): write requests
+  (a change verb used as a command — "Cancel my viewing", "Tolong batalkan…", "帮我取消…"; a question
+  about a change such as "Did the agent reply?" / "回复了吗" stays a look-up), multi-part requests
+  (a numbered list, 3+ questions or 3+ look-up / change clauses split at commas / "and" / "dan" / "和",
+  chaining words such as "then"), analysis questions and long messages go to the **strong** tier;
+  simple look-ups (also two of them) to the **fast** tier; a short follow-up ("yes, do it") after a strong reply stays
+  strong. The first allowed model (profile order) of that tier is used; with one tier only, the
+  first model. The reasons are stored in the reply's `meta.usage.auto`.
+- **Tier of a model:** the Auto role the admin sets, else derived from the model id — known fast
+  variants (highspeed, flash, mini, haiku, turbo …) and flagship families (MiniMax-M*, Claude Sonnet /
+  Opus, GPT-4o / 5, Gemini Pro, DeepSeek R1 …) — else from the USD price (`modelTierInfo`,
+  `src/lib/ai/providers/credit-pricing.ts`). The admin model list says where it came from
+  (`tierSource`: known / price / unknown — unknown models count as fast until the admin sets a role).
+
+## Prices and credits
+
+Prices are sen per 1,000 tokens (prompt + completion). For a reply with model M on assistant A:
+
+1. A's price override for M, else
+2. the platform price (Settings → AI provider → Credit prices, `aiModelCreditPrices`), else
+3. the tier default: **fast** = `creditsDefaultSenPer1kTokens` (1 sen), **strong** = 3 sen — the
+   tier being M's Auto role on A when set, so a model tagged "strong" without a price costs 3 sen —
+   raised to the provider's real cost when M's USD price is known (`creditsUsdToMyrRate`, the floor).
+
+`assistantPrice` / `chatBilling` (`billing.ts`) apply this; `creditPriceFor` / `chargeChatTokens`
+(`src/lib/payments/credits.ts`) do the platform part and the charge. A reply costs
+`max(1, ceil(tokens / 1000 × price))` sen; a price of 0 makes the model free. Before a turn the user
+needs `max(5, 4 × price)` sen (else 402 `INSUFFICIENT_CREDITS` with the balance); a reply is always
+delivered, so a short balance is taken to 0 and the rest noted in the ledger. Nothing is charged
+when credits are off, the role is exempt (`creditsExemptRoles`, ADMIN and AGENT by default) or the assistant
+does not charge. **Daily free messages:** the first `creditsDailyFreeMessages` replies (default 10,
+0 = off) of a paying user per Malaysia calendar day are free — stored with `creditsSen` 0 and
+`meta.usage.free`, counted from those replies (`dailyFreeAllowance`), no 402 while any are left;
+capabilities and the `message` event report `credits.dailyFreeMessages` / `freeMessagesLeft`. A reply
+the user stopped is charged only for the AI calls that completed (none → nothing); the aborted AI call is
+logged in the usage ledger as `CANCELLED` (not an error). Approval results cost nothing. "≈ per question" = price × the median tokens per
+reply over 30 days (the dock: of that model; the Assistants page: of the assistant), 5K (agent /
+member) or 10K (admin) tokens before there is data. A user who pays nothing on the assistant sees no
+prices in the model menu, only `estimateTokens` per question; the Assistants page and Settings → Credit
+prices show "Free for agents (exempt in Credits & payments)" for an assistant whose users are all exempt
+(`assistantUsersExempt`, `GET /api/admin/assistants` → `exemptRoles`).
+
+## Confirmation cards (action lifecycle)
+
+Every write an assistant prepares becomes an `AI_ACTION` Approval row (`actions.ts`). The gate
+(`src/lib/ai/tools/gate.ts`) decides per call:
+
+| Tool effect | Matrix | Ask before every change (`always`) | `when_required` |
+|---|---|---|---|
+| read | ALLOWED | runs | runs |
+| write | ALLOWED | PROPOSED — card "Confirm" | runs |
+| any | APPROVAL | PROPOSED — card "Submit for approval" | PENDING — card "Approve / Deny" |
+| any | FORBIDDEN / human-only | refused in plain words | refused |
+
+Before a card is created the request is checked (`previewAction`: record exists, ownership, valid
+values, status-flow moves); an invalid request never becomes a card. States:
+
+```
+PROPOSED --confirm/submit (owner, matrix ALLOWED)--> run → APPROVED | FAILED
+PROPOSED --confirm/submit (owner, matrix APPROVAL)-> PENDING (admins notified, Approval Center)
+PROPOSED --approve (owner who is an admin)---------> run → APPROVED | FAILED
+PROPOSED --cancel/withdraw (owner) / 24 h----------> CANCELLED / EXPIRED
+PENDING  --cancel/withdraw (owner)-----------------> CANCELLED
+PENDING  --approve (any admin: card or Center)-----> run → APPROVED | FAILED
+PENDING  --deny (any admin, optional note)---------> REJECTED
+```
+
+- The server takes the route from the **current** matrix at confirm time and re-checks the
+  account's eligibility. Moves are conditional updates (race-safe, idempotent: a repeat returns the
+  current state, `changed: false`; an illegal move is 409). Expiry is lazy (on read / act).
+- A one-time secret created by an action (new API key, temporary password) is returned once, then masked.
+- Confirm / approve / deny post one result message into the chat (`meta.actionResult`, counted in
+  `ChatSession.messageCount` — `src/lib/ai/chat-posts.ts`); cancel and expiry do not (the card shows
+  it). Someone else's decision also sends a notification. The result text (and `Approval.outcome`)
+  names the record and the changed fields with their labels ("Troika — Price: RM 1,680,000 → RM
+  1,650,000"), never ids or internal field names.
+- Own-record self-service of members runs as **Confirm** by default (matrix ALLOWED): profile (Z1),
+  own alerts (Z3), cancelling their own viewing request (`viewing_cancel`, L5), requesting a viewing
+  (`viewing_request_create`, L6) and sending an enquiry (`enquiry_create`, K6) on a listing.
+- Changes started from a block (a form, a row's Confirm / Reply / Cancel, a listing card's "Book a
+  viewing" / "Enquire") always become a card first, whatever "ask before every change" says
+  (`POST /api/ai/chat/blocks/[id]/events`, `docs/AI-GENUI.md`); the card joins the same reply. For an
+  admin, a change that needs approval goes straight to PENDING (Approve / Deny on the card) — gate
+  flag `reviewAllowedWrites` keeps matrix-ALLOWED writes as a Confirm card.
+- When the user only asked a question, a write call gets one nudge first (`unasked_change_nudge`).
+- A carried-out card's result post shows the result as a block (e.g. a `file-download` chip after a
+  logs export) or the started run's progress card.
+- API: `GET /api/ai/chat/actions?ids=a,b` (live status; admins any AI action) or `?sessionId=` (every
+  card of a chat, `{ proposal, status }`); `POST /api/ai/chat/actions` `{ ids, decision, note? }`
+  (batch, max 20, "Submit all"); `GET /api/ai/chat/actions/[id]`; `POST /api/ai/chat/actions/[id]`
+  `{ decision: confirm|submit|cancel|withdraw|approve|deny, note? }`.
+- Approval Center (`/admin/approvals`) shows the queue statuses; "Show drafts" adds PROPOSED /
+  CANCELLED / EXPIRED. AI requests show "From a chat with the … Assistant" and an "Open chat" link
+  (`?aiChat=<sessionId>` opens the dock on that chat). Badge colours: `AI_ACTION_STATUS_BADGE`
+  (`src/lib/core/status-badges.ts`), shared with the dock cards.
+
+## Context and usage
+
+- Per reply: `ChatMessage.model / promptTokens / completionTokens / creditsSen / costUsd` and
+  `meta.usage` (`ChatUsage`: model, modelRef, tokens, creditsSen or null when not charged,
+  priceSenPer1k, costUsd, `auto`, `free`). Reply meta also carries `stopped` (the user stopped it)
+  and `mentionedListings` (slugs of the found listings the answer names — shown first and ringed in
+  the `listing-cards` block; the featured listing of old replies). Per chat: running totals on `ChatSession` (`SessionUsage`).
+  Ledger: `AiUsageLog` rows carry `assistant`, `chatSessionId`, `userId` and `meta.creditsSen`;
+  status `SUCCESS`, `ERROR` or `CANCELLED` (a call the user stopped — not counted as an error).
+- The answer text is cleaned before it is stored (`chat-answer.ts`): site links become relative, record
+  ids ("ID: cmx…", "(request …)") and the internal group of public pages ("Site → …") are removed. A step
+  waiting for approval tells the model the admin approves or denies it in the card (no Approval Center detour).
+- The dock's meter shows the chat's credits (paying users) or tokens (free users, admins); each
+  reply has a usage line ("Auto → MiniMax-M2 · 3K · 4 sen").
+
+## Separate histories
+
+`ChatSession.assistant` ties every chat to one assistant. `GET/DELETE /api/ai/chat/sessions?assistant=`
+lists / clears only that assistant's chats; `GET /api/ai/chat/sessions/[id]?assistant=` answers 404
+for a chat of another assistant (also in POST `/api/ai/chat` with that `sessionId`). History stays
+readable and clearable while an assistant is switched off; sending is 403 `ASSISTANT_OFF`. Chats
+created before assistants existed were assigned by `scripts/backfill-chat-assistants.ts` (owner's
+home assistant; their `ChatSession.model` stays empty — nobody had chosen a model).
+
+# Tool policy
+
+Tool selection is a decision, not a reaction to keywords. The prompt's "When to use tools"
+section makes no tool the default. A tool runs only for current platform data, private account
+data, a named record, a clear change command, or a UI result. Topic mentions, definitions,
+opinions, advice and general knowledge get a plain answer.
+
+Every tool step carries `intent` and `reason`:
+
+- `lookup`: `need_live_data`, `need_private_data` or `need_specific_record`.
+- `change`: `user_commanded_change`, or `need_specific_record` for a read before a change.
+- `display`: `need_ui_result`, only `ui_show`.
+- `answer`, `clarify`, `refuse`: no tool.
+
+`src/lib/ai/chat-policy.ts` validates the pair before the permission gate. A bad or missing pair
+gets one nudge; the call does not run. The gate still decides permission, approval and audit.
+
+## Adding a tool to an assistant
+
+1. Write the executor in `src/lib/ai/tools/executors/<category>.ts` (call the service in
+   `src/lib/services/` the screen uses; never copy route logic) and register it in
+   `executors/index.ts`; a write tool also goes into `PREFLIGHT_TOOLS` and honours `ctx.dryRun`.
+2. Add the catalog entry in `src/lib/ai/tools/catalog.ts`: `name`, `title`, `catalogId`,
+   `effect` (`read` / `write`), `roles`, `description`, `argsHint` (+ `secretArgs`). Put a short
+   `when_to_use` / `when_not_to_use` line in `description`; `tool-list.ts` groups the prompt by domain.
+3. Point `catalogId` at a permission-catalog entry (`src/lib/ai/permission-catalog.ts`, with its
+   `DEFAULT_MATRIX` decision).
+4. Card wording: field labels / value formats in `src/lib/ai/tools/previews/fields.ts`; an
+   action-style tool (publish, suspend, toggle …) gets a before → after line in `previews/moves.ts`
+   (and `isSensitiveAction` when Approve should ask twice).
+5. The tool reaches every assistant whose actor role is in `roles` and starts **on**, unless listed in
+   `DEFAULT_OFF_TOOLS` (`defaults.ts`). Stored profiles keep `knownTools`, so a new tool joins existing
+   profiles in its default state; admins switch it per assistant on the Tools tab.
+6. To show its result as a GenUI block, return an additive raw `data` object (summary unchanged) and
+   bind it in a component spec (`docs/AI-GENUI.md`, "How to add a component"); without one, a result
+   table still shows as `data-table`.
+7. Document it in `docs/AI-TOOL-COVERAGE.md` and `AI_AGENTS.md` (tool count).

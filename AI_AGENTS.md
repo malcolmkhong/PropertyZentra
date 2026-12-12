@@ -1,11 +1,150 @@
 # AI Agents
 
-The frontend has no AI chat/assistant by design. AI operates **behind the scenes** as a
-research, data-processing, content-management and automation layer. All agent code lives in
-`src/lib/automation/engine.ts` and runs exclusively server-side via `z-ai-web-dev-sdk`
-(LLM chat completions + `web_search` function invocation).
+AI works in two places, both server-side and both through the AI provider runtime
+(`src/lib/ai/runtime.ts` → `runAiCompletion`) using the providers set up in
+Admin → Settings → AI provider (copilots: the platform provider; assistants: the models allowed on
+the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 
-## Agent roster (11)
+1. **AI assistants (chat dock)** — three assistants for signed-in users on one engine: the
+   Console Assistant (`/admin`, admins), the Agent Assistant (`/agent`, approved agents) and the
+   RumahIQ Assistant (public pages and `/account`, everyone signed in) —
+   `src/components/chat/ai-dock.tsx` → `POST /api/ai/chat` → `src/lib/ai/chat-turn.ts` →
+   `src/lib/ai/chat-engine.ts`. They answer questions and act on the platform through **tools**.
+   Profiles, models, prices, confirmation cards and histories: `docs/AI-ASSISTANTS.md`.
+2. **Copilots (background agents)** — 11 automated workers run on demand or by workflow
+   schedule (`src/lib/automation/`: `engine.ts` runs workflows, `copilots/` holds each copilot,
+   `research.ts` the sources and feeds, `scheduler.ts` the every-minute check).
+
+## AI assistants (chat dock)
+
+- **Assistants:** `src/lib/ai/assistants/` — contract `types.ts`, page → assistant and Auto model
+  routing `routing.ts`, built-in personas and defaults `defaults.ts`, profile parsing / validation
+  `profiles.ts`, storage (Setting `aiAssistants`) `store.ts`, models `models.ts`, prices `billing.ts`,
+  card lifecycle `actions.ts`. Admins edit them on AI & Automation → Assistants (name, greeting,
+  starters, tools, models + prices + Auto roles, default model, extra instructions, max steps, time
+  limit, ask before every change, charge credits). The AI cannot change assistant settings.
+- **Tools:** `src/lib/ai/tools/catalog.ts` (what the AI may call, per role, and whether it reads or
+  writes — `effect`) and `src/lib/ai/tools/executors/` (what each tool does, one file per category).
+  Each tool maps to an entry in the permission catalog (`src/lib/ai/permission-catalog.ts`). An
+  assistant offers only its enabled tools (profile tools ∩ its role's reach); a call to any other
+  tool is refused and audited. How to add one: `docs/AI-ASSISTANTS.md`.
+- **Roles:** the Console Assistant's tools run as ADMIN (platform-wide data); the Agent Assistant's
+  as AGENT (own listings, leads, enquiries, viewings); the RumahIQ Assistant's as USER (public data and
+  own records) — also for staff using it on public pages. Guests get no assistant.
+- **Gate:** every tool call goes through `src/lib/ai/tools/gate.ts`. The permission matrix
+  (Admin → Settings, AI permissions section; overview in Admin → Permissions) decides per action:
+  ALLOWED, APPROVAL or FORBIDDEN. Reads that are allowed run at once. A write becomes a
+  **confirmation card** (an AI_ACTION approval in state PROPOSED) that the user confirms, or submits
+  for approval when the matrix says APPROVAL; an admin whose assistant asks only "when required"
+  runs allowed writes directly and approves / denies on the card. Pending requests are decided in the
+  Approval Center or on the card; the result is posted back to the chat. Every call is audit-logged.
+  The AI can read the matrix but never change it. Human-only actions (all deletes, bulk
+  overwrite, log purge, database restore/wipe, code & deploy, permission rules) have no tool
+  and are always FORBIDDEN; a refusal names the screen where a person does it.
+- **Check before a card:** `previewAction` (`src/lib/ai/tools/preview.ts`) runs the tool with
+  `ctx.dryRun` (tools listed in `PREFLIGHT_TOOLS`): record lookups, ownership, allowed values,
+  required fields and status moves (the services' exported status-flow maps `ENQUIRY_STATUS_FLOW`,
+  `APPOINTMENT_STATUS_FLOW`, `AGENT_STATUS_FLOW`), and lists the fields that would change
+  (`previews/fields.ts`, `previews/moves.ts`). An invalid request never becomes a card; the reason goes
+  back to the model. If a confirmed or approved action still fails when it runs, it is marked
+  **FAILED** and the card / notification says why.
+- **Malaysia time:** every date and time a tool shows is Malaysia time (`formatDate`,
+  `formatDateTime`, `malaysiaIsoDate` in `src/lib/format.ts`), whatever the server's zone;
+  date-time arguments without an offset ("2026-12-10T15:00" for `preferredAt` / `scheduledAt`)
+  are read as Malaysia time (`malaysiaDateTimeArg` in `executors/shared.ts`).
+- **Coverage:** 89 tools covering listings, projects, areas, transactions, market statistics,
+  banking, blog, news, users, agents, enquiries, leads, viewings, notifications, settings,
+  AI provider and models, copilots, workflows (create / configure / run / cancel), approvals,
+  sources, media, logs, API keys and subscriptions, credits, database backup, and the
+  signed-in user's own profile, alerts, agent application, viewing requests and enquiries on a
+  listing (`viewing_request_create`, `enquiry_create` — the listing page's forms, same services). Reads include an agent's own
+  listings (`my_listings`), an enquiry conversation (`enquiry_thread_read`), all copilots
+  (`copilots_list`), workflows with their runs (`workflows_list`, `workflow_get`) and approvals in
+  every lifecycle state with their outcome (`approvals_list`); results carry record ids / slugs.
+  Every non-destructive action of the admin, agent and account screens has a tool — see
+  `docs/AI-TOOL-COVERAGE.md`.
+- **Same rules as the screens:** write tools call the same services as the API routes
+  (`src/lib/services/`), so fields are validated by the same rules and allow-lists. Choice
+  fields accept the stored code or an everyday word ("condo", "semi-d", "freehold") and
+  reject anything else with the list of valid values (`matchChoice` in `src/lib/listing-fields.ts`);
+  unknown argument names are rejected too.
+- **Secrets:** tool results that contain a secret (temporary password, new API key) are shown
+  once in the reply (or on the card) and masked in the stored chat history; secret inputs (provider
+  API key) are masked in history, audit log and approval payloads.
+- **Loop:** the model replies with text, one JSON tool call
+  `{"intent": "lookup|change|display", "reason": "need_live_data|need_private_data|need_specific_record|user_commanded_change|need_ui_result", "thought": "…", "tool": "…", "args": {…}, "view"?: {…}}` or a batch of up to 3 independent reads
+  `{"intent": "lookup", "reason": "…", "thought": "…", "calls": [{"tool", "args", "view"?}, …]}` run in parallel (writes in a batch are
+  refused; `chat-protocol.ts`, `chat-steps.ts`; `thought` = an optional one-sentence reason in the
+  reply language, shown in the dock's "Thought process" panel); `chat-policy.ts` refuses tool steps
+  without a valid intent/reason pair before the permission gate, and the prompt's no-tool-first rule
+  stops topic mentions and general property talk from triggering tools. No tool is the default: use a
+  tool only for current platform data, private account data, a specific record, a clear change
+  command, or a UI component result. up to the
+  assistant's max steps (defaults 12 / 8 / 6) within its time limit (200 / 150 / 90 s), after which it
+  answers with what it has. A prepared card or a pending approval does not end the turn: later steps
+  continue and the answer lists what waits for review.
+- **Engine modules:** `prompts/` (`index.ts`; `core/` for universal protocol, tool policy, grouped tool list, honesty, confirmation,
+  refusal, facts, presentation and context rules; `member/`, `agent/`, `admin/` for that role's
+  persona, scope, facts and rules), house rules, the user's name, enabled tools,
+  human-only actions with their screens, the pages the role can open (`page-links.ts`, the one page
+  map), platform facts (cards are not editable; members cannot change listings), today's date and
+  time in Malaysia time, honesty and refusal rules; `chat-history.ts` (the latest 10 messages within
+  ~10K characters replayed as an action trace: tool calls, results, cards with their CURRENT state,
+  decisions as platform updates, the latest reply's blocks as one "UI shown: b1 …" line; reasoning,
+  failures and block props are not replayed), `chat-guards.ts` (a claimed
+  change / look-up without a tool call, or a dangling "I'll look it up…" ending → one re-prompt, then
+  a safe answer; refusals and negated clauses — "I can't see the queue here", "nothing was changed" —
+  are never claims), `chat-language.ts` (reply language detected per message; a message without a
+  clear signal inherits the previous one; the language is restated after the latest message),
+  `chat-answer.ts` (site links made relative, listings the answer names), `chat-replies.ts`,
+  `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules,
+  `ui_show`), `chat-blocks.ts` (the turn's GenUI blocks), `chat-stop.ts` (running turns, Stop),
+  `chat-posts.ts` (platform posts into a chat, incl. a started run's progress block),
+  `chat-assistant.ts` (which assistant, eligibility, on/off) and `chat-turn.ts` (session, model,
+  billing incl. daily free messages, charge, stored reply).
+- **Stop:** the stream being cancelled / the request aborted, or `POST /api/ai/chat/stop`
+  `{ sessionId }`, ends the turn before its next AI call or tool step (an AI call in flight is
+  aborted); the reply lists what was done (`meta.stopped`) and only completed AI calls are charged.
+- **Reliability:** an empty or failed completion is retried once (1.5 s); finished steps are kept and
+  a partial answer is given (`meta.partial`); when nothing could be done the user gets a friendly
+  message (the provider's error only for admins), stored as the reply (`meta.failed`).
+- **Reasoning & progress:** provider reasoning (`reasoning_content` / `reasoning`, `<think>` blocks,
+  Anthropic `thinking`) is captured by the wire adapters, trimmed (up to 1,500 characters per step),
+  secret-masked, stored with the reply and never sent back into the model's history. With
+  `Accept: application/x-ndjson`, `POST /api/ai/chat` streams one JSON event per line —
+  `started` → `thinking` → `reasoning_delta {step, text}` … → `step_started` → `block_start` →
+  `step_finished` → `block_end` / `block_patch` → `action_proposed` → … → `message` (with the reply's
+  `blocks`) or `error`; without that header it answers with one plain JSON
+  body. For the live view the OpenAI-compatible adapter streams the provider reply (SSE) so the
+  reasoning arrives as it is generated (masked, capped like the stored text); the dock reveals it
+  like typing. Details: `docs/AI-CHAT-UI.md`.
+- **Generative UI:** results appear as live site components (listing cards, charts, rate tables,
+  record lists, forms, run progress — 17 approved components in `src/lib/genui/registry.ts`). The
+  model only picks a component (`view`, `ui_show`) and may anchor it in the answer (`[[b1]]`); props
+  come from the tool result on the server, zod-checked. Block actions (load more, sort, tabs, forms)
+  use `POST /api/ai/chat/blocks/[id]/events` — re-reads free (20 / min), changes always a card.
+  Copilot / workflow runs started from the Console chat show a live `run-progress` card. Old replies
+  render as before. Details: `docs/AI-GENUI.md`.
+- **Models:** each assistant allows 1–8 models of any provider with a saved key; users pick one or
+  Auto (fast model for look-ups, strong model for write / multi-step / analysis requests). Each reply
+  runs on its own provider (`runAiCompletion({ provider, model, usageContext })`).
+- **Credits:** per model, in sen per 1,000 tokens: the assistant's price, else the platform price
+  (`aiModelCreditPrices`), else the tier default (fast `creditsDefaultSenPer1kTokens` = 1 sen,
+  strong 3 sen) raised to the provider's cost when known (`creditsUsdToMyrRate`). Exempt roles
+  (`creditsExemptRoles`, ADMIN and AGENT by default) and assistants with credits off pay nothing; the
+  first `creditsDailyFreeMessages` (10) replies per Malaysia day of a paying user are free. Usage per reply, per chat and
+  in the usage ledger (`AiUsageLog` with assistant / chat / user). Details: `docs/AI-ASSISTANTS.md`.
+## Copilots
+
+Each copilot can override the model and add standing instructions
+(Admin → Copilots → Configure); an empty model follows the platform model, and the
+instructions are added after the copilot's built-in prompt.
+Research copilots (news, blog, market) use the provider's live web search when it has one
+and Network access is on (OpenRouter, Anthropic); otherwise they read the Feed URL of the
+active sources in Admin → Sources (Malaysian property feeds such as EdgeProp.my and
+The Malaysian Reserve Property).
+
+### Roster (11)
 
 | Key | Name | Type | Responsibility |
 | --- | --- | --- | --- |
@@ -21,13 +160,14 @@ research, data-processing, content-management and automation layer. All agent co
 | `publisher` | Publishing Agent | PUBLISHING | Publishes `APPROVED` posts; honours the `aiAutoPublish` setting for pending news (default OFF — nothing publishes silently). |
 | `monitoring` | Monitoring Agent | MONITORING | Real HTTP reachability checks against research sources; updates `lastCheckedAt/lastSyncAt/status` and raises WARN logs. |
 
-## Execution guarantees
+### Execution guarantees
 
 - Every run updates the agent's stats (`runCount`, success/failure, tokensUsed, costUsd,
   lastRunAt, lastError) so the admin console shows real accounting.
 - `PAUSED` agents refuse runs; `costLimitUsd` is enforced.
 - Agent output is reviewable: news/blog drafts and digests land in **Admin → Approval Center**;
   admin approval applies the real state transition (see API.md approvals semantics).
-- Manual runs: `POST /api/admin/ai-agents/{key}/run` (admin only).
+- Manual runs: `POST /api/admin/copilots/{key}/run` (admin only), or ask the AI assistant
+  ("run the news copilot").
 - The orchestrator's log stream is journalled into `WorkflowRun.logs` (JSON) and visible in
   run history in the admin UI.

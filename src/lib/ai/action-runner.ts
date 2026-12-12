@@ -1,108 +1,165 @@
 /**
- * AI action runner — executes (or rejects) a stored AI_ACTION approval and
- * pushes the outcome back into the requester's chat session + notifications.
- * Invoked only from the approval resolution path (after a human decision).
+ * AI action runner — executes (or drops) a stored AI_ACTION approval and pushes the outcome back
+ * into the requester's chat session (+ a notification when someone else decided). Called by the
+ * action lifecycle (src/lib/ai/assistants/actions.ts: the owner's Confirm) and by resolveApproval
+ * (an admin's Approve / Deny, in chat or in the Approval Center) after the row was claimed, so it
+ * runs at most once. A failed execution is reported as such (the row then becomes FAILED), never
+ * as "done".
  */
-import { db } from "@/lib/db";
-import { executeTool, type ToolArgs, type ActorRole } from "@/lib/ai/tools/executors";
+import { db } from "@/lib/core/db";
+import { executeTool, maskSecrets, secretArgValues, type ToolArgs, type ActorRole } from "@/lib/ai/tools/executors";
+import { toolByName } from "@/lib/ai/tools/catalog";
 import { catalogItem } from "@/lib/ai/permission-catalog";
+import { changeLine, type ActionPreview } from "@/lib/ai/tools/preview";
+import type { AssistantKey } from "@/lib/ai/assistants/types";
+import { notifyUser } from "@/lib/notifications/notify";
+import { postToChat } from "@/lib/ai/chat-posts";
+import { pageLabelFor } from "@/lib/ai/page-links";
+import { withoutIds } from "@/lib/ai/chat-protocol";
+import { errorMessage } from "@/lib/core/api-client";
+import { parseObj, readableResultText } from "@/lib/core/format";
 
-type StoredPayload = {
+/** Approval.payload of an AI_ACTION row. */
+export type StoredActionPayload = {
   tool: string; // executor name
   catalogId: string; // permission catalog ID (e.g. "A3")
   args: ToolArgs;
-  sessionId: string;
+  /** the chat that proposed it (also Approval.chatSessionId) */
+  sessionId: string | null;
   userId: string;
+  /** the actor role the tool runs as (the assistant's role) */
   role: ActorRole;
   userName: string;
+  preview?: ActionPreview;
+  /** rows created by the assistants (W7); older rows have none */
+  assistant?: AssistantKey;
+  /** the permission matrix said APPROVAL when it was proposed */
+  needsApproval?: boolean;
+  sensitive?: boolean;
 };
 
-function loadPayload(approval: { payload: string | null; title: string }): StoredPayload | null {
-  if (!approval.payload) return null;
-  try {
-    const parsed = JSON.parse(approval.payload) as StoredPayload;
-    if (parsed && typeof parsed.tool === "string") return parsed;
-    return null;
-  } catch {
-    return null;
-  }
+/** Who decided: the owner confirming their own card, or an admin approving / denying. */
+export type ActionDecider = { name: string; userId?: string; via: "confirm" | "approve" };
+
+export type AiActionOutcome =
+  | { ok: true; summary: string; outcome: string }
+  | { ok: false; summary: string; outcome: string; error: string };
+
+/** Where the requester reads the outcome: their own notifications page. */
+const NOTIFICATION_HOME: Record<ActorRole, string> = { ADMIN: "/admin/approvals", AGENT: "/agent/notifications", USER: "/account/notifications" };
+
+export function loadActionPayload(approval: { payload: string | null }): StoredActionPayload | null {
+  const parsed = parseObj<Partial<StoredActionPayload> | null>(approval.payload, null);
+  return parsed && typeof parsed.tool === "string" ? (parsed as StoredActionPayload) : null;
 }
 
-/** Execute the approved AI action and notify the requester. Returns a summary. */
-export async function executeAiAction(approvalId: string): Promise<string> {
+const ROLE_ASSISTANT: Record<ActorRole, AssistantKey> = { ADMIN: "ADMIN", AGENT: "AGENT", USER: "MEMBER" };
+
+/** The assistant a request came from (rows before W7 have none: derived from the actor role). */
+export function actionAssistant(payload: Pick<StoredActionPayload, "assistant" | "role">): AssistantKey {
+  return payload.assistant ?? ROLE_ASSISTANT[payload.role ?? "ADMIN"];
+}
+
+/** The action's plain-language name ("Update listing"), never the internal tool key. */
+export const actionTitle = (tool: string | undefined, fallback: string) => (tool ? toolByName(tool)?.title : undefined) ?? fallback;
+
+/** Secret arguments (an AI provider key) are needed until the action ends, then scrubbed from the stored request. */
+export async function scrubSecretArgs(approvalId: string, payload: StoredActionPayload): Promise<void> {
+  const argSecrets = secretArgValues(payload.args ?? {}, toolByName(payload.tool)?.secretArgs);
+  if (argSecrets.length === 0) return;
+  await db.approval.update({ where: { id: approvalId }, data: { payload: JSON.stringify(maskSecrets(payload, argSecrets)) } }).catch(() => {});
+}
+
+/**
+ * What a carried-out card did, in the user's words (Q10/N13): the card's target and its
+ * "before → after" rows (human field labels and values) when it changed existing values, else the
+ * tool's result text without ids (a new record, a run, a key shown once). The tool's own summary
+ * (with ids) stays on the step record for the model.
+ */
+function resultText(summary: string, preview: ActionPreview | undefined, hasSecrets: boolean): string {
+  const changes = preview?.changes.some((c) => c.before !== null) ? changeLine(preview) : "";
+  // status codes as words ("Status ACTIVE" → "Status Active"); a text with a secret stays exact, so masking finds the secret
+  if (!changes) return hasSecrets ? withoutIds(summary) : readableResultText(withoutIds(summary));
+  return `${preview?.target?.label ? `${preview.target.label} — ` : ""}${changes}.`;
+}
+
+/** Execute a claimed AI action and tell the requester what really happened. */
+export async function executeAiAction(approvalId: string, decider: ActionDecider): Promise<AiActionOutcome> {
   const approval = await db.approval.findUnique({ where: { id: approvalId } });
   if (!approval) throw new Error("Approval not found");
-  const payload = loadPayload(approval);
-  if (!payload) return "AI action could not be executed — its stored request payload is missing or unreadable.";
+  const payload = loadActionPayload(approval);
+  if (!payload) {
+    const error = "its stored request is missing or unreadable";
+    return { ok: false, summary: `The AI action could not be run — ${error}.`, outcome: `Couldn't apply: ${error}. Nothing was changed.`, error };
+  }
+  const title = actionTitle(payload.tool, approval.title);
+  const role = payload.role ?? "ADMIN";
+  const argSecrets = secretArgValues(payload.args ?? {}, toolByName(payload.tool)?.secretArgs);
+  const input = maskSecrets(payload.args, argSecrets);
+  const approvedBy = decider.via === "approve" ? `Approved by ${decider.name}` : "Confirmed";
 
-  let content: string;
+  let outcome: AiActionOutcome;
+  let resultSecrets: string[] = [];
   let toolEntry: Record<string, unknown>;
+  let link: string | undefined;
   try {
-    const result = await executeTool(payload.tool, payload.args ?? {}, {
-      userId: payload.userId,
-      userName: payload.userName,
-      role: payload.role ?? "ADMIN",
-    });
-    content = `Approved and executed: ${result.summary}`;
-    toolEntry = { tool: payload.tool, title: approval.title, input: payload.args, output: result.data ?? result.summary, table: result.table, images: result.images, link: result.link, pending: false, approved: true, approvalId };
+    const result = await executeTool(payload.tool, payload.args ?? {}, { userId: payload.userId, userName: payload.userName, role, sessionId: payload.sessionId || undefined });
+    resultSecrets = result.secrets ?? [];
+    link = result.link;
+    const done = maskSecrets(resultText(result.summary, payload.preview, resultSecrets.length > 0), resultSecrets);
+    outcome = { ok: true, summary: `${approvedBy} and done — ${title}: ${done}`, outcome: done };
+    toolEntry = { tool: payload.tool, title, input, summary: maskSecrets(result.summary, resultSecrets), output: result.data ?? result.summary, table: result.table, images: result.images, link: result.link, linkLabel: pageLabelFor(result.link) ?? undefined, pending: false, approved: true, approvalId, ...(result.running ? { running: true } : {}) };
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Execution failed";
-    content = `The approved action "${payload.tool}" failed to execute: ${message}`;
-    toolEntry = { tool: payload.tool, title: approval.title, input: payload.args, error: message, pending: false, approved: true, approvalId };
+    const error = withoutIds(errorMessage(e, "Execution failed"));
+    const who = decider.via === "approve" ? `An administrator (${decider.name}) approved "${title}"` : `You confirmed "${title}"`;
+    outcome = { ok: false, summary: `${who}, but it could not be completed: ${error} It was not carried out.`, outcome: error, error };
+    toolEntry = { tool: payload.tool, title, input, error, pending: false, approved: true, failed: true, approvalId };
   }
+  await scrubSecretArgs(approvalId, payload);
 
-  try {
-    if (payload.sessionId) {
-      await db.chatMessage.create({
-        data: {
-          sessionId: payload.sessionId,
-          role: "ASSISTANT",
-          content,
-          meta: JSON.stringify({ tools: [toolEntry] }),
-        },
-      });
-    }
-  } catch {
-    // chat session may have been deleted — notification still goes out
-  }
-
-  await db.notification.create({
-    data: {
-      userId: payload.userId,
-      type: "SYSTEM",
-      title: "AI request approved and executed",
-      body: content.slice(0, 500),
+  // a new secret (e.g. API key) is shown once: the session reader / card status masks it after the first read;
+  // the result is shown through the registry like a step of a turn (file-download, table, run progress …)
+  await postToChat(
+    payload.sessionId,
+    outcome.summary,
+    {
+      tools: [toolEntry],
+      actionResult: { approvalId, state: outcome.ok ? "APPROVED" : "FAILED" },
+      ...(resultSecrets.length > 0 ? { revealOnce: resultSecrets } : {}),
     },
-  }).catch(() => {});
+    { role, secrets: [...argSecrets, ...resultSecrets] },
+  );
+  if (decider.via === "approve" && decider.userId !== payload.userId) {
+    await notifyUser(
+      payload.userId,
+      outcome.ok ? `Done: ${title}` : `Approved but failed: ${title}`,
+      maskSecrets(outcome.summary, resultSecrets).slice(0, 500),
+      link ?? NOTIFICATION_HOME[role],
+      "SYSTEM",
+    );
+  }
 
   const item = catalogItem(payload.catalogId);
-  return `${item ? `[${item.id}] ${item.label}` : payload.tool}: ${content}`;
+  const summary = `${item ? `[${item.id}] ${item.label}` : title}: ${maskSecrets(outcome.summary, resultSecrets)}`;
+  return { ...outcome, summary };
 }
 
-/** Record the rejection in the requester's chat + notification. */
-export async function rejectAiAction(approvalId: string): Promise<string> {
+/** Record a denial in the requester's chat (+ notification when someone else denied). */
+export async function rejectAiAction(approvalId: string, decider: { name: string; userId?: string }, note?: string): Promise<string> {
   const approval = await db.approval.findUnique({ where: { id: approvalId } });
   if (!approval) return "AI action request rejected.";
-  const payload = loadPayload(approval);
-  const toolName = payload?.tool ?? approval.title;
-  try {
-    if (payload?.sessionId) {
-      await db.chatMessage.create({
-        data: {
-          sessionId: payload.sessionId,
-          role: "ASSISTANT",
-          content: `Your request to run "${toolName}" was rejected by an administrator. Nothing was executed.`,
-          meta: JSON.stringify({ tools: [{ tool: payload.tool, title: approval.title, pending: false, rejected: true, approvalId }] }),
-        },
-      });
+  const payload = loadActionPayload(approval);
+  const title = actionTitle(payload?.tool, approval.title);
+  const because = note?.trim() ? ` Note: ${note.trim()}` : "";
+  if (payload) {
+    await scrubSecretArgs(approvalId, payload);
+    await postToChat(payload.sessionId, `Your request "${title}" was denied by ${decider.name}.${because} Nothing was changed.`, {
+      tools: [{ tool: payload.tool, title, pending: false, rejected: true, approvalId }],
+      actionResult: { approvalId, state: "REJECTED" },
+    });
+    if (decider.userId !== payload.userId) {
+      await notifyUser(payload.userId, `Request denied: ${title}`, `"${title}" was not carried out — an administrator denied the request.${because}`.slice(0, 500), NOTIFICATION_HOME[payload.role ?? "ADMIN"], "SYSTEM");
     }
-    if (payload?.userId) {
-      await db.notification.create({
-        data: { userId: payload.userId, type: "SYSTEM", title: "AI request rejected", body: `"${toolName}" was not executed — an admin rejected the approval request.` },
-      });
-    }
-  } catch {
-    // never block approval resolution
   }
-  return `AI action "${toolName}" rejected — nothing was executed.`;
+  return `AI action "${title}" denied — nothing was changed.`;
 }

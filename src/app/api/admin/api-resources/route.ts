@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminFresh } from "@/lib/session";
+import { requireAdminFresh } from "@/lib/auth/server/session";
 import { API_SCOPE_CATALOG } from "@/lib/api/registry";
 import { setResourceEnabled } from "@/lib/api/resource-state";
 

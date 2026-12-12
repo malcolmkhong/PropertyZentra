@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { AlertError, createPriceAlert, listPriceAlerts, updatePriceAlert } from "@/lib/services/alerts";
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -10,6 +11,8 @@ async function resolveUser(idOrEmail: { id: string; email: string }) {
     (await db.user.findUnique({ where: { email: idOrEmail.email }, select: { id: true } }))
   );
 }
+
+const alertError = (e: AlertError) => NextResponse.json({ error: e.message }, { status: e.status });
 
 /**
  * GET /api/alerts -> { items } with property { slug,title,price } / area { name,slug } includes.
@@ -21,17 +24,7 @@ export async function GET() {
   try {
     const owner = await resolveUser({ id: user.id, email: user.email });
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-
-    const items = await db.priceAlert.findMany({
-      where: { userId: owner.id },
-      orderBy: { createdAt: "desc" },
-      include: {
-        property: { select: { slug: true, title: true, price: true } },
-        area: { select: { name: true, slug: true } },
-      },
-    });
-
-    return NextResponse.json({ items });
+    return NextResponse.json({ items: await listPriceAlerts(owner.id) });
   } catch (e) {
     console.error("[api/alerts] GET failed:", e);
     return NextResponse.json({ error: "Could not load price alerts." }, { status: 500 });
@@ -41,7 +34,7 @@ export async function GET() {
 /**
  * POST /api/alerts
  * body: { propertyId | propertySlug | areaId } (exactly one), targetPrice > 0, condition: BELOW | ABOVE
- * 201 -> created alert (with target includes)
+ * 201 -> created alert (with target includes); rules in src/lib/services/alerts.ts
  */
 export async function POST(req: NextRequest) {
   const { user, error } = await requireActiveUser();
@@ -50,65 +43,11 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return bad("Invalid request body.");
-
-    const propertyId = typeof body.propertyId === "string" ? body.propertyId.trim() : "";
-    const propertySlug = typeof body.propertySlug === "string" ? body.propertySlug.trim() : "";
-    const areaId = typeof body.areaId === "string" ? body.areaId.trim() : "";
-
-    const targets = [propertyId, propertySlug, areaId].filter(Boolean);
-    if (targets.length === 0) return bad("Choose a listing or an area to watch.");
-    if (targets.length > 1) return bad("Watch either a listing or an area — not both.");
-
-    const targetPrice = Number(body.targetPrice);
-    if (!Number.isFinite(targetPrice) || targetPrice <= 0 || targetPrice > 100_000_000) {
-      return bad("Enter a valid target price above RM 0.");
-    }
-    const condition = typeof body.condition === "string" ? body.condition : "BELOW";
-    if (condition !== "BELOW" && condition !== "ABOVE") {
-      return bad("Condition must be BELOW or ABOVE.");
-    }
-
     const owner = await resolveUser({ id: user.id, email: user.email });
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-
-    let resolvedPropertyId: string | null = null;
-    let resolvedAreaId: string | null = null;
-
-    if (propertyId || propertySlug) {
-      const property = await db.property.findUnique({
-        where: propertyId ? { id: propertyId } : { slug: propertySlug },
-        select: { id: true },
-      });
-      if (!property) {
-        return NextResponse.json(
-          { error: "No listing found with that slug. Check the URL of the listing page and try again." },
-          { status: 404 }
-        );
-      }
-      resolvedPropertyId = property.id;
-    } else {
-      const area = await db.area.findUnique({ where: { id: areaId }, select: { id: true } });
-      if (!area) return NextResponse.json({ error: "Area not found." }, { status: 404 });
-      resolvedAreaId = area.id;
-    }
-
-    const created = await db.priceAlert.create({
-      data: {
-        userId: owner.id,
-        propertyId: resolvedPropertyId,
-        areaId: resolvedAreaId,
-        targetPrice,
-        condition,
-        active: true,
-      },
-      include: {
-        property: { select: { slug: true, title: true, price: true } },
-        area: { select: { name: true, slug: true } },
-      },
-    });
-
-    return NextResponse.json(created, { status: 201 });
+    return NextResponse.json(await createPriceAlert(owner.id, body), { status: 201 });
   } catch (e) {
+    if (e instanceof AlertError) return alertError(e);
     console.error("[api/alerts] POST failed:", e);
     return NextResponse.json({ error: "Could not create the alert." }, { status: 500 });
   }
@@ -124,43 +63,11 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object") return bad("Invalid request body.");
-
-    const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (!id) return bad("id is required.");
-    if (body.active === undefined && body.targetPrice === undefined) {
-      return bad("Nothing to update — pass active and/or targetPrice.");
-    }
-    if (body.active !== undefined && typeof body.active !== "boolean") {
-      return bad("active must be true or false.");
-    }
-    let targetPrice: number | undefined;
-    if (body.targetPrice !== undefined) {
-      targetPrice = Number(body.targetPrice);
-      if (!Number.isFinite(targetPrice) || targetPrice <= 0 || targetPrice > 100_000_000) {
-        return bad("Enter a valid target price above RM 0.");
-      }
-    }
-
     const owner = await resolveUser({ id: user.id, email: user.email });
     if (!owner) return NextResponse.json({ error: "Account not found." }, { status: 404 });
-
-    const existing = await db.priceAlert.findFirst({ where: { id, userId: owner.id }, select: { id: true } });
-    if (!existing) return NextResponse.json({ error: "Alert not found." }, { status: 404 });
-
-    const updated = await db.priceAlert.update({
-      where: { id },
-      data: {
-        ...(body.active !== undefined ? { active: body.active as boolean } : {}),
-        ...(targetPrice !== undefined ? { targetPrice } : {}),
-      },
-      include: {
-        property: { select: { slug: true, title: true, price: true } },
-        area: { select: { name: true, slug: true } },
-      },
-    });
-
-    return NextResponse.json(updated);
+    return NextResponse.json(await updatePriceAlert(owner.id, body));
   } catch (e) {
+    if (e instanceof AlertError) return alertError(e);
     console.error("[api/alerts] PATCH failed:", e);
     return NextResponse.json({ error: "Could not update the alert." }, { status: 500 });
   }

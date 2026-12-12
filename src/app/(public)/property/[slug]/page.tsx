@@ -1,45 +1,25 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BadgeCheck, Info, MapPin, ShieldAlert, ShieldCheck, ShoppingBag, Sparkles, TrainFront } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
+import { recordPropertyView } from "@/lib/services/view-counter";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { PropertyCardSkeleton } from "@/components/property/property-card";
 import type { MapMarker } from "@/components/map/map-view";
-import { formatPsf, formatRM, formatDate, parseList } from "@/lib/format";
+import { formatRM, formatSqft, parseList } from "@/lib/core/format";
 import { PropertyGallery } from "./_components/property-gallery";
 import { AgentCard, type AgentCardInfo } from "./_components/agent-card";
 import { KeyFacts } from "./_components/key-facts";
-import { PropertyMap } from "./_components/property-map";
 import { ThreeViewer, type ThreeVariant } from "./_components/three-viewer";
 import { MortgageEstimate } from "./_components/mortgage-estimate";
 import { PriceIntelligence } from "./_components/price-intelligence";
-import { SimilarProperties } from "./_components/similar-properties";
+import { PropertyHeader } from "./_components/property-header";
+import { LocationSection } from "./_components/location-section";
+import { LocationIntelligence, LocationIntelligenceSkeleton } from "./_components/location-intelligence";
+import { PriceIntelSkeleton, SimilarSkeleton } from "./_components/detail-skeletons";
+import { SimilarSection } from "./_components/similar-section";
+import type { Amenity } from "./_components/property-detail-types";
 
 const LANDED_TYPES = new Set(["TERRACE", "SEMI_DETACHED", "BUNGALOW", "TOWNHOUSE"]);
-
-type Amenity = { name: string; distanceKm?: number; type?: string };
-
-const AMENITY_KINDS: { key: "transit" | "education" | "shopping" | "healthcare" | "groceries" | "parks"; kind: NonNullable<MapMarker["kind"]>; legend: string }[] = [
-  { key: "transit", kind: "transit", legend: "Transit" },
-  { key: "education", kind: "education", legend: "Education" },
-  { key: "shopping", kind: "shopping", legend: "Shopping" },
-  { key: "healthcare", kind: "healthcare", legend: "Healthcare" },
-  { key: "groceries", kind: "groceries", legend: "Groceries" },
-  { key: "parks", kind: "parks", legend: "Parks" },
-];
-
-const LEGEND_COLORS: Record<string, string> = {
-  property: "#A88B63",
-  transit: "#3C454D",
-  education: "#6D747B",
-  shopping: "#6D747B",
-  healthcare: "#B42318",
-  groceries: "#6D747B",
-  parks: "#5D7B5A",
-};
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -47,15 +27,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     where: { slug },
     include: { area: { select: { name: true, state: true } } },
   });
-  if (!property) return { title: "Property not found | RumahIQ" };
+  if (!property) return { title: "Property not found" };
 
-  const summary = `${property.bedrooms} bed, ${property.bathrooms} bath, ${Math.round(property.builtUp).toLocaleString("en-MY")} sqft ${
+  const summary = `${property.bedrooms} bed, ${property.bathrooms} bath, ${formatSqft(property.builtUp)} ${
     property.area?.name ? `in ${property.area.name}` : property.address
-  }. ${property.listingType === "SALE" ? `Asking RM ${Math.round(property.price).toLocaleString("en-MY")}.` : `RM ${Math.round(property.price).toLocaleString("en-MY")}/month.`}`;
+  }. ${property.listingType === "SALE" ? `Asking ${formatRM(property.price)}.` : `${formatRM(property.price)}/month.`}`;
 
   const images = parseList<string>(property.images);
   return {
-    title: `${property.title} | RumahIQ`,
+    title: property.title,
     description: summary.slice(0, 158),
     alternates: { canonical: `/property/${property.slug}` },
     openGraph: {
@@ -90,16 +70,12 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
   });
   if (!property) notFound();
 
-  // View counter for the page render (API route counts its own calls too).
-  try {
-    await db.property.update({ where: { id: property.id }, data: { viewCount: { increment: 1 } } });
-  } catch {
-    // never fail the page for analytics
-  }
+  // View counter for the page render (API route counts its own calls too); admin/agent dashboards only.
+  await recordPropertyView(property.id);
 
   const images = parseList<string>(property.images);
   const isRent = property.listingType === "RENT";
-  const reduced = property.originalPrice != null && property.originalPrice > property.price;
+  const isPriceReduced = property.originalPrice != null && property.originalPrice > property.price;
   const psf = property.builtUp > 0 ? Math.round(property.price / property.builtUp) : null;
 
   const status = property.status;
@@ -154,20 +130,6 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
       label: property.title,
       price: `${formatRM(property.price)}${isRent ? "/mo" : ""}`,
     });
-    // Amenity JSON has no coordinates — synthesise deterministic, distance-scaled
-    // offsets around the property (illustrative positions, clearly captioned).
-    AMENITY_KINDS.forEach((cfg, kindIdx) => {
-      (amenities?.[cfg.key] ?? []).forEach((item, i) => {
-        const radius = Math.min(0.028, Math.max(0.0018, (item.distanceKm ?? 0.8) * 0.008));
-        const angle = i * 2.399 + kindIdx * 0.7;
-        markers.push({
-          lat: lat + Math.sin(angle) * radius,
-          lng: lng + Math.cos(angle) * radius,
-          kind: cfg.kind,
-          label: item.name,
-        });
-      });
-    });
   }
 
   return (
@@ -189,70 +151,13 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
           <PropertyGallery images={images} title={property.title} />
 
           {/* Title, badges, price */}
-          <div>
-            {closedBanner && (
-              <div className="mb-4 flex items-center gap-2 rounded-lg border border-bronze-100 bg-bronze-50 px-4 py-3 text-sm font-medium text-bronze-dark">
-                <Info className="h-4 w-4 shrink-0" aria-hidden />
-                {closedBanner}
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge className={isRent ? "bg-charcoal text-white" : "bg-bronze text-white hover:bg-bronze"}>
-                {isRent ? "For Rent" : "For Sale"}
-              </Badge>
-              {property.featured && (
-                <Badge variant="outline" className="gap-1 border-bronze-100 bg-bronze-50 text-bronze-dark">
-                  <Sparkles className="h-3 w-3" aria-hidden />
-                  Featured
-                </Badge>
-              )}
-              {property.verification === "VERIFIED" && (
-                <Badge variant="outline" className="gap-1 border-bronze-100 bg-bronze-50 text-bronze-dark">
-                  <BadgeCheck className="h-3 w-3" aria-hidden />
-                  Verified listing
-                </Badge>
-              )}
-              {property.verification === "AGENT_SUBMITTED" && (
-                <Badge variant="outline" className="gap-1 text-muted-foreground">
-                  <ShieldCheck className="h-3 w-3" aria-hidden />
-                  Agent-submitted
-                </Badge>
-              )}
-              {property.verification === "UNVERIFIED" && (
-                <Badge variant="outline" className="gap-1 text-muted-foreground">
-                  <ShieldAlert className="h-3 w-3" aria-hidden />
-                  Unverified listing
-                </Badge>
-              )}
-            </div>
-
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {property.title}
-            </h1>
-            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <MapPin className="h-4 w-4 shrink-0" aria-hidden />
-              {property.address}
-              {property.postcode ? `, ${property.postcode}` : ""}
-              {property.city ? `, ${property.city}` : ""}
-              {property.state ? `, ${property.state}` : ""}
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-1.5">
-              <span className="font-serif text-3xl font-semibold tracking-tight text-foreground">
-                {formatRM(property.price)}
-                {isRent && <span className="text-base font-normal text-muted-foreground"> /month</span>}
-              </span>
-              {reduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Reduced</Badge>}
-              {reduced && property.originalPrice != null && (
-                <span className="text-sm text-muted-foreground line-through">
-                  {formatRM(property.originalPrice)}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {psf != null ? `${formatPsf(psf)} · ` : ""}Last updated {formatDate(property.updatedAt)}
-            </p>
-          </div>
+          <PropertyHeader
+            property={property}
+            closedBanner={closedBanner}
+            isRent={isRent}
+            isPriceReduced={isPriceReduced}
+            psf={psf}
+          />
 
           <section aria-labelledby="key-facts">
             <h2 id="key-facts" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">
@@ -292,12 +197,12 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
                 Facilities
               </h2>
               <ul className="mt-3.5 flex flex-wrap gap-2">
-                {facilities.map((f) => (
+                {facilities.map((facility) => (
                   <li
-                    key={f}
+                    key={facility}
                     className="rounded-full border bg-background px-3 py-1.5 text-xs font-normal text-foreground/90"
                   >
-                    {f}
+                    {facility}
                   </li>
                 ))}
               </ul>
@@ -319,45 +224,26 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
             </section>
           )}
 
-          <section aria-labelledby="location">
-            <h2 id="location" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">
-              Location &amp; neighbourhood
-            </h2>
-            <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
-              <PropertyMap markers={markers} />
-              <div className="border-t px-4 py-3">
-                <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
-                  {["property", ...AMENITY_KINDS.map((k) => k.kind)].map((k) => (
-                    <li key={k} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span
-                        aria-hidden
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: LEGEND_COLORS[k] }}
-                      />
-                      {k === "property" ? "Property" : AMENITY_KINDS.find((a) => a.kind === k)?.legend ?? k}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 text-xs text-muted-foreground/80">
-                  Amenity positions are approximate, scaled by their distance from the listing.
-                </p>
-              </div>
-            </div>
+          <LocationSection markers={markers} amenities={amenities} traffic />
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <NearbyCard
-                icon={TrainFront}
-                title="Transit nearby"
-                items={amenities?.transit ?? []}
-                renderMeta={(a) => a.type}
-              />
-              <NearbyCard
-                icon={ShoppingBag}
-                title="Shopping nearby"
-                items={amenities?.shopping ?? []}
-              />
-            </div>
-          </section>
+          {lat != null && lng != null && (
+            <section aria-labelledby="traffic">
+              <h2 id="traffic" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">
+                Traffic &amp; surroundings
+              </h2>
+              <Suspense fallback={<LocationIntelligenceSkeleton />}>
+                <LocationIntelligence
+                  lat={lat}
+                  lng={lng}
+                  areaCentre={
+                    property.area
+                      ? { lat: property.area.latitude, lng: property.area.longitude, name: property.area.name }
+                      : null
+                  }
+                />
+              </Suspense>
+            </section>
+          )}
 
           <section aria-labelledby="price-intel">
             <h2 id="price-intel" className="mb-3 text-lg font-semibold tracking-tight sm:text-xl">
@@ -396,117 +282,5 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
         <SimilarSection areaId={property.areaId} propertyType={property.propertyType} excludeId={property.id} />
       </Suspense>
     </div>
-  );
-}
-
-function NearbyCard({
-  icon: Icon,
-  title,
-  items,
-  renderMeta,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  items: Amenity[];
-  renderMeta?: (a: Amenity) => string | undefined;
-}) {
-  return (
-    <div className="rounded-lg border bg-card p-4 shadow-sm">
-      <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <Icon className="h-4 w-4 text-bronze-dark" aria-hidden />
-        {title}
-      </h3>
-      {items.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">No records available.</p>
-      ) : (
-        <ul className="mt-3 divide-y">
-          {items.map((a) => {
-            const meta = [renderMeta?.(a), a.distanceKm != null ? `${a.distanceKm} km` : null]
-              .filter(Boolean)
-              .join(" · ");
-            return (
-              <li key={a.name} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0 truncate text-foreground/90">{a.name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{meta}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function PriceIntelSkeleton() {
-  return (
-    <div className="space-y-4" aria-hidden>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border bg-card p-5">
-          <Skeleton className="h-5 w-48" />
-          <div className="mt-4 space-y-4">
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        </div>
-        <div className="rounded-lg border bg-card p-5">
-          <Skeleton className="h-5 w-56" />
-          <div className="mt-4 space-y-3">
-            <Skeleton className="h-2.5 w-full" />
-            <Skeleton className="h-2.5 w-4/5" />
-            <Skeleton className="h-4 w-3/4" />
-          </div>
-        </div>
-      </div>
-      <div className="rounded-lg border bg-card">
-        <div className="border-b px-5 py-3.5">
-          <Skeleton className="h-5 w-64" />
-        </div>
-        <div className="space-y-2.5 p-5">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-4 w-full" />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SimilarSkeleton() {
-  return (
-    <div className="mt-10" aria-hidden>
-      <Skeleton className="mb-1.5 h-4 w-32" />
-      <Skeleton className="mb-6 h-6 w-48" />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <PropertyCardSkeleton key={i} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Full-width similar listings band below the main grid. */
-async function SimilarSection({
-  areaId,
-  propertyType,
-  excludeId,
-}: {
-  areaId: string | null;
-  propertyType: string;
-  excludeId: string;
-}) {
-  return (
-    <section aria-labelledby="similar" className="mt-10">
-      <h2 id="similar" className="text-xl font-semibold tracking-tight sm:text-2xl">
-        Similar properties
-      </h2>
-      <p className="mt-1.5 text-sm text-muted-foreground">
-        Other active listings in the same area and property type.
-      </p>
-      <div className="mt-6">
-        <SimilarProperties areaId={areaId} propertyType={propertyType} excludeId={excludeId} />
-      </div>
-    </section>
   );
 }

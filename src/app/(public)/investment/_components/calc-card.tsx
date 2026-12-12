@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Input } from "@/components/ui/input";
-import { formatRM } from "@/lib/format";
 
 /** Shared shell for investment calculators: card, assumptions and related link. */
 export function CalcCard({

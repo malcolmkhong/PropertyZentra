@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getFreshUser } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { getFreshUser } from "@/lib/auth/server/session";
 import { AgentShell } from "@/components/agent/agent-shell";
+import { resolveTierBadge } from "@/features/member-tier-management";
 
 export const metadata = { title: { default: "Agent Hub", template: "%s | RumahIQ Agent Hub" } };
 
@@ -26,9 +27,11 @@ export default async function AgentLayout({ children }: { children: React.ReactN
     db.user.findUnique({ where: { id: user.id }, select: { agency: true } }),
   ]);
 
+  const tierBadge = await resolveTierBadge(user.id, "AGENT");
+
   return (
     <AgentShell
-      user={{ name: user.name, email: user.email, agency: agentRecord?.agency ?? null }}
+      user={{ name: user.name, email: user.email, agency: agentRecord?.agency ?? null, tierBadge }}
       badges={{ newEnquiries, requestedViewings, pendingListings, newLeads }}
     >
       {children}

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/session";
-import { ensureWelcomeGrant, isCreditExempt, isCreditsEnabled } from "@/lib/credits";
+import { db } from "@/lib/core/db";
+import { requireActiveUser } from "@/lib/auth/server/session";
+import { ensureWelcomeGrant, isCreditExempt, isCreditsEnabled, readCreditPackages } from "@/lib/payments/credits";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/account/credits — my balance + transaction history
+// GET /api/account/credits — my balance, transaction history and the top-up packages
 export async function GET() {
   const { user, error } = await requireActiveUser();
   if (error) return error;
@@ -25,6 +25,7 @@ export async function GET() {
       exempt,
       balanceSen: me?.credits ?? 0,
       transactions,
+      packages: await readCreditPackages(),
     });
   } catch (e) {
     console.error("GET /api/account/credits", e);
@@ -44,15 +45,9 @@ export async function POST(req: NextRequest) {
     if (!Number.isInteger(creditsSen) || creditsSen < 100) {
       return NextResponse.json({ error: "creditsSen must be at least RM 1.00 (100)" }, { status: 400 });
     }
-    // Credit packages are priced in settings (creditsPackagesSen: "1000:1500,5000:7000,10000:13000")
-    // — sen:priceSen pairs. Fall back to 1:1 when no package matches.
-    const pkgRow = await db.setting.findUnique({ where: { key: "creditsPackagesSen" } });
-    const pkgs = (pkgRow?.value ?? "").split(",").map((p) => p.trim()).filter(Boolean);
-    let priceSen = creditsSen;
-    for (const p of pkgs) {
-      const [c, price] = p.split(":").map((x) => Number(x));
-      if (c === creditsSen && Number.isInteger(price) && price > 0) { priceSen = price; break; }
-    }
+    // Packages are priced in settings (creditsPackagesSen, see readCreditPackages); 1:1 when none matches.
+    const matchingPackage = (await readCreditPackages()).find((creditPackage) => creditPackage.creditsSen === creditsSen);
+    const priceSen = matchingPackage?.priceSen ?? creditsSen;
     const reference = `RQ-${gateway === "STRIPE" ? "ST" : "IP"}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const order = await db.paymentOrder.create({
       data: { userId: user.id, gateway, reference, amountSen: priceSen, creditsSen, currency: "MYR", status: "PENDING" },

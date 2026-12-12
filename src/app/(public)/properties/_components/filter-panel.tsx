@@ -15,9 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PROPERTY_TYPE_LABELS, TENURE_LABELS, labelize } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { PROPERTY_TYPE_LABELS, TENURE_LABELS, labelize } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 import { useFilterNav, type FilterValues } from "./filter-nav";
+import { clearFiltersPatch } from "./filter-keys";
 
 export type AreaOption = { slug: string; name: string; state: string };
 
@@ -25,11 +26,13 @@ const FURNISH_OPTIONS = ["FULLY_FURNISHED", "PARTLY_FURNISHED", "UNFURNISHED"];
 const CONDITION_OPTIONS = ["NEW", "RENOVATED", "WELL_MAINTAINED", "NEEDS_REFURBISHMENT", "ORIGINAL"];
 
 /** Radix Select forbids empty item values — sentinel for the "Any" option. */
-const ALL = "__all__";
+const ANY_OPTION = "__all__";
 const SELECT_TRIGGER = "h-10 w-full";
 
-const selectValue = (v: string | undefined) => (v ? v : ALL);
-const selectCommit = (v: string) => (v === ALL ? null : v);
+/** URL value → Select value (the "Any" sentinel when unset). */
+const toSelectValue = (value: string | undefined) => (value ? value : ANY_OPTION);
+/** Select value → URL patch value (null removes the param). */
+const fromSelectValue = (value: string) => (value === ANY_OPTION ? null : value);
 
 /** Debounced text/number input that commits to the URL after typing pauses. */
 function DebouncedInput({
@@ -47,35 +50,35 @@ function DebouncedInput({
   type?: "text" | "number";
   className?: string;
 }) {
-  const [inner, setInner] = useState(value ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [draft, setDraft] = useState(value ?? "");
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Re-sync when the server round-trip changes the canonical value
   // (setState-during-render pattern per React docs).
   const [lastServerValue, setLastServerValue] = useState(value ?? "");
   if ((value ?? "") !== lastServerValue) {
     setLastServerValue(value ?? "");
-    setInner(value ?? "");
+    setDraft(value ?? "");
   }
 
   useEffect(() => {
     return () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (commitTimer.current) clearTimeout(commitTimer.current);
     };
   }, []);
 
-  const handle = (v: string) => {
-    setInner(v);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => onCommit(v), 450);
+  const handleChange = (nextValue: string) => {
+    setDraft(nextValue);
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = setTimeout(() => onCommit(nextValue), 450);
   };
 
   return (
     <Input
       type={type}
       inputMode={type === "number" ? "numeric" : undefined}
-      value={inner}
-      onChange={(e) => handle(e.target.value)}
+      value={draft}
+      onChange={(e) => handleChange(e.target.value)}
       placeholder={placeholder}
       aria-label={ariaLabel}
       className={cn("h-10 bg-background", className)}
@@ -102,41 +105,19 @@ export function FilterPanel({
   values: FilterValues;
 }) {
   const { update } = useFilterNav(values);
-  const areaBySlug = new Map(areas.map((a) => [a.slug, a]));
+  const areaBySlug = new Map(areas.map((area) => [area.slug, area]));
 
-  const onStateChange = (raw: string) => {
-    const state = selectCommit(raw);
+  const onStateChange = (rawValue: string) => {
+    const state = fromSelectValue(rawValue);
     // Keep the selected area only if it belongs to the newly selected state.
     const currentArea = values.area ? areaBySlug.get(values.area) : undefined;
     const keepArea = !state || (currentArea != null && currentArea.state === state);
     update({ state, area: keepArea ? values.area ?? null : null });
   };
 
-  const clearAll = () => {
-    update({
-      q: null,
-      area: null,
-      state: null,
-      type: null,
-      listingType: null,
-      minPrice: null,
-      maxPrice: null,
-      beds: null,
-      baths: null,
-      tenure: null,
-      furnish: null,
-      condition: null,
-      parking: null,
-      minBuiltUp: null,
-      maxBuiltUp: null,
-      featured: null,
-      reduced: null,
-    });
-  };
-
   const areasByState = states.map((state) => ({
     state,
-    items: areas.filter((a) => a.state === state),
+    areas: areas.filter((area) => area.state === state),
   }));
 
   return (
@@ -155,31 +136,31 @@ export function FilterPanel({
       </Field>
 
       <Field label="State">
-        <Select value={selectValue(values.state)} onValueChange={onStateChange}>
+        <Select value={toSelectValue(values.state)} onValueChange={onStateChange}>
           <SelectTrigger className={SELECT_TRIGGER} aria-label="State">
             <SelectValue placeholder="All states" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All states</SelectItem>
-            {states.map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
+            <SelectItem value={ANY_OPTION}>All states</SelectItem>
+            {states.map((stateName) => (
+              <SelectItem key={stateName} value={stateName}>{stateName}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </Field>
 
       <Field label="Area">
-        <Select value={selectValue(values.area)} onValueChange={(v) => update({ area: selectCommit(v) })}>
+        <Select value={toSelectValue(values.area)} onValueChange={(v) => update({ area: fromSelectValue(v) })}>
           <SelectTrigger className={SELECT_TRIGGER} aria-label="Area">
             <SelectValue placeholder="All areas" />
           </SelectTrigger>
           <SelectContent className="max-h-72">
-            <SelectItem value={ALL}>All areas</SelectItem>
-            {areasByState.map((g) => (
-              <SelectGroup key={g.state}>
-                <SelectLabel>{g.state}</SelectLabel>
-                {g.items.map((a) => (
-                  <SelectItem key={a.slug} value={a.slug}>{a.name}</SelectItem>
+            <SelectItem value={ANY_OPTION}>All areas</SelectItem>
+            {areasByState.map((group) => (
+              <SelectGroup key={group.state}>
+                <SelectLabel>{group.state}</SelectLabel>
+                {group.areas.map((area) => (
+                  <SelectItem key={area.slug} value={area.slug}>{area.name}</SelectItem>
                 ))}
               </SelectGroup>
             ))}
@@ -188,12 +169,12 @@ export function FilterPanel({
       </Field>
 
       <Field label="Property type">
-        <Select value={selectValue(values.type)} onValueChange={(v) => update({ type: selectCommit(v) })}>
+        <Select value={toSelectValue(values.type)} onValueChange={(v) => update({ type: fromSelectValue(v) })}>
           <SelectTrigger className={SELECT_TRIGGER} aria-label="Property type">
             <SelectValue placeholder="Any type" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Any type</SelectItem>
+            <SelectItem value={ANY_OPTION}>Any type</SelectItem>
             {Object.entries(PROPERTY_TYPE_LABELS).map(([code, label]) => (
               <SelectItem key={code} value={code}>{label}</SelectItem>
             ))}
@@ -203,14 +184,14 @@ export function FilterPanel({
 
       <Field label="Listing type">
         <Select
-          value={selectValue(values.listingType)}
-          onValueChange={(v) => update({ listingType: selectCommit(v) })}
+          value={toSelectValue(values.listingType)}
+          onValueChange={(v) => update({ listingType: fromSelectValue(v) })}
         >
           <SelectTrigger className={SELECT_TRIGGER} aria-label="Listing type">
             <SelectValue placeholder="Buy or rent" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Buy or rent</SelectItem>
+            <SelectItem value={ANY_OPTION}>Buy or rent</SelectItem>
             <SelectItem value="SALE">For sale</SelectItem>
             <SelectItem value="RENT">For rent</SelectItem>
           </SelectContent>
@@ -239,12 +220,12 @@ export function FilterPanel({
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Bedrooms">
-          <Select value={selectValue(values.beds)} onValueChange={(v) => update({ beds: selectCommit(v) })}>
+          <Select value={toSelectValue(values.beds)} onValueChange={(v) => update({ beds: fromSelectValue(v) })}>
             <SelectTrigger className={SELECT_TRIGGER} aria-label="Bedrooms">
               <SelectValue placeholder="Any" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Any</SelectItem>
+              <SelectItem value={ANY_OPTION}>Any</SelectItem>
               <SelectItem value="1">1+</SelectItem>
               <SelectItem value="2">2+</SelectItem>
               <SelectItem value="3">3+</SelectItem>
@@ -253,12 +234,12 @@ export function FilterPanel({
           </Select>
         </Field>
         <Field label="Bathrooms">
-          <Select value={selectValue(values.baths)} onValueChange={(v) => update({ baths: selectCommit(v) })}>
+          <Select value={toSelectValue(values.baths)} onValueChange={(v) => update({ baths: fromSelectValue(v) })}>
             <SelectTrigger className={SELECT_TRIGGER} aria-label="Bathrooms">
               <SelectValue placeholder="Any" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Any</SelectItem>
+              <SelectItem value={ANY_OPTION}>Any</SelectItem>
               <SelectItem value="1">1+</SelectItem>
               <SelectItem value="2">2+</SelectItem>
               <SelectItem value="3">3+</SelectItem>
@@ -270,12 +251,12 @@ export function FilterPanel({
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Tenure">
-          <Select value={selectValue(values.tenure)} onValueChange={(v) => update({ tenure: selectCommit(v) })}>
+          <Select value={toSelectValue(values.tenure)} onValueChange={(v) => update({ tenure: fromSelectValue(v) })}>
             <SelectTrigger className={SELECT_TRIGGER} aria-label="Tenure">
               <SelectValue placeholder="Any" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Any</SelectItem>
+              <SelectItem value={ANY_OPTION}>Any</SelectItem>
               {Object.entries(TENURE_LABELS).map(([code, label]) => (
                 <SelectItem key={code} value={code}>{label}</SelectItem>
               ))}
@@ -283,12 +264,12 @@ export function FilterPanel({
           </Select>
         </Field>
         <Field label="Car parks">
-          <Select value={selectValue(values.parking)} onValueChange={(v) => update({ parking: selectCommit(v) })}>
+          <Select value={toSelectValue(values.parking)} onValueChange={(v) => update({ parking: fromSelectValue(v) })}>
             <SelectTrigger className={SELECT_TRIGGER} aria-label="Minimum car parks">
               <SelectValue placeholder="Any" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Any</SelectItem>
+              <SelectItem value={ANY_OPTION}>Any</SelectItem>
               <SelectItem value="1">1+</SelectItem>
               <SelectItem value="2">2+</SelectItem>
               <SelectItem value="3">3+</SelectItem>
@@ -298,28 +279,28 @@ export function FilterPanel({
       </div>
 
       <Field label="Furnishing">
-        <Select value={selectValue(values.furnish)} onValueChange={(v) => update({ furnish: selectCommit(v) })}>
+        <Select value={toSelectValue(values.furnish)} onValueChange={(v) => update({ furnish: fromSelectValue(v) })}>
           <SelectTrigger className={SELECT_TRIGGER} aria-label="Furnishing">
             <SelectValue placeholder="Any" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Any</SelectItem>
-            {FURNISH_OPTIONS.map((c) => (
-              <SelectItem key={c} value={c}>{labelize(c)}</SelectItem>
+            <SelectItem value={ANY_OPTION}>Any</SelectItem>
+            {FURNISH_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>{labelize(option)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </Field>
 
       <Field label="Condition">
-        <Select value={selectValue(values.condition)} onValueChange={(v) => update({ condition: selectCommit(v) })}>
+        <Select value={toSelectValue(values.condition)} onValueChange={(v) => update({ condition: fromSelectValue(v) })}>
           <SelectTrigger className={SELECT_TRIGGER} aria-label="Condition">
             <SelectValue placeholder="Any" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Any</SelectItem>
-            {CONDITION_OPTIONS.map((c) => (
-              <SelectItem key={c} value={c}>{labelize(c)}</SelectItem>
+            <SelectItem value={ANY_OPTION}>Any</SelectItem>
+            {CONDITION_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>{labelize(option)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -354,7 +335,7 @@ export function FilterPanel({
         </label>
       </div>
 
-      <Button variant="outline" className="w-full" onClick={clearAll}>
+      <Button variant="outline" className="w-full" onClick={() => update(clearFiltersPatch())}>
         Reset all filters
       </Button>
     </div>

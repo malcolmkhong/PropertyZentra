@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchX } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import type { MapMarker } from "@/components/map/map-view";
+import { MapCard } from "@/components/map/map-card";
+import { searchParamValue, type PageSearchParams } from "@/components/public/search-params";
+import { cn } from "@/lib/core/utils";
 import { AreaSearchInput } from "./_components/area-search-input";
-import { AreasMap } from "./_components/areas-map";
 import { AreaCard } from "./_components/area-card";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Explore Residential Areas — Klang Valley area guides",
@@ -20,53 +21,55 @@ export const metadata: Metadata = {
 
 const STATE_FILTERS = ["Kuala Lumpur", "Selangor"] as const;
 
-type SearchParams = Record<string, string | string[] | undefined>;
 
-function firstParam(sp: SearchParams, key: string): string {
-  const v = sp[key];
-  return typeof v === "string" ? v : "";
-}
-
-function buildAreaHref(q: string, state: string): string {
+function buildAreaHref(query: string, state: string): string {
   const params = new URLSearchParams();
-  if (q) params.set("q", q);
+  if (query) params.set("q", query);
   if (state) params.set("state", state);
-  const qs = params.toString();
-  return qs ? `/areas?${qs}` : "/areas";
+  const queryString = params.toString();
+  return queryString ? `/areas?${queryString}` : "/areas";
 }
 
-export default async function AreasPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const sp = await searchParams;
-  const q = firstParam(sp, "q").trim();
-  const state = firstParam(sp, "state");
+/** State filter pill: dark when selected. */
+function stateFilterClass(selected: boolean): string {
+  return cn(
+    "inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium transition-colors",
+    selected ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-foreground hover:bg-muted"
+  );
+}
 
-  const [areas, grouped] = await Promise.all([
+export default async function AreasPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
+  const params = await searchParams;
+  const query = searchParamValue(params, "q").trim();
+  const state = searchParamValue(params, "state");
+
+  const [areas, listingCounts] = await Promise.all([
     db.area.findMany({ orderBy: { name: "asc" } }),
     db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
   ]);
 
   const listingsByArea = new Map<string, number>();
-  for (const g of grouped) {
-    if (g.areaId) listingsByArea.set(g.areaId, g._count._all);
+  for (const row of listingCounts) {
+    if (row.areaId) listingsByArea.set(row.areaId, row._count._all);
   }
 
-  const needle = q.toLowerCase();
-  const filtered = areas.filter((a) => {
-    if (state && a.state !== state) return false;
-    if (needle) {
-      const hay = [a.name, a.city, a.state, a.district ?? ""].join(" ").toLowerCase();
-      if (!hay.includes(needle)) return false;
+  const searchText = query.toLowerCase();
+  const filtered = areas.filter((area) => {
+    if (state && area.state !== state) return false;
+    if (searchText) {
+      const searchableText = [area.name, area.city, area.state, area.district ?? ""].join(" ").toLowerCase();
+      if (!searchableText.includes(searchText)) return false;
     }
     return true;
   });
 
-  const totalListings = filtered.reduce((sum, a) => sum + (listingsByArea.get(a.id) ?? 0), 0);
+  const totalListings = filtered.reduce((sum, area) => sum + (listingsByArea.get(area.id) ?? 0), 0);
 
-  const markers: MapMarker[] = filtered.map((a) => ({
-    lat: a.latitude,
-    lng: a.longitude,
-    label: a.name,
-    href: `/areas/${a.slug}`,
+  const markers: MapMarker[] = filtered.map((area) => ({
+    lat: area.latitude,
+    lng: area.longitude,
+    label: area.name,
+    href: `/areas/${area.slug}`,
     kind: "area" as const,
   }));
 
@@ -74,8 +77,8 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
   const center: [number, number] =
     filtered.length > 0
       ? [
-          filtered.reduce((s, a) => s + a.longitude, 0) / filtered.length,
-          filtered.reduce((s, a) => s + a.latitude, 0) / filtered.length,
+          filtered.reduce((sum, area) => sum + area.longitude, 0) / filtered.length,
+          filtered.reduce((sum, area) => sum + area.latitude, 0) / filtered.length,
         ]
       : [101.6869, 3.139];
 
@@ -93,26 +96,20 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
           <AreaSearchInput />
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by state">
             <Link
-              href={buildAreaHref(q, "")}
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium transition-colors",
-                !state ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-foreground hover:bg-muted"
-              )}
+              href={buildAreaHref(query, "")}
+              className={stateFilterClass(!state)}
               aria-current={!state ? "true" : undefined}
             >
               All
             </Link>
-            {STATE_FILTERS.map((s) => (
+            {STATE_FILTERS.map((stateName) => (
               <Link
-                key={s}
-                href={buildAreaHref(q, s)}
-                className={cn(
-                  "inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium transition-colors",
-                  state === s ? "border-charcoal bg-charcoal text-white" : "border-border bg-card text-foreground hover:bg-muted"
-                )}
-                aria-current={state === s ? "true" : undefined}
+                key={stateName}
+                href={buildAreaHref(query, stateName)}
+                className={stateFilterClass(state === stateName)}
+                aria-current={state === stateName ? "true" : undefined}
               >
-                {s}
+                {stateName}
               </Link>
             ))}
           </div>
@@ -128,7 +125,7 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
             </p>
           </div>
           {filtered.length > 0 ? (
-            <AreasMap markers={markers} center={center} zoom={11} height={380} />
+            <MapCard markers={markers} center={center} zoom={11} height={380} />
           ) : (
             <div className="flex h-[380px] items-center justify-center rounded-lg border border-dashed bg-card text-sm text-muted-foreground">
               No areas to map
@@ -142,7 +139,7 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
             <EmptyState
               icon={SearchX}
               title="No areas match your search"
-              description={`We could not find an area matching "${q}"${state ? ` in ${state}` : ""}. Try a different spelling, or browse all areas.`}
+              description={`We could not find an area matching "${query}"${state ? ` in ${state}` : ""}. Try a different spelling, or browse all areas.`}
               action={
                 <Button asChild variant="outline">
                   <Link href="/areas">Clear search and filters</Link>
@@ -151,22 +148,22 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
             />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((a) => (
+              {filtered.map((area) => (
                 <AreaCard
-                  key={a.id}
+                  key={area.id}
                   area={{
-                    id: a.id,
-                    slug: a.slug,
-                    name: a.name,
-                    state: a.state,
-                    city: a.city,
-                    image: a.image,
-                    medianPrice: a.medianPrice,
-                    medianPsf: a.medianPsf,
-                    rentalYield: a.rentalYield,
-                    yoyGrowth: a.yoyGrowth,
-                    volume12m: a.volume12m,
-                    listings: listingsByArea.get(a.id) ?? 0,
+                    id: area.id,
+                    slug: area.slug,
+                    name: area.name,
+                    state: area.state,
+                    city: area.city,
+                    image: area.image,
+                    medianPrice: area.medianPrice,
+                    medianPsf: area.medianPsf,
+                    rentalYield: area.rentalYield,
+                    yoyGrowth: area.yoyGrowth,
+                    volume12m: area.volume12m,
+                    listings: listingsByArea.get(area.id) ?? 0,
                   }}
                 />
               ))}

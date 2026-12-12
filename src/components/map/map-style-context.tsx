@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { DEFAULT_MAP_PROVIDER, resolveMapStyle, type ResolvedMapStyle } from "@/lib/map-providers";
+import { DEFAULT_MAP_PROVIDER, resolveMapStyle, type ResolvedMapStyle } from "@/lib/map/map-providers";
 
-const DEFAULT_STYLE: ResolvedMapStyle = resolveMapStyle(DEFAULT_MAP_PROVIDER, "", "");
+const DEFAULT_STYLE: ResolvedMapStyle = resolveMapStyle(DEFAULT_MAP_PROVIDER, "");
 
 /**
  * Carries the admin-selected map style (resolved server-side from platform

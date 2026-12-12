@@ -1,28 +1,41 @@
 import Link from "next/link";
 import { Logo } from "./logo";
-import { POPULAR_AREA_LINKS, MAIN_NAV } from "./nav-config";
+import { POPULAR_AREA_LINKS, type NavItem } from "./nav-config";
 import { Phone, Mail, MapPin } from "lucide-react";
 
-export function SiteFooter() {
-  const uniquePlatform = [
-    { label: "Buy Property", href: "/properties" },
-    { label: "Explore Areas", href: "/areas" },
-    { label: "Projects", href: "/projects" },
-    { label: "Compare Properties", href: "/compare" },
-  ];
-  const intelligenceLinks = [
-    { label: "Market Intelligence", href: "/market-intelligence" },
-    { label: "Home Loan", href: "/home-loan" },
-    { label: "Banking Comparison", href: "/banking" },
-    { label: "Investment Tools", href: "/investment" },
-  ];
-  const contentLinks = [
-    { label: "Property News", href: "/news" },
-    { label: "Blog & Knowledge Hub", href: "/blog" },
-    { label: "About Us", href: "/about-us" },
-    { label: "Contact Us", href: "/contact-us" },
-  ];
+/** Footer link columns, left to right. */
+const FOOTER_COLUMNS: { title: string; ariaLabel?: string; links: NavItem[] }[] = [
+  {
+    title: "Platform",
+    links: [
+      { label: "Buy Property", href: "/properties" },
+      { label: "Explore Areas", href: "/areas" },
+      { label: "Projects", href: "/projects" },
+      { label: "Compare Properties", href: "/compare" },
+    ],
+  },
+  {
+    title: "Intelligence",
+    links: [
+      { label: "Market Intelligence", href: "/market-intelligence" },
+      { label: "Home Loan", href: "/home-loan" },
+      { label: "Banking Comparison", href: "/banking" },
+      { label: "Investment Tools", href: "/investment" },
+    ],
+  },
+  {
+    title: "Content",
+    links: [
+      { label: "Property News", href: "/news" },
+      { label: "Blog & Knowledge Hub", href: "/blog" },
+      { label: "About Us", href: "/about-us" },
+      { label: "Contact Us", href: "/contact-us" },
+    ],
+  },
+  { title: "Popular Areas", ariaLabel: "Popular areas", links: POPULAR_AREA_LINKS },
+];
 
+export function SiteFooter() {
   return (
     <footer className="mt-auto bg-charcoal text-white">
       <div className="mx-auto max-w-7xl px-4 py-12 lg:px-8">
@@ -39,41 +52,16 @@ export function SiteFooter() {
             </div>
           </div>
 
-          <nav aria-label="Platform" className="text-sm">
-            <h3 className="font-serif text-sm font-semibold uppercase tracking-wider text-bronze-light">Platform</h3>
-            <ul className="mt-4 space-y-2.5">
-              {uniquePlatform.map((l) => (
-                <li key={l.href}><Link href={l.href} className="text-white/65 transition-colors hover:text-white">{l.label}</Link></li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label="Intelligence" className="text-sm">
-            <h3 className="font-serif text-sm font-semibold uppercase tracking-wider text-bronze-light">Intelligence</h3>
-            <ul className="mt-4 space-y-2.5">
-              {intelligenceLinks.map((l) => (
-                <li key={l.href}><Link href={l.href} className="text-white/65 transition-colors hover:text-white">{l.label}</Link></li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label="Content" className="text-sm">
-            <h3 className="font-serif text-sm font-semibold uppercase tracking-wider text-bronze-light">Content</h3>
-            <ul className="mt-4 space-y-2.5">
-              {contentLinks.map((l) => (
-                <li key={l.href}><Link href={l.href} className="text-white/65 transition-colors hover:text-white">{l.label}</Link></li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label="Popular areas" className="text-sm">
-            <h3 className="font-serif text-sm font-semibold uppercase tracking-wider text-bronze-light">Popular Areas</h3>
-            <ul className="mt-4 space-y-2.5">
-              {POPULAR_AREA_LINKS.map((l) => (
-                <li key={l.href}><Link href={l.href} className="text-white/65 transition-colors hover:text-white">{l.label}</Link></li>
-              ))}
-            </ul>
-          </nav>
+          {FOOTER_COLUMNS.map((column) => (
+            <nav key={column.title} aria-label={column.ariaLabel ?? column.title} className="text-sm">
+              <h3 className="font-serif text-sm font-semibold uppercase tracking-wider text-bronze-light">{column.title}</h3>
+              <ul className="mt-4 space-y-2.5">
+                {column.links.map((link) => (
+                  <li key={link.href}><Link href={link.href} className="text-white/65 transition-colors hover:text-white">{link.label}</Link></li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </div>
 
         <div className="mt-10 border-t border-white/10 pt-6">

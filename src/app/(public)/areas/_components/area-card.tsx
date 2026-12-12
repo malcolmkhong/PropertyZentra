@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MapPin, TrendingUp, TrendingDown } from "lucide-react";
-import { formatRM } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatRM } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 
 export type AreaCardData = {
   id: string;
@@ -20,7 +20,7 @@ export type AreaCardData = {
 };
 
 export function AreaCard({ area, className }: { area: AreaCardData; className?: string }) {
-  const up = (area.yoyGrowth ?? 0) >= 0;
+  const isGrowing = (area.yoyGrowth ?? 0) >= 0;
 
   return (
     <Link
@@ -86,34 +86,16 @@ export function AreaCard({ area, className }: { area: AreaCardData; className?: 
             <span
               className={cn(
                 "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium",
-                up ? "bg-emerald-50 text-emerald-700" : "bg-destructive/10 text-destructive"
+                isGrowing ? "bg-emerald-50 text-emerald-700" : "bg-destructive/10 text-destructive"
               )}
             >
-              {up ? <TrendingUp className="h-3.5 w-3.5" aria-hidden /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden />}
-              {up ? "+" : ""}
+              {isGrowing ? <TrendingUp className="h-3.5 w-3.5" aria-hidden /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden />}
+              {isGrowing ? "+" : ""}
               {area.yoyGrowth.toFixed(1)}% YoY
             </span>
           )}
         </div>
       </div>
     </Link>
-  );
-}
-
-export function AreaCardSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
-      <div className="aspect-[16/10] animate-pulse bg-muted" />
-      <div className="space-y-3 p-4">
-        <div className="h-5 w-2/3 animate-pulse rounded bg-muted" />
-        <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
-          <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
-          <div className="h-3 w-3/5 animate-pulse rounded bg-muted" />
-          <div className="h-3 w-3/5 animate-pulse rounded bg-muted" />
-        </div>
-      </div>
-    </div>
   );
 }

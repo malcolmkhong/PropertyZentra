@@ -1,0 +1,13 @@
+{
+  "tool": "ui_show",
+  "args": {
+    "component": "action-form",
+    "options": {
+      "tool": "alert_write",
+      "title": "Alert for Binjai 8",
+      "values": { "property": "binjai-8-compact-1-1-bedroom-investor-unit-tenant-in-place-3", "targetPrice": 700000, "condition": "BELOW" }
+    }
+  },
+  "role": "USER",
+  "result": { "summary": "Shown to the user." }
+}

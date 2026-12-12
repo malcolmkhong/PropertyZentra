@@ -1,12 +1,13 @@
 "use client"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import { StickToBottom } from "use-stick-to-bottom"
 
 export type ChatContainerRootProps = {
   children: React.ReactNode
   className?: string
-} & React.HTMLAttributes<HTMLDivElement>
+} & Pick<React.ComponentProps<typeof StickToBottom>, "resize" | "initial"> &
+  React.HTMLAttributes<HTMLDivElement>
 
 export type ChatContainerContentProps = {
   children: React.ReactNode

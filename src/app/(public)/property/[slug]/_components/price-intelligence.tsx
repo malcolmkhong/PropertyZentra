@@ -1,6 +1,6 @@
 import { TrendingDown, TrendingUp } from "lucide-react";
-import { db } from "@/lib/db";
-import { parseList, formatDate, formatRM, formatPsf, labelize } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { parseList, formatDate, formatRM, formatPsf, formatSqft, labelize } from "@/lib/core/format";
 
 type PricePoint = { price: number; date: string };
 
@@ -40,13 +40,13 @@ export async function PriceIntelligence({
   ]);
 
   const history = parseList<PricePoint>(priceHistoryJson)
-    .filter((h) => h && typeof h.price === "number")
+    .filter((point) => point && typeof point.price === "number")
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  const median = areaStat?.medianPsf ?? null;
-  const pct =
-    psf != null && median != null && median > 0 ? ((psf - median) / median) * 100 : null;
-  const barMax = psf != null && median != null ? Math.max(psf, median) : null;
+  const areaMedianPsf = areaStat?.medianPsf ?? null;
+  const differencePct =
+    psf != null && areaMedianPsf != null && areaMedianPsf > 0 ? ((psf - areaMedianPsf) / areaMedianPsf) * 100 : null;
+  const barScaleMax = psf != null && areaMedianPsf != null ? Math.max(psf, areaMedianPsf) : null;
 
   return (
     <div className="space-y-4">
@@ -55,13 +55,13 @@ export async function PriceIntelligence({
           <div className="rounded-lg border bg-card p-4 shadow-sm sm:p-5">
             <h3 className="text-sm font-semibold text-foreground">Asking price history</h3>
             <ol className="mt-4 space-y-0">
-              {history.map((h, i) => {
-                const prev = history[i - 1];
-                const delta =
-                  prev && prev.price > 0 ? ((h.price - prev.price) / prev.price) * 100 : null;
+              {history.map((point, index) => {
+                const previousPoint = history[index - 1];
+                const changePct =
+                  previousPoint && previousPoint.price > 0 ? ((point.price - previousPoint.price) / previousPoint.price) * 100 : null;
                 return (
-                  <li key={`${h.date}-${h.price}`} className="relative flex gap-3 pb-5 last:pb-0">
-                    {i < history.length - 1 && (
+                  <li key={`${point.date}-${point.price}`} className="relative flex gap-3 pb-5 last:pb-0">
+                    {index < history.length - 1 && (
                       <span aria-hidden className="absolute left-[7px] top-4 h-full w-px bg-border" />
                     )}
                     <span
@@ -69,23 +69,23 @@ export async function PriceIntelligence({
                       className="relative mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-bronze bg-card"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground">{formatRM(h.price)}</p>
-                      <p className="text-xs text-muted-foreground">{formatDate(h.date)}</p>
-                      {delta != null && delta !== 0 && (
+                      <p className="text-sm font-semibold text-foreground">{formatRM(point.price)}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(point.date)}</p>
+                      {changePct != null && changePct !== 0 && (
                         <p
                           className={
-                            delta < 0
+                            changePct < 0
                               ? "mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700"
                               : "mt-1 inline-flex items-center gap-1 text-xs font-medium text-bronze-dark"
                           }
                         >
-                          {delta < 0 ? (
+                          {changePct < 0 ? (
                             <TrendingDown className="h-3 w-3" aria-hidden />
                           ) : (
                             <TrendingUp className="h-3 w-3" aria-hidden />
                           )}
-                          {delta < 0 ? "" : "+"}
-                          {delta.toFixed(1)}% vs previous asking price
+                          {changePct < 0 ? "" : "+"}
+                          {changePct.toFixed(1)}% vs previous asking price
                         </p>
                       )}
                     </div>
@@ -105,7 +105,7 @@ export async function PriceIntelligence({
 
         <div className="rounded-lg border bg-card p-4 shadow-sm sm:p-5">
           <h3 className="text-sm font-semibold text-foreground">Asking price vs area median</h3>
-          {psf != null && median != null && barMax != null ? (
+          {psf != null && areaMedianPsf != null && barScaleMax != null ? (
             <div className="mt-4 space-y-4">
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -115,7 +115,7 @@ export async function PriceIntelligence({
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-bronze"
-                    style={{ width: `${Math.max(4, (psf / barMax) * 100)}%` }}
+                    style={{ width: `${Math.max(4, (psf / barScaleMax) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -124,23 +124,23 @@ export async function PriceIntelligence({
                   <span className="text-muted-foreground">
                     {areaName ?? "Area"} median psf · {areaStat?.source ?? "NAPIC (sample)"}, {areaStat?.period ?? ""}
                   </span>
-                  <span className="font-semibold text-foreground">{formatPsf(median)}</span>
+                  <span className="font-semibold text-foreground">{formatPsf(areaMedianPsf)}</span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-charcoal"
-                    style={{ width: `${Math.max(4, (median / barMax) * 100)}%` }}
+                    style={{ width: `${Math.max(4, (areaMedianPsf / barScaleMax) * 100)}%` }}
                   />
                 </div>
               </div>
-              {pct != null && (
+              {differencePct != null && (
                 <p className="text-sm text-muted-foreground">
                   Asking price is{" "}
-                  <span className={pct <= 0 ? "font-semibold text-emerald-700" : "font-semibold text-bronze-dark"}>
-                    {Math.abs(pct).toFixed(1)}% {pct <= 0 ? "below" : "above"}
+                  <span className={differencePct <= 0 ? "font-semibold text-emerald-700" : "font-semibold text-bronze-dark"}>
+                    {Math.abs(differencePct).toFixed(1)}% {differencePct <= 0 ? "below" : "above"}
                   </span>{" "}
                   the {areaName ?? "area"} median psf
-                  {pct <= 0 ? " — potentially good value for the neighbourhood." : "."}
+                  {differencePct <= 0 ? " — potentially good value for the neighbourhood." : "."}
                 </p>
               )}
             </div>
@@ -176,15 +176,15 @@ export async function PriceIntelligence({
                 </tr>
               </thead>
               <tbody>
-                {transactions.map((t) => (
-                  <tr key={t.id} className="border-b last:border-0">
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:px-5">{formatDate(t.date)}</td>
-                    <td className="px-4 py-2.5 sm:px-5">{labelize(t.propertyType)}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{Math.round(t.size).toLocaleString("en-MY")} sqft</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{formatRM(t.psf)}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium sm:px-5">{formatRM(t.price)}</td>
+                {transactions.map((transaction) => (
+                  <tr key={transaction.id} className="border-b last:border-0">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:px-5">{formatDate(transaction.date)}</td>
+                    <td className="px-4 py-2.5 sm:px-5">{labelize(transaction.propertyType)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{formatSqft(transaction.size)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 sm:px-5">{formatRM(transaction.psf)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium sm:px-5">{formatRM(transaction.price)}</td>
                     <td className="px-4 py-2.5 sm:px-5">
-                      {t.isSample && (
+                      {transaction.isSample && (
                         <span className="rounded-full border border-bronze-100 bg-bronze-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bronze-dark">
                           Sample
                         </span>

@@ -1,7 +1,7 @@
 "use client"
 
 import { TextShimmer } from "@/components/prompt-kit/text-shimmer"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/core/utils"
 import { ChevronRight } from "lucide-react"
 
 type ThinkingBarProps = {

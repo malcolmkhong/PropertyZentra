@@ -7,7 +7,7 @@ import {
   ROLE_PERMISSION_MATRIX,
   type Permission,
   type Role,
-} from "@/lib/permissions";
+} from "@/lib/auth/permissions";
 
 export const metadata: Metadata = {
   title: "Role Permissions",
@@ -54,8 +54,9 @@ const PERMISSION_PURPOSE: Record<Permission, string> = {
   "analytics:read": "Platform-wide dashboards and reports",
 };
 
+/** Scope chip for a permission from the roles it is granted to. */
 function scopeBadge(roles: Role[]): { label: string; className: string } {
-  if (roles.length === 3) return { label: "Shared", className: "border-transparent bg-muted text-muted-foreground" };
+  if (roles.length === ROLES.length) return { label: "Shared", className: "border-transparent bg-muted text-muted-foreground" };
   if (roles.includes("AGENT") && roles.length === 2) return { label: "Agent portal", className: "border-transparent bg-charcoal text-white" };
   if (roles.length === 1 && roles[0] === "ADMIN") return { label: "Admin only", className: "border-transparent bg-bronze text-white" };
   if (roles.length === 1 && roles[0] === "USER") return { label: "User entry", className: "border-transparent bg-muted text-foreground" };
@@ -63,10 +64,10 @@ function scopeBadge(roles: Role[]): { label: string; className: string } {
 }
 
 export default function AdminPermissionsPage() {
-  const rows = PERMISSIONS.map((p) => ({
-    permission: p,
-    purpose: PERMISSION_PURPOSE[p],
-    grants: ROLES.filter((r) => ROLE_PERMISSION_MATRIX[r].includes(p)),
+  const rows = PERMISSIONS.map((permission) => ({
+    permission,
+    purpose: PERMISSION_PURPOSE[permission],
+    grantedRoles: ROLES.filter((role) => ROLE_PERMISSION_MATRIX[role].includes(permission)),
   }));
 
   return (
@@ -74,7 +75,7 @@ export default function AdminPermissionsPage() {
       <div>
         <h1 className="font-serif text-2xl font-semibold tracking-tight">Role &amp; Permission Matrix</h1>
         <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground">
-          Read-only view of <span className="font-mono text-xs">src/lib/permissions.ts</span> — the single
+          Read-only view of <span className="font-mono text-xs">src/lib/auth/permissions.ts</span> — the single
           source of truth. Every cell below is enforced on the <strong>backend API layer</strong> (route
           guards + ownership checks); hiding UI controls is convenience, never the security boundary.
           Admins hold every permission by definition.
@@ -115,8 +116,8 @@ export default function AdminPermissionsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ permission, purpose, grants }) => {
-              const scope = scopeBadge(grants);
+            {rows.map(({ permission, purpose, grantedRoles }) => {
+              const scope = scopeBadge(grantedRoles);
               return (
                 <tr key={permission} className="border-b last:border-b-0 hover:bg-muted/30">
                   <td className="px-4 py-2.5">
@@ -129,7 +130,7 @@ export default function AdminPermissionsPage() {
                     </span>
                   </td>
                   {ROLES.map((role) => {
-                    const allowed = grants.includes(role);
+                    const allowed = grantedRoles.includes(role);
                     return (
                       <td key={role} className="px-3 py-2.5 text-center">
                         {allowed ? (
@@ -148,7 +149,7 @@ export default function AdminPermissionsPage() {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        To change this matrix, edit <span className="font-mono">src/lib/permissions.ts</span> — guards,
+        To change this matrix, edit <span className="font-mono">src/lib/auth/permissions.ts</span> — guards,
         ownership rules and this viewer update together. There is deliberately no runtime editor: the
         matrix is code-reviewed like any other security control.
       </p>

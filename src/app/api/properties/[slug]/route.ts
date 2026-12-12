@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
+import { recordPropertyView } from "@/lib/services/view-counter";
 
 export const dynamic = "force-dynamic";
 
@@ -37,9 +38,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
 
     // Fire-and-forget view counter — never blocks or fails the response.
-    db.property
-      .update({ where: { id: property.id }, data: { viewCount: { increment: 1 } } })
-      .catch(() => undefined);
+    void recordPropertyView(property.id);
 
     const psf = property.builtUp > 0 ? Math.round(property.price / property.builtUp) : null;
     return NextResponse.json({ ...property, psf });

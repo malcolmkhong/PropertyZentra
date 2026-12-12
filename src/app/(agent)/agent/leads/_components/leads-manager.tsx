@@ -3,7 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { formatDateTime, labelize } from "@/lib/format";
+import { formatDateTime } from "@/lib/core/format";
+import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Loader2, Pencil, Plus, Trash2, UsersRound } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/core/utils";
+import { LEAD_STATUS_BADGE } from "@/lib/core/status-badges";
+import { AI_CHAT_LEAD_SOURCE, LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STATUSES, leadStatusLabel } from "@/lib/services/lead-status";
 
 type Lead = {
   id: string;
@@ -36,24 +39,6 @@ type Lead = {
   updatedAt: Date | string;
 };
 
-const TABS = ["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"] as const;
-const SOURCES = ["MANUAL", "WALK_IN", "REFERRAL", "PORTAL", "OTHER"] as const;
-
-const STATUS_BADGE: Record<string, string> = {
-  NEW: "border-bronze-light bg-bronze-100 text-bronze-dark",
-  CONTACTED: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  QUALIFIED: "border-transparent bg-charcoal text-white",
-  CONVERTED: "border-transparent bg-emerald-700 text-white",
-  LOST: "border-transparent bg-muted text-muted-foreground",
-};
-
-const SOURCE_LABEL: Record<string, string> = {
-  MANUAL: "Manual entry",
-  WALK_IN: "Walk-in",
-  REFERRAL: "Referral",
-  PORTAL: "Portal",
-  OTHER: "Other",
-};
 
 type FormState = {
   name: string;
@@ -70,7 +55,7 @@ const EMPTY_FORM: FormState = { name: "", email: "", phone: "", source: "MANUAL"
 export function LeadsManager({ leads }: { leads: Lead[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [tab, setTab] = useState<(typeof TABS)[number] | "ALL">("ALL");
+  const [tab, setTab] = useState<(typeof LEAD_STATUSES)[number] | "ALL">("ALL");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Lead | null>(null);
@@ -81,12 +66,12 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { ALL: leads.length };
-    for (const l of leads) c[l.status] = (c[l.status] ?? 0) + 1;
-    return c;
+    const countByStatus: Record<string, number> = { ALL: leads.length };
+    for (const lead of leads) countByStatus[lead.status] = (countByStatus[lead.status] ?? 0) + 1;
+    return countByStatus;
   }, [leads]);
 
-  const filtered = useMemo(() => (tab === "ALL" ? leads : leads.filter((l) => l.status === tab)), [leads, tab]);
+  const filtered = useMemo(() => (tab === "ALL" ? leads : leads.filter((lead) => lead.status === tab)), [leads, tab]);
 
   function openCreate() {
     setForm(EMPTY_FORM);
@@ -124,16 +109,17 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
     setBusy(true);
     setFormError(null);
     const isEdit = !!editTarget;
-    const res = await fetch(isEdit ? `/api/agent/leads/${editTarget!.id}` : "/api/agent/leads", {
-      method: isEdit ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json().catch(() => null);
-    setBusy(false);
-    if (!res.ok) {
-      setFormError(data?.error || "Something went wrong. Please try again.");
+    try {
+      await apiJson(
+        isEdit ? `/api/agent/leads/${editTarget.id}` : "/api/agent/leads",
+        { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(form) },
+        "Something went wrong. Please try again."
+      );
+    } catch (error) {
+      setFormError(apiErrorMessage(error, "Something went wrong. Please try again."));
       return;
+    } finally {
+      setBusy(false);
     }
     toast.success(isEdit ? "Lead updated" : "Lead created");
     setCreateOpen(false);
@@ -143,30 +129,28 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
 
   async function quickStatus(lead: Lead, status: string) {
     setBusyId(lead.id);
-    const res = await fetch(`/api/agent/leads/${lead.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const data = await res.json().catch(() => null);
-    setBusyId(null);
-    if (!res.ok) {
-      toast.error(data?.error || "Could not update the lead.");
+    try {
+      await apiJson(`/api/agent/leads/${lead.id}`, { method: "PATCH", body: JSON.stringify({ status }) }, "Could not update the lead.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not update the lead."));
       return;
+    } finally {
+      setBusyId(null);
     }
-    toast.success(`Lead moved to ${labelize(status).toLowerCase()}`);
+    toast.success(`Lead moved to ${leadStatusLabel(status).toLowerCase()}`);
     startTransition(() => router.refresh());
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
     setBusy(true);
-    const res = await fetch(`/api/agent/leads/${deleteTarget.id}`, { method: "DELETE" });
-    setBusy(false);
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      toast.error(data?.error || "Could not delete the lead.");
+    try {
+      await apiJson(`/api/agent/leads/${deleteTarget.id}`, { method: "DELETE" }, "Could not delete the lead.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not delete the lead."));
       return;
+    } finally {
+      setBusy(false);
     }
     toast.success("Lead deleted");
     setDeleteTarget(null);
@@ -189,23 +173,23 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter leads by status">
-        {(["ALL", ...TABS] as const).map((t) => (
+        {(["ALL", ...LEAD_STATUSES] as const).map((statusTab) => (
           <button
-            key={t}
+            key={statusTab}
             type="button"
             role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
+            aria-selected={tab === statusTab}
+            onClick={() => setTab(statusTab)}
             className={cn(
               "flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              tab === t
+              tab === statusTab
                 ? "border-bronze bg-bronze text-white"
                 : "border-border bg-muted/50 text-muted-foreground hover:text-foreground",
             )}
           >
-            {t === "ALL" ? "All" : labelize(t)}
-            <span className={cn("rounded-full px-1.5 text-[10px]", tab === t ? "bg-white/20" : "bg-muted")}>
-              {counts[t] ?? 0}
+            {statusTab === "ALL" ? "All" : leadStatusLabel(statusTab)}
+            <span className={cn("rounded-full px-1.5 text-[10px]", tab === statusTab ? "bg-white/20" : "bg-muted")}>
+              {counts[statusTab] ?? 0}
             </span>
           </button>
         ))}
@@ -243,31 +227,31 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
                     {lead.phone && <p className="text-xs text-muted-foreground">{lead.phone}</p>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                    {SOURCE_LABEL[lead.source] ?? lead.source}
+                    {LEAD_SOURCE_LABELS[lead.source] ?? lead.source}
                   </TableCell>
-                  <TableCell className="max-w-[280px] text-sm">
+                  <TableCell className="min-w-[220px] max-w-[320px] whitespace-normal break-words text-sm">
                     {lead.interest && <p className="text-foreground/90">{lead.interest}</p>}
                     {lead.notes && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{lead.notes}</p>}
                     {!lead.interest && !lead.notes && <span className="text-xs text-muted-foreground">—</span>}
                   </TableCell>
                   <TableCell>
-                    <Select value={lead.status} onValueChange={(v) => quickStatus(lead, v)} disabled={busyId === lead.id}>
+                    <Select value={lead.status} onValueChange={(status) => quickStatus(lead, status)} disabled={busyId === lead.id}>
                       <SelectTrigger className="h-8 w-[135px] text-xs" aria-label={`Status for ${lead.name}`}>
                         <span className="flex items-center gap-1.5">
                           {busyId === lead.id ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           ) : (
-                            <Badge variant="outline" className={cn("px-1.5 py-0 text-[10px]", STATUS_BADGE[lead.status])}>
-                              {labelize(lead.status)}
+                            <Badge variant="outline" className={cn("px-1.5 py-0 text-[10px]", LEAD_STATUS_BADGE[lead.status])}>
+                              {leadStatusLabel(lead.status)}
                             </Badge>
                           )}
                         </span>
-                        <SelectContent>
-                          {TABS.map((s) => (
-                            <SelectItem key={s} value={s} textValue={labelize(s)}>{labelize(s)}</SelectItem>
-                          ))}
-                        </SelectContent>
                       </SelectTrigger>
+                      <SelectContent>
+                        {LEAD_STATUSES.map((status) => (
+                          <SelectItem key={status} value={status} textValue={leadStatusLabel(status)}>{leadStatusLabel(status)}</SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground" title={String(lead.updatedAt)}>
@@ -309,37 +293,37 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
           <div className="grid gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="lead-name">Name *</Label>
-              <Input id="lead-name" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. Ahmad Zulkifli" />
+              <Input id="lead-name" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Ahmad Zulkifli" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="lead-email">Email</Label>
-                <Input id="lead-email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="optional" />
+                <Input id="lead-email" type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="optional" />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="lead-phone">Phone</Label>
-                <Input id="lead-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="optional" />
+                <Input id="lead-phone" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} placeholder="optional" />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="lead-source">Source</Label>
-                <Select value={form.source} onValueChange={(v) => setForm((f) => ({ ...f, source: v }))}>
+                <Select value={form.source} onValueChange={(value) => setForm((current) => ({ ...current, source: value }))}>
                   <SelectTrigger id="lead-source" aria-label="Lead source"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {SOURCES.map((s) => (
-                      <SelectItem key={s} value={s} textValue={SOURCE_LABEL[s]}>{SOURCE_LABEL[s]}</SelectItem>
+                    {(form.source === AI_CHAT_LEAD_SOURCE ? [...LEAD_SOURCES, AI_CHAT_LEAD_SOURCE] : LEAD_SOURCES).map((source) => (
+                      <SelectItem key={source} value={source} textValue={LEAD_SOURCE_LABELS[source]}>{LEAD_SOURCE_LABELS[source]}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="lead-status">Status</Label>
-                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
+                <Select value={form.status} onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}>
                   <SelectTrigger id="lead-status" aria-label="Lead status"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {TABS.map((s) => (
-                      <SelectItem key={s} value={s} textValue={labelize(s)}>{labelize(s)}</SelectItem>
+                    {LEAD_STATUSES.map((status) => (
+                      <SelectItem key={status} value={status} textValue={leadStatusLabel(status)}>{leadStatusLabel(status)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -347,11 +331,11 @@ export function LeadsManager({ leads }: { leads: Lead[] }) {
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="lead-interest">Looking for</Label>
-              <Input id="lead-interest" value={form.interest} onChange={(e) => setForm((f) => ({ ...f, interest: e.target.value }))} placeholder="e.g. 3-bedroom condo in Mont Kiara, RM 700k budget" />
+              <Input id="lead-interest" value={form.interest} onChange={(event) => setForm((current) => ({ ...current, interest: event.target.value }))} placeholder="e.g. 3-bedroom condo in Mont Kiara, RM 700k budget" />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="lead-notes">Follow-up notes</Label>
-              <Textarea id="lead-notes" rows={3} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Call back Thursday; prefers WhatsApp…" />
+              <Textarea id="lead-notes" rows={3} value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Call back Thursday; prefers WhatsApp…" />
             </div>
             {formError && <p className="text-xs text-destructive" role="alert">{formError}</p>}
           </div>

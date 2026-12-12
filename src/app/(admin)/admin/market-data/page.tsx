@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Info } from "lucide-react";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 import { MarketDataManager } from "./_components/market-data-manager";
 import type { MarketDataListItem } from "./_components/market-data-manager";
+import { PAGE_SIZE } from "./_components/market-data-manager/market-data-types";
 
 export const metadata: Metadata = {
   title: "Market Data",
@@ -10,28 +11,26 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminMarketDataPage() {
-  const pageSize = 20;
-
   const [rows, total] = await Promise.all([
     db.marketStatistic.findMany({
       orderBy: [{ period: "desc" }, { scope: "asc" }],
-      take: pageSize,
+      take: PAGE_SIZE,
     }),
     db.marketStatistic.count(),
   ]);
 
-  const items: MarketDataListItem[] = rows.map((r) => ({
-    id: r.id,
-    period: r.period,
-    scope: r.scope,
-    scopeValue: r.scopeValue,
-    medianPrice: r.medianPrice,
-    medianPsf: r.medianPsf,
-    volume: r.volume,
-    yoyChange: r.yoyChange,
-    source: r.source,
-    verified: r.verified,
-    updatedAt: r.updatedAt.toISOString(),
+  const items: MarketDataListItem[] = rows.map((statistic) => ({
+    id: statistic.id,
+    period: statistic.period,
+    scope: statistic.scope,
+    scopeValue: statistic.scopeValue,
+    medianPrice: statistic.medianPrice,
+    medianPsf: statistic.medianPsf,
+    volume: statistic.volume,
+    yoyChange: statistic.yoyChange,
+    source: statistic.source,
+    verified: statistic.verified,
+    updatedAt: statistic.updatedAt.toISOString(),
   }));
 
   return (

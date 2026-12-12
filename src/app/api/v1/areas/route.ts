@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readPagination } from "@/lib/core/pagination";
 import { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db } from "@/lib/core/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const q = sp.get("q")?.trim();
     const state = sp.get("state")?.trim();
-    const page = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number.parseInt(sp.get("pageSize") || "50", 10) || 50));
+    const { page, pageSize, skip } = readPagination(sp, { defaultPageSize: 50, maxPageSize: 100 });
 
     const where: Prisma.AreaWhereInput = {};
     if (state) where.state = state;
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
       db.area.findMany({
         where,
         orderBy: [{ state: "asc" }, { name: "asc" }],
-        skip: (page - 1) * pageSize,
+        skip,
         take: pageSize,
         select: {
           slug: true,

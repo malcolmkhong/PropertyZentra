@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { requireAdminFresh } from "@/lib/session";
+import { db } from "@/lib/core/db";
+import { requireAdminFresh } from "@/lib/auth/server/session";
+import { parseObj } from "@/lib/core/format";
 
 export const dynamic = "force-dynamic";
 
@@ -10,11 +11,18 @@ export async function GET() {
   if (error) return error;
   try {
     const rows = await db.aiUsageLog.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
+    // credits charged for a chat reply are written on its completions' rows (meta.creditsSen)
+    const creditsOf = (meta: string | null) => {
+      const sen = parseObj<{ creditsSen?: unknown }>(meta, {}).creditsSen;
+      return typeof sen === "number" ? sen : null;
+    };
 
     const totals = rows.reduce(
       (acc, r) => {
         acc.requests += 1;
+        // a call the user stopped (CANCELLED) is neither a success nor an error (NEW7)
         if (r.status === "SUCCESS") acc.success += 1;
+        else if (r.status === "CANCELLED") acc.cancelled += 1;
         else acc.errors += 1;
         acc.promptTokens += r.promptTokens ?? 0;
         acc.completionTokens += r.completionTokens ?? 0;
@@ -22,9 +30,10 @@ export async function GET() {
           acc.pricedRequests += 1;
           acc.costUsd += r.costUsd;
         }
+        acc.creditsSen += creditsOf(r.meta) ?? 0;
         return acc;
       },
-      { requests: 0, success: 0, errors: 0, promptTokens: 0, completionTokens: 0, costUsd: 0, pricedRequests: 0 },
+      { requests: 0, success: 0, errors: 0, cancelled: 0, promptTokens: 0, completionTokens: 0, costUsd: 0, pricedRequests: 0, creditsSen: 0 },
     );
 
     const byProviderMap = new Map<string, { providerId: string; providerLabel: string; requests: number; totalTokens: number; costUsd: number; errors: number }>();
@@ -53,6 +62,7 @@ export async function GET() {
       networkEnabled: r.networkEnabled,
       durationMs: r.durationMs,
       errorMessage: r.errorMessage,
+      creditsSen: creditsOf(r.meta),
       createdAt: r.createdAt.toISOString(),
     }));
 

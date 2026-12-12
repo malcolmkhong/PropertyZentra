@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, Clock3, Eye } from "lucide-react";
+import { BookOpen, Clock3 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/core/format";
 
 export type ArticleCardData = {
   id: string;
@@ -13,7 +13,6 @@ export type ArticleCardData = {
   category: string;
   author: string;
   readingMinutes: number | null;
-  views: number;
   publishedAt: Date | null;
 };
 
@@ -59,11 +58,7 @@ export function ArticleCard({ item }: { item: ArticleCardData }) {
           <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Clock3 className="h-3.5 w-3.5 text-bronze" />
-              {item.readingMinutes ?? Math.max(3, Math.round(item.excerpt.split(/\s+/).length / 200))} min read
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5" />
-              {item.views.toLocaleString("en-MY")} views
+              {item.readingMinutes ?? 3} min read
             </span>
           </div>
         </div>

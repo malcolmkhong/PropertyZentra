@@ -10,10 +10,10 @@ async function resolveBase(): Promise<string> {
   const envBase = process.env.NEXT_PUBLIC_APP_URL;
   if (envBase) return envBase.replace(/\/$/, "");
   try {
-    const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host");
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    if (host) return `${proto}://${host}`;
+    const requestHeaders = await headers();
+    const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+    const protocol = requestHeaders.get("x-forwarded-proto") ?? "https";
+    if (host) return `${protocol}://${host}`;
   } catch {
     // headers() unavailable (static generation pass) — fall through
   }
@@ -21,7 +21,7 @@ async function resolveBase(): Promise<string> {
 }
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const BASE = await resolveBase();
+  const baseUrl = await resolveBase();
   return {
     rules: [
       {
@@ -30,6 +30,6 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         disallow: ["/admin", "/account", "/api"],
       },
     ],
-    sitemap: `${BASE}/sitemap.xml`,
+    sitemap: `${baseUrl}/sitemap.xml`,
   };
 }

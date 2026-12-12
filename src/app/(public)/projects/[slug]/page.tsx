@@ -3,21 +3,24 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Building2, MapPin, ReceiptText, SearchX } from "lucide-react";
-import { db } from "@/lib/db";
-import { parseList, formatRM, formatPsfShort, labelize, TENURE_LABELS } from "@/lib/format";
+import { db } from "@/lib/core/db";
+import { parseList, formatRM, formatPsfShort, formatPeriod, labelize, TENURE_LABELS } from "@/lib/core/format";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PropertyCard, type PropertyCardData } from "@/components/property/property-card";
+import { PropertyCard } from "@/components/property/property-card";
 import type { MapMarker } from "@/components/map/map-view";
+import { amenityMarkers, type AmenityItem } from "@/components/map/amenity-markers";
+import { MapCard } from "@/components/map/map-card";
+import { MapLegend } from "@/components/map/map-legend";
+import type { MarkerKind } from "@/components/map/marker-kinds";
+import { MedianPsfTrendChart, type MedianPsfPoint } from "@/components/public/median-psf-trend-chart";
+import { TransactionTable } from "@/components/public/transaction-table";
+import { toPropertyCardData } from "@/components/public/property-card-data";
 import { ProjectCard } from "../_components/project-card";
-import { amenityMarkers, type AmenityItem } from "./_components/amenity-markers";
 import { BuildingViewer } from "./_components/building-viewer";
-import { AreaTrendChart, type TrendPoint } from "./_components/area-trend-chart";
-import { ProjectMapIsland } from "./_components/project-map-island";
-import { TransactionTable } from "./_components/transaction-table";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -33,19 +36,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function periodLabel(period: string): string {
-  const [y, m] = period.split("-");
-  const idx = parseInt(m ?? "", 10) - 1;
-  return `${MONTHS[idx] ?? m ?? ""} ${(y ?? "").slice(2)}`;
-}
-
-const MAP_LEGEND: { kind: NonNullable<MapMarker["kind"]>; label: string; color: string }[] = [
-  { kind: "property", label: "Building", color: "#A88B63" },
-  { kind: "transit", label: "Transit", color: "#3C454D" },
-  { kind: "shopping", label: "Shopping", color: "#6D747B" },
-  { kind: "healthcare", label: "Healthcare", color: "#B42318" },
+const MAP_LEGEND: { kind: MarkerKind; label: string }[] = [
+  { kind: "property", label: "Building" },
+  { kind: "transit", label: "Transit" },
+  { kind: "shopping", label: "Shopping" },
+  { kind: "healthcare", label: "Healthcare" },
 ];
 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -54,7 +49,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!project) notFound();
   const area = project.area;
 
-  const [listings, projectTx, projectTxCount, areaTx, stats, similar] = await Promise.all([
+  const [listings, projectTransactions, projectTransactionCount, areaTransactions, stats, similarProjects] = await Promise.all([
     db.property.findMany({
       where: { projectId: project.id, status: "ACTIVE" },
       orderBy: { postedAt: "desc" },
@@ -75,7 +70,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       : Promise.resolve([]),
   ]);
 
-  const statPoints: TrendPoint[] = stats.slice(-12).map((s) => ({ label: periodLabel(s.period), psf: s.medianPsf }));
+  const trendPoints: MedianPsfPoint[] = stats
+    .slice(-12)
+    .map((stat) => ({ label: formatPeriod(stat.period, { short: true }), psf: stat.medianPsf }));
 
   const facilities = parseList<string>(project.facilities);
 
@@ -86,7 +83,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         ? { lat: area.latitude, lng: area.longitude }
         : null;
 
-  const amenitySubset: MapMarker[] =
+  const nearbyAmenityMarkers: MapMarker[] =
     area && position
       ? amenityMarkers(position, [
           { kind: "transit", items: parseList<AmenityItem>(area.transit) },
@@ -96,31 +93,12 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       : [];
 
   const locationMarkers: MapMarker[] = position
-    ? [{ lat: position.lat, lng: position.lng, label: project.name, kind: "property" }, ...amenitySubset]
+    ? [{ lat: position.lat, lng: position.lng, label: project.name, kind: "property" }, ...nearbyAmenityMarkers]
     : [];
 
-  const listingCards: PropertyCardData[] = listings.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    title: p.title,
-    price: p.price,
-    originalPrice: p.originalPrice,
-    psf: p.builtUp > 0 ? p.price / p.builtUp : undefined,
-    listingType: p.listingType,
-    propertyType: p.propertyType,
-    tenure: p.tenure,
-    bedrooms: p.bedrooms,
-    bathrooms: p.bathrooms,
-    carParks: p.carParks,
-    builtUp: p.builtUp,
-    address: p.address,
-    images: p.images,
-    featured: p.featured,
-    verification: p.verification,
-    status: p.status,
-    areaName: area?.name ?? null,
-    projectName: project.name,
-  }));
+  const listingCards = listings.map((listing) =>
+    toPropertyCardData(listing, { areaName: area?.name ?? null, projectName: project.name })
+  );
 
   const facts: { label: string; value: string; sub?: string }[] = [
     { label: "Developer", value: project.developer },
@@ -134,7 +112,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       value: project.maintenanceFee != null ? `RM ${project.maintenanceFee.toFixed(2)} psf/month` : "—",
       sub:
         project.maintenanceFee != null
-          ? `RM ${Math.round(project.maintenanceFee * 1000).toLocaleString("en-MY")} / month for 1,000 sqft`
+          ? `${formatRM(project.maintenanceFee * 1000)} / month for 1,000 sqft`
           : undefined,
     },
     { label: "Median psf", value: formatPsfShort(project.medianPsf) },
@@ -191,11 +169,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       {/* facts grid + description */}
       <div className="mx-auto w-full max-w-7xl px-4 py-8 lg:px-8">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {facts.map((f) => (
-            <div key={f.label} className="rounded-lg border bg-card p-4 shadow-sm">
-              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{f.label}</dt>
-              <dd className="mt-1.5 font-medium text-foreground">{f.value}</dd>
-              {f.sub && <p className="mt-1 text-xs text-muted-foreground">{f.sub}</p>}
+          {facts.map((fact) => (
+            <div key={fact.label} className="rounded-lg border bg-card p-4 shadow-sm">
+              <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{fact.label}</dt>
+              <dd className="mt-1.5 font-medium text-foreground">{fact.value}</dd>
+              {fact.sub && <p className="mt-1 text-xs text-muted-foreground">{fact.sub}</p>}
             </div>
           ))}
           <div className="rounded-lg border bg-card p-4 shadow-sm">
@@ -231,9 +209,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       <Section title="Facilities" description="Facilities recorded for this building in the RumahIQ directory.">
         {facilities.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {facilities.map((f) => (
-              <Badge key={f} variant="secondary" className="rounded-full px-3 py-1 font-normal">
-                {f}
+            {facilities.map((facility) => (
+              <Badge key={facility} variant="secondary" className="rounded-full px-3 py-1 font-normal">
+                {facility}
               </Badge>
             ))}
           </div>
@@ -247,8 +225,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         title="Market trend"
         description={area ? `Area-level median psf trend for ${area.name}, last 12 periods.` : undefined}
       >
-        {area && statPoints.length > 0 ? (
-          <AreaTrendChart points={statPoints} areaName={area.name} />
+        {area && trendPoints.length > 0 ? (
+          <MedianPsfTrendChart points={trendPoints} title={`Median psf — ${area.name}`} />
         ) : (
           <EmptyState
             icon={ReceiptText}
@@ -270,8 +248,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       >
         {listingCards.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {listingCards.map((p) => (
-              <PropertyCard key={p.id} property={p} />
+            {listingCards.map((card) => (
+              <PropertyCard key={card.id} property={card} />
             ))}
           </div>
         ) : (
@@ -292,26 +270,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       <Section
         title="Recent transactions"
         description={
-          projectTxCount > 0
-            ? `Showing ${Math.min(10, projectTxCount)} of ${projectTxCount.toLocaleString("en-MY")} building-level records, latest first.`
+          projectTransactionCount > 0
+            ? `Showing ${Math.min(10, projectTransactionCount)} of ${projectTransactionCount.toLocaleString("en-MY")} building-level records, latest first.`
             : area
               ? `No building-level records yet — showing the latest transactions in ${area.name} instead.`
               : undefined
         }
       >
-        {projectTx.length > 0 ? (
+        {projectTransactions.length > 0 ? (
           <>
-            <TransactionTable
-              rows={projectTx.map((t) => ({
-                id: t.id,
-                date: t.date,
-                price: t.price,
-                psf: t.psf,
-                size: t.size,
-                propertyType: t.propertyType,
-                isSample: t.isSample,
-              }))}
-            />
+            <TransactionTable rows={projectTransactions} />
             <p className="mt-3 text-xs text-muted-foreground">
               Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
             </p>
@@ -324,22 +292,12 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               description="NAPIC records are not tagged to this building yet. The latest transactions nearby are shown below."
               className="py-8"
             />
-            {areaTx.length > 0 && (
+            {areaTransactions.length > 0 && (
               <div className="mt-6">
                 <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                   Nearby area transactions{area ? ` — ${area.name}` : ""}
                 </h3>
-                <TransactionTable
-                  rows={areaTx.map((t) => ({
-                    id: t.id,
-                    date: t.date,
-                    price: t.price,
-                    psf: t.psf,
-                    size: t.size,
-                    propertyType: t.propertyType,
-                    isSample: t.isSample,
-                  }))}
-                />
+                <TransactionTable rows={areaTransactions} />
                 <p className="mt-3 text-xs text-muted-foreground">
                   Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
                 </p>
@@ -355,18 +313,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           title="Location"
           description={area ? `${area.name}, ${area.city}, ${area.state}.` : undefined}
         >
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {MAP_LEGEND.map((l) => (
-              <span
-                key={l.kind}
-                className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground"
-              >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} aria-hidden />
-                {l.label}
-              </span>
-            ))}
-          </div>
-          <ProjectMapIsland markers={locationMarkers} center={[position.lng, position.lat]} zoom={15} height={380} />
+          <MapLegend items={MAP_LEGEND} />
+          <MapCard markers={locationMarkers} center={[position.lng, position.lat]} zoom={15} height={380} />
           <p className="mt-2 text-xs text-muted-foreground">
             Amenity markers are indicative, plotted at their approximate recorded distance from the building.
           </p>
@@ -374,30 +322,14 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       )}
 
       {/* similar buildings */}
-      {similar.length > 0 && (
+      {similarProjects.length > 0 && (
         <Section
           title="Similar buildings"
           description={area ? `Other residential buildings in ${area.name}.` : undefined}
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {similar.map((p) => (
-              <ProjectCard
-                key={p.id}
-                project={{
-                  id: p.id,
-                  slug: p.slug,
-                  name: p.name,
-                  developer: p.developer,
-                  type: p.type,
-                  tenure: p.tenure,
-                  areaName: area?.name ?? null,
-                  image: p.image,
-                  completionYear: p.completionYear,
-                  medianPsf: p.medianPsf,
-                  floors: p.floors,
-                  verified: p.verified,
-                }}
-              />
+            {similarProjects.map((similarProject) => (
+              <ProjectCard key={similarProject.id} project={{ ...similarProject, areaName: area?.name ?? null }} />
             ))}
           </div>
         </Section>

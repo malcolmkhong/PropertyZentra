@@ -1,0 +1,352 @@
+{
+  "tool": "market_stats_get",
+  "args": {
+    "scope": "AREA",
+    "limit": 20
+  },
+  "role": "ADMIN",
+  "result": {
+    "summary": "Market statistics (Area, latest period of each series), sorted by scope (national, state, area, property type), then name: all 16 record(s). Data available: Dec 2025 – Nov 2026.\n1. Area Ampang (ampang), Nov 2026 (2026-11): median RM 440,000, RM 449 psf, 20 transaction(s), source NAPIC (sample) · id cmx2s24mj00k3rjhako0fuufk\n2. Area Bangsar (bangsar), Nov 2026 (2026-11): median RM 861,500, RM 879 psf, 26 transaction(s), source NAPIC (sample) · id cmx2s24jx00hrrjhau4ate2nr\n3. Area Cheras (cheras), Nov 2026 (2026-11): median RM 418,500, RM 427 psf, 39 transaction(s), source NAPIC (sample) · id cmx2s24m800jrrjhaegolydvx\n4. Area Cyberjaya (cyberjaya), Nov 2026 (2026-11): median RM 375,000, RM 383 psf, 21 transaction(s), source NAPIC (sample) · id cmx2s24no00krrjhad7k51htg\n5. Area Damansara Heights (damansara-heights), Nov 2026 (2026-11): median RM 1,003,500, RM 1024 psf, 14 transaction(s), source NAPIC (sample) · id cmx2s24ko00i3rjhaiy5v667a\n6. Area Damansara Utama (damansara-utama), Nov 2026 (2026-11): median RM 615,500, RM 628 psf, 25 transaction(s), source NAPIC (sample) · id cmx2s24lb00irrjhap8r23dc6\n7. Area Kajang (kajang), Nov 2026 (2026-11): median RM 343,500, RM 350 psf, 21 transaction(s), source NAPIC (sample) · id cmx2s24o100l3rjhadmab9i8h\n8. Area KLCC (klcc), Nov 2026 (2026-11): median RM 1,073,500, RM 1095 psf, 26 transaction(s), source NAPIC (sample) · id cmx2s24j900h3rjhag19ychfb\n9. Area Mont Kiara (mont-kiara), Nov 2026 (2026-11): median RM 752,000, RM 767 psf, 44 transaction(s), source NAPIC (sample) · id cmx2s24jm00hfrjhaa48iafke\n10. Area Old Klang Road (old-klang-road), Nov 2026 (2026-11): median RM 499,000, RM 509 psf, 20 transaction(s), source NAPIC (sample) · id cmx2s24p000m3rjhasw0udh4o\n11. Area Petaling Jaya (petaling-jaya), Nov 2026 (2026-11): median RM 600,000, RM 612 psf, 38 transaction(s), source NAPIC (sample) · id cmx2s24l000ifrjhapgfqojpk\n12. Area Puchong (puchong), Nov 2026 (2026-11): median RM 410,000, RM 418 psf, 28 transaction(s), source NAPIC (sample) · id cmx2s24mv00kfrjhassrwo8we\n13. Area Seri Kembangan (seri-kembangan), Nov 2026 (2026-11): median RM 413,500, RM 422 psf, 24 transaction(s), source NAPIC (sample) · id cmx2s24od00lfrjhajz3ikcmj\n14. Area Setapak (setapak), Nov 2026 (2026-11): median RM 388,000, RM 396 psf, 19 transaction(s), source NAPIC (sample) · id cmx2s24oo00lrrjhaj72tfpy1\n15. Area Shah Alam (shah-alam), Nov 2026 (2026-11): median RM 324,500, RM 331 psf, 38 transaction(s), source NAPIC (sample) · id cmx2s24lx00jfrjha4fzx7r5b\n16. Area Subang Jaya (subang-jaya), Nov 2026 (2026-11): median RM 462,000, RM 472 psf, 32 transaction(s), source NAPIC (sample) · id cmx2s24lm00j3rjhadqovek5g",
+    "table": {
+      "columns": [
+        "Scope",
+        "Name",
+        "Period",
+        "Median",
+        "PSF",
+        "Volume"
+      ],
+      "rows": [
+        [
+          "Area",
+          "Ampang",
+          "Nov 2026",
+          "RM 440,000",
+          449,
+          20
+        ],
+        [
+          "Area",
+          "Bangsar",
+          "Nov 2026",
+          "RM 861,500",
+          879,
+          26
+        ],
+        [
+          "Area",
+          "Cheras",
+          "Nov 2026",
+          "RM 418,500",
+          427,
+          39
+        ],
+        [
+          "Area",
+          "Cyberjaya",
+          "Nov 2026",
+          "RM 375,000",
+          383,
+          21
+        ],
+        [
+          "Area",
+          "Damansara Heights",
+          "Nov 2026",
+          "RM 1,003,500",
+          1024,
+          14
+        ],
+        [
+          "Area",
+          "Damansara Utama",
+          "Nov 2026",
+          "RM 615,500",
+          628,
+          25
+        ],
+        [
+          "Area",
+          "Kajang",
+          "Nov 2026",
+          "RM 343,500",
+          350,
+          21
+        ],
+        [
+          "Area",
+          "KLCC",
+          "Nov 2026",
+          "RM 1,073,500",
+          1095,
+          26
+        ],
+        [
+          "Area",
+          "Mont Kiara",
+          "Nov 2026",
+          "RM 752,000",
+          767,
+          44
+        ],
+        [
+          "Area",
+          "Old Klang Road",
+          "Nov 2026",
+          "RM 499,000",
+          509,
+          20
+        ],
+        [
+          "Area",
+          "Petaling Jaya",
+          "Nov 2026",
+          "RM 600,000",
+          612,
+          38
+        ],
+        [
+          "Area",
+          "Puchong",
+          "Nov 2026",
+          "RM 410,000",
+          418,
+          28
+        ],
+        [
+          "Area",
+          "Seri Kembangan",
+          "Nov 2026",
+          "RM 413,500",
+          422,
+          24
+        ],
+        [
+          "Area",
+          "Setapak",
+          "Nov 2026",
+          "RM 388,000",
+          396,
+          19
+        ],
+        [
+          "Area",
+          "Shah Alam",
+          "Nov 2026",
+          "RM 324,500",
+          331,
+          38
+        ],
+        [
+          "Area",
+          "Subang Jaya",
+          "Nov 2026",
+          "RM 462,000",
+          472,
+          32
+        ]
+      ]
+    },
+    "data": {
+      "kind": "market_series",
+      "sort": "SCOPE",
+      "latest": true,
+      "total": 16,
+      "rows": [
+        {
+          "id": "cmx2s24mj00k3rjhako0fuufk",
+          "scope": "AREA",
+          "scopeValue": "ampang",
+          "name": "Ampang",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 440000,
+          "medianPsf": 449,
+          "volume": 20,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jx00hrrjhau4ate2nr",
+          "scope": "AREA",
+          "scopeValue": "bangsar",
+          "name": "Bangsar",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 861500,
+          "medianPsf": 879,
+          "volume": 26,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24m800jrrjhaegolydvx",
+          "scope": "AREA",
+          "scopeValue": "cheras",
+          "name": "Cheras",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 418500,
+          "medianPsf": 427,
+          "volume": 39,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24no00krrjhad7k51htg",
+          "scope": "AREA",
+          "scopeValue": "cyberjaya",
+          "name": "Cyberjaya",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 375000,
+          "medianPsf": 383,
+          "volume": 21,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24ko00i3rjhaiy5v667a",
+          "scope": "AREA",
+          "scopeValue": "damansara-heights",
+          "name": "Damansara Heights",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 1003500,
+          "medianPsf": 1024,
+          "volume": 14,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24lb00irrjhap8r23dc6",
+          "scope": "AREA",
+          "scopeValue": "damansara-utama",
+          "name": "Damansara Utama",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 615500,
+          "medianPsf": 628,
+          "volume": 25,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24o100l3rjhadmab9i8h",
+          "scope": "AREA",
+          "scopeValue": "kajang",
+          "name": "Kajang",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 343500,
+          "medianPsf": 350,
+          "volume": 21,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24j900h3rjhag19ychfb",
+          "scope": "AREA",
+          "scopeValue": "klcc",
+          "name": "KLCC",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 1073500,
+          "medianPsf": 1095,
+          "volume": 26,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24jm00hfrjhaa48iafke",
+          "scope": "AREA",
+          "scopeValue": "mont-kiara",
+          "name": "Mont Kiara",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 752000,
+          "medianPsf": 767,
+          "volume": 44,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24p000m3rjhasw0udh4o",
+          "scope": "AREA",
+          "scopeValue": "old-klang-road",
+          "name": "Old Klang Road",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 499000,
+          "medianPsf": 509,
+          "volume": 20,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24l000ifrjhapgfqojpk",
+          "scope": "AREA",
+          "scopeValue": "petaling-jaya",
+          "name": "Petaling Jaya",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 600000,
+          "medianPsf": 612,
+          "volume": 38,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24mv00kfrjhassrwo8we",
+          "scope": "AREA",
+          "scopeValue": "puchong",
+          "name": "Puchong",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 410000,
+          "medianPsf": 418,
+          "volume": 28,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24od00lfrjhajz3ikcmj",
+          "scope": "AREA",
+          "scopeValue": "seri-kembangan",
+          "name": "Seri Kembangan",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 413500,
+          "medianPsf": 422,
+          "volume": 24,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24oo00lrrjhaj72tfpy1",
+          "scope": "AREA",
+          "scopeValue": "setapak",
+          "name": "Setapak",
+          "state": "Kuala Lumpur",
+          "period": "2026-11",
+          "medianPrice": 388000,
+          "medianPsf": 396,
+          "volume": 19,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24lx00jfrjha4fzx7r5b",
+          "scope": "AREA",
+          "scopeValue": "shah-alam",
+          "name": "Shah Alam",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 324500,
+          "medianPsf": 331,
+          "volume": 38,
+          "yoy": null
+        },
+        {
+          "id": "cmx2s24lm00j3rjhadqovek5g",
+          "scope": "AREA",
+          "scopeValue": "subang-jaya",
+          "name": "Subang Jaya",
+          "state": "Selangor",
+          "period": "2026-11",
+          "medianPrice": 462000,
+          "medianPsf": 472,
+          "volume": 32,
+          "yoy": null
+        }
+      ]
+    },
+    "link": "/market-intelligence"
+  }
+}

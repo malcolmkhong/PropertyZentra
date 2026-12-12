@@ -11,9 +11,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatRM } from "@/lib/format";
-import { loanStampDuty, motStampDuty, spaLegalFees } from "./loan-math";
-import { SliderField } from "./slider-field";
+import { formatRM } from "@/lib/core/format";
+import { loanStampDuty, motStampDuty, spaLegalFees } from "@/components/finance/loan-math";
+import { SliderField } from "@/components/public/slider-field";
 
 /** Stamp duty and legal fee estimator for a Malaysian subsale acquisition. */
 export default function StampLegal() {
