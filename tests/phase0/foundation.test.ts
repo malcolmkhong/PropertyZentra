@@ -14,6 +14,7 @@ import { authMode, betterAuthConfigured } from "@/lib/auth/auth-mode";
 import { importDocument } from "@/features/knowledge-base";
 import { maskMemoryValue, getAdminMemory } from "@/features/memory";
 import { CONSENT_TYPES, getConsents, setConsent } from "@/features/consent";
+import { neonReadiness } from "@/lib/config/neon-readiness";
 import { sourceListSpec } from "@/components/genui/blocks/source-list/spec";
 import { componentSpec } from "@/lib/genui/registry";
 
@@ -72,17 +73,35 @@ describe("admin memory governance", () => {
   });
 });
 
+describe("Neon migration readiness", () => {
+  test("fails closed with local SQLite or missing direct URL", () => {
+    const result = neonReadiness({ DATABASE_URL: "file:../db/custom.db" });
+    expect(result.ready).toBe(false);
+    expect(result.databaseUrl).toBe("sqlite");
+    expect(result.directUrl).toBe("missing");
+  });
+
+  test("passes with pooled and direct Postgres URLs", () => {
+    const result = neonReadiness({
+      DATABASE_URL: "postgresql://u:p@host-pooler.neon.tech/db?sslmode=require",
+      DIRECT_URL: "postgresql://u:p@host.neon.tech/db?sslmode=require",
+    });
+    expect(result.ready).toBe(true);
+    expect(result.nextCommands).toContain("bunx prisma migrate deploy");
+  });
+});
+
 describe("consent governance", () => {
   test("all PDPA consent types are exposed", async () => {
     const consents = await getConsents("u1");
     expect(consents.map((c) => c.consentType)).toEqual([...CONSENT_TYPES]);
-    expect(consents.every((c) => c.status === "MISSING")).toBe(true);
+    expect(consents.every((c) => ["ACTIVE", "WITHDRAWN", "EXPIRED", "MISSING"].includes(c.status))).toBe(true);
   });
 
-  test("consent update fails closed before migration", async () => {
-    const result = await setConsent("u1", "AI_MEMORY", true, "2026-12-13");
-    expect(result.ok).toBe(false);
-    expect(result.error).toContain("not available");
+  test("consent update works against the migrated table", async () => {
+    const result = await setConsent("test-user-consent", "AI_MEMORY", true, "2026-12-13", "test");
+    expect(result.ok).toBe(true);
+    expect(result.consent?.status).toBe("ACTIVE");
   });
 });
 
@@ -116,10 +135,10 @@ describe("knowledge policy and cloud retention contracts", () => {
     expect(componentSpec("source-list")?.id).toBe("source-list");
   });
 
-  test("knowledge import fails closed before migration", async () => {
-    const result = await importDocument({ title: "Test", text: "Long enough approved guidance text.", scope: "MEMBER", actorId: "admin1" });
-    expect(result.ok).toBe(false);
-    expect(result.error).toContain("not available");
+  test("knowledge import works against the migrated table", async () => {
+    const result = await importDocument({ title: "Test migration", text: "Long enough approved guidance text for migration verification.", scope: "MEMBER", actorId: "test-admin" });
+    expect(result.ok).toBe(true);
+    expect(result.chunks).toBeGreaterThan(0);
   });
 
   test("archive key and envelope are role-isolated", () => {

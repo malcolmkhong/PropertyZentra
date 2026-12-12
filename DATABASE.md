@@ -1,6 +1,6 @@
 # Database
 
-SQLite database at `db/custom.db`, schema in `prisma/schema.prisma`. Confirmed target is Neon Postgres via Prisma; migrate before memory/KB/auth expansion. Current schema keeps portable field types so the move is a datasource change plus targeted index/type cleanup.
+Neon Postgres database via Prisma, schema in `prisma/schema.prisma`. `DATABASE_URL` is the pooled Neon URL; `DIRECT_URL` is the direct Neon URL used by Prisma CLI. The database was created with `prisma db push` and seeded on 2026-12-13.
 SQLite has no native JSON/enum/list types, so:
 
 - **Enums are plain `String` columns** with documented value sets (enforced at app level).

@@ -4,7 +4,7 @@
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Neon pooled Postgres URL (`postgresql://...?sslmode=require`) after migration; SQLite file path during local migration window. |
+| `DATABASE_URL` | yes | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
 | `NEXTAUTH_SECRET` | **yes in production** | JWT signing (`openssl rand -base64 32`). Legacy until Better Auth cutover. |
 | `AUTH_MODE` | no | `nextauth` (default/live) or `better-auth` (only after code cutover lands). |
 | `BETTER_AUTH_SECRET` | **yes after cutover** | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
@@ -24,6 +24,24 @@
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for custom providers | AES-256-GCM master key for encrypted provider keys. |
 
 `.env.example` lists every variable without values — copy it to `.env` locally.
+
+## Neon migration readiness
+
+Run before switching the Prisma datasource from SQLite to Postgres:
+
+```bash
+bun run db:neon:check
+```
+
+The command prints readiness only. It never prints secret values. Ready state requires a Postgres `DATABASE_URL` and a direct Postgres `DIRECT_URL`. After provider switch:
+
+```bash
+bunx prisma validate
+bunx prisma generate
+bunx prisma migrate deploy
+```
+
+Keep local SQLite only for development before cutover.
 
 ## Google sign-in
 

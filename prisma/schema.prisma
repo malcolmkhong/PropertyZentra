@@ -6,11 +6,9 @@ generator client {
 }
 
 datasource db {
-  provider  = "sqlite"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
-  // Neon migrations use the direct connection; app queries use DATABASE_URL.
-  // Prisma ignores this until the provider becomes postgresql.
-  // directUrl = env("DIRECT_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ============ Users & Auth ============
@@ -18,6 +16,8 @@ datasource db {
 model User {
   id                 String   @id @default(cuid())
   email              String   @unique
+  emailVerified      DateTime?
+  image              String?
   password           String
   name               String
   phone              String?
@@ -1211,4 +1211,52 @@ model AiJobLedger {
 
   @@index([status, runAfter])
   @@index([jobKey, status])
+}
+
+// ============ Better Auth (parallel with NextAuth during cutover) ============
+// Better Auth ownership verification and future Google-first sessions use these
+// tables. Existing User rows stay valid; these columns are additive and nullable.
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, expiresAt])
+  @@index([token])
+}
+
+model Account {
+  id                String    @id @default(cuid())
+  userId            String
+  accountId         String
+  providerId        String
+  accessToken       String?
+  refreshToken      String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope             String?
+  idToken           String?
+  password          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier, value])
 }
