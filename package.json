@@ -17,8 +17,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:reset": "prisma migrate reset",
-    "db:neon:check": "bun scripts/neon-readiness.ts",
-    "auth:backfill": "bun scripts/backfill-better-auth-accounts.ts"
+    "db:neon:check": "bun scripts/neon-readiness.ts"
   },
   "trustedDependencies": [
     "prisma",

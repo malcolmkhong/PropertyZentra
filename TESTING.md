@@ -96,5 +96,4 @@ Verified 30 Nov (dev runtime + production build):
   (verified `/sitemap.xml` renders with request host; production domain picked up automatically).
 - **Seed hardening** — wipe order now includes `notification`, `appointment`, `inquiryMessage`,
   `lead` (fixed latent FK failures once those tables have rows); 5 demo leads seeded for the demo agent.
-- `bun run lint`, `tsc --noEmit` and `bun run build` (standalone) all pass; suite
-  `scripts/portal-e2e-test.sh`: **52/52 PASS** re-run on the same build.
+- `bun run lint`, `tsc --noEmit` and `bun run build` (standalone) all pass.

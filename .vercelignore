@@ -18,7 +18,6 @@ db/*.db
 db/backups
 
 # Development reports / generated artifacts
-codeatlas.html
 CODEATLAS.md
 CODEATLAS.mmd
 HANDOVER.md

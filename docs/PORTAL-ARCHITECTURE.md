@@ -276,7 +276,7 @@ suspended user → any guarded API: 403 · sign-in: rejected
 
 ## 8. Test Scenarios & Results
 
-Automated suite: `bash scripts/portal-e2e-test.sh` (real HTTP + NextAuth credential sessions + live DB). **Result: 52 passed / 0 failed** (repeatable; rate-limit-aware, resets its demo fixture).
+Current automated verification runs through Bun tests and GitHub Actions. The old shell portal suite was removed from the repository.
 
 | # | Scenario (from the brief) | Verdict |
 |---|---|---|
@@ -343,7 +343,6 @@ src/components/account/account-shell.tsx  Member area shell (same shared menu ca
 src/components/shared/notifications-panel.tsx
 src/app/(public)/property/[slug]/_components/agent-card.tsx   viewing dialog → /api/appointments
 src/app/(public)/agents/_components/agent-data.ts             APPROVED-only directory
-scripts/portal-e2e-test.sh              52-check workflow suite
 ```
 
 **Demo accounts** (after `bun prisma/seed.ts --yes`): `admin@propertyzentra.my / Admin123!`, `sarah.lim@propertyzentra.my / Agent123!`, `user@propertyzentra.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).

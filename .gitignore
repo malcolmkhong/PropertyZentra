@@ -10,8 +10,16 @@ node_modules
 !.yarn/releases
 !.yarn/versions
 
-# testing
+# test output
 /coverage
+/test-results/
+
+# generated local artifacts
+/codeatlas.html
+
+# scratch uploads
+/download/
+/upload/
 
 # next.js
 /.next/

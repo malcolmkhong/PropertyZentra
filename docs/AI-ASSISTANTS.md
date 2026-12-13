@@ -172,7 +172,7 @@ PENDING  --deny (any admin, optional note)---------> REJECTED
 lists / clears only that assistant's chats; `GET /api/ai/chat/sessions/[id]?assistant=` answers 404
 for a chat of another assistant (also in POST `/api/ai/chat` with that `sessionId`). History stays
 readable and clearable while an assistant is switched off; sending is 403 `ASSISTANT_OFF`. Chats
-created before assistants existed were assigned by `scripts/backfill-chat-assistants.ts` (owner's
+created before assistants existed were assigned by a one-off backfill (owner's
 home assistant; their `ChatSession.model` stays empty — nobody had chosen a model).
 
 # Tool policy
