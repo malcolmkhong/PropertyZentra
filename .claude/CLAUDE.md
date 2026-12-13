@@ -1,3 +1,21 @@
+# PropertyZentra AI Constitution
+
+This is the canonical AI instruction file for this project.
+
+Read this file first in every AI session. `AGENTS.md` and root `CLAUDE.md` point here.
+
+Source-of-truth documents:
+- `ARCHITECTURE.md` — system map and module boundaries.
+- `DEPLOYMENT.md` — infrastructure, migrations, CI/CD, secrets.
+- `SECURITY.md` — auth, PDPA, and data handling rules.
+- `docs/CRON-JOB-DECISIONS.md` — dynamic cron decision protocol.
+- `docs/AI-ASSISTANTS.md` — assistant behavior details.
+- `docs/AI-TOOL-COVERAGE.md` — tool coverage.
+
+When a rule changes, update this file and the linked source-of-truth document in the same change.
+
+---
+
 # AI Agents
 
 AI works in two places, both server-side and both through the AI provider runtime

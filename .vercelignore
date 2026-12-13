@@ -22,6 +22,11 @@ CODEATLAS.md
 CODEATLAS.mmd
 HANDOVER.md
 
+# AI agent instructions — repository use only
+.claude
+AGENTS.md
+CLAUDE.md
+
 # Misc
 .git
 *.log

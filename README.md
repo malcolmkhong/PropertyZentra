@@ -79,7 +79,7 @@ Public browsing needs no account. Registration only gates personal features
 | `ARCHITECTURE.md` | System structure and data flow |
 | `DATABASE.md` | Schema, models and relationships |
 | `API.md` | Endpoint contracts |
-| `AI_AGENTS.md` | Agent roles and responsibilities |
+| `.claude/CLAUDE.md` | Agent roles and responsibilities |
 | `AUTOMATION.md` | Workflow engine and scheduler |
 | `DATA_SOURCES.md` | Research sources and access conditions |
 | `SEO_GEO_AEO.md` | Search optimisation strategy |

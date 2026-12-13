@@ -211,4 +211,4 @@ gets one nudge; the call does not run. The gate still decides permission, approv
 6. To show its result as a GenUI block, return an additive raw `data` object (summary unchanged) and
    bind it in a component spec (`docs/AI-GENUI.md`, "How to add a component"); without one, a result
    table still shows as `data-table`.
-7. Document it in `docs/AI-TOOL-COVERAGE.md` and `AI_AGENTS.md` (tool count).
+7. Document it in `docs/AI-TOOL-COVERAGE.md` and `.claude/CLAUDE.md` (tool count).

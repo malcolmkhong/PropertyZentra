@@ -111,7 +111,7 @@ Implement in this order:
 4. Add a real workflow test. Do not add a meaningless unit-only test.
 5. Add or update the Cloudflare Cron schedule only when the handler is live.
 6. Keep `CRON_SECRET` server-side only.
-7. Update `ARCHITECTURE.md`, `AI_AGENTS.md`, and `DEPLOYMENT.md` if the runtime contract changes.
+7. Update `ARCHITECTURE.md`, `.claude/CLAUDE.md`, and `DEPLOYMENT.md` if the runtime contract changes.
 8. Run verification through the normal CI flow.
 
 ## Job definition record

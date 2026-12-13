@@ -78,7 +78,7 @@
 - `src/lib/map/tomtom/` — server-side TomTom access: `server.ts` (key + cache), `services.ts` (traffic flow, incidents, routing, place search), `sanitize.ts` (keeps the key out of proxied JSON).
 - `src/components/three/building-3d.tsx` / `house-3d.tsx` — interactive 3D visualisers.
 - `src/components/property/property-card.tsx` — shared card with save + compare actions.
-- `src/lib/automation/` — `engine.ts` workflow runner (claim, retry, recovery), `copilots/` agent implementations, `research.ts` sources/feeds, `scheduler.ts` (see AI_AGENTS.md).
+- `src/lib/automation/` — `engine.ts` workflow runner (claim, retry, recovery), `copilots/` agent implementations, `research.ts` sources/feeds, `scheduler.ts` (see `.claude/CLAUDE.md`).
 - `src/lib/services/` — business rules shared by the API routes, AI tools and the scheduler (`agents.ts` agent lifecycle and applications, `blog.ts` scheduled publishing, `listings.ts`, `content.ts` (blog + news), `areas.ts`, `projects.ts`, `leads.ts`, `appointments.ts`, `enquiries.ts`, `workflows.ts`, `copilots.ts`, `sources.ts`, `settings.ts`, `profile.ts`, `alerts.ts`, `api-subscriptions.ts`, …). A route and the matching AI tool call the same function — never copy route logic into a tool. Status flows are exported maps (`ENQUIRY_STATUS_FLOW`, `APPOINTMENT_STATUS_FLOW`, `AGENT_STATUS_FLOW`) so the AI preflight checks a move with the same rule.
 - `src/components/genui/blocks/source-list/` — citation chips presented only from `knowledge_search` results. It shows `[S1]` markers, title and version, and has a plain-text fallback.
 - `src/features/consent/` — PDPA consent service for AI memory, product analysis, internal processing, model training and cross-border processing. `/account/consent` lets the owner withdraw consent; `/admin/data/consent` is read-only audit. Both fail closed before migration.
@@ -97,7 +97,7 @@
   `store.ts`), `models.ts`, `billing.ts`, card lifecycle `actions.ts`; engine around them in
   `src/lib/ai/chat-*.ts` (`chat-turn.ts` per request, `chat-engine.ts` tool loop), gate in
   `src/lib/ai/tools/gate.ts`. Credit prices: `src/lib/credits.ts` + `src/lib/ai/providers/credit-pricing.ts`.
-  See `docs/AI-ASSISTANTS.md` and `AI_AGENTS.md`.
+  See `docs/AI-ASSISTANTS.md` and `.claude/CLAUDE.md`.
 - `src/components/chat/` — AI assistant dock on the prompt-kit kit (one root mount, one window per
   assistant); streamed progress, thinking process, cards and kit wiring audit in `docs/AI-CHAT-UI.md`.
 - GenUI (`docs/AI-GENUI.md`): `src/lib/genui/` (contract `types.ts`, React-free `registry.ts`,
