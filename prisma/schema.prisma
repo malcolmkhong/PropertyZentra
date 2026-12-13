@@ -18,7 +18,7 @@ model User {
   email              String   @unique
   emailVerified      DateTime?
   image              String?
-  password           String
+  password           String? // optional: Better Auth social/OAuth users do not use NextAuth passwords
   name               String
   phone              String?
   role               String   @default("USER") // USER | AGENT | ADMIN — single source of truth for portal access
