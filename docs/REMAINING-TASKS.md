@@ -35,6 +35,7 @@ When a task is completed here:
 | Phase 4 — Full admin data governance | mostly done |
 | Phase 5 — Agent and agency memory | not started |
 | Phase 6 — Owner intelligence and evaluation | partial |
+| Phase 7 — R2 archive and restore workstream | not started |
 
 ## Priority order
 
@@ -45,6 +46,23 @@ When a task is completed here:
 5. Build agent/agency memory.
 6. Build evaluation/dataset governance.
 7. Complete legal and policy checks.
+8. Canonicalize environment keys and remove dead key declarations.
+
+## Environment key wiring map
+
+| Phase / area | Keys | Current wiring status | Tracker task |
+|---|---|---|---|
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Read by gateway builder; production routing proof still pending. | R1 |
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_TOKEN` | Wired in OpenAI/Anthropic gateway headers. | R1 |
+| Phase 0.5 — Cloudflare discovery | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Wired in Cloudflare model discovery. | R1, R2 |
+| Phase 0.5 — Gateway config | `CLOUDFLARE_GATEWAY_ID` | Declared but no direct code read. Likely redundant because base URL contains gateway id. Decide keep or remove. | R1, R12 |
+| Phase 0.5 — Model dashboard | `DEFAULT_FAST_MODEL`, `DEFAULT_STRONG_MODEL` | No direct env reads. Defaults are likely DB settings. Decide env or DB canonical. | R2, R12 |
+| Phase 0.5 — Provider keys | `PROVIDER_KEY_ENCRYPTION_SECRET` | Declared but not read. Custom provider encryption not implemented. | R2, R12 |
+| Phase 1–3 — Map config | `MAP_PROVIDER_API_KEY`, `NEXT_PUBLIC_MAP_PROVIDER` | Env keys not read. Code uses admin settings `mapProviderApiKey` and `mapProvider`. | R12 |
+| Phase 4 — Security controls | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Declared/documented only. No Turnstile verification in app. | R4, R12 |
+| Phase 5 — Jobs | `CRON_SECRET` | Route auth wired. No Cloudflare caller or real job registry yet. | R5, R6 |
+| Phase 7 — R2 archive | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ENDPOINT` | Read only by config helper. No upload/restore. | R7 |
+| Phase 7 — R2 archive | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Declared but not read by application code. | R7, R12 |
 
 ---
 
@@ -311,6 +329,43 @@ Reference: old plan file
 - do not update the old plan;
 - if old plan conflicts with code, this tracker wins;
 - if design detail is missing, read old plan section and copy needed detail here.
+
+---
+
+## R12 — Environment key wiring and canonical source
+
+Status: not done  
+Priority: high  
+Reference: environment key audit, Vercel environment variables
+
+### Related phases
+
+- Phase 0.5 — Cloudflare AI Gateway and model dashboard
+- Phase 4 — security controls
+- Phase 5 — cron/job secrets
+- Phase 7 — R2 archive and restore
+
+### Remaining
+
+- decide canonical source for each configured key: Vercel env, admin settings, or Cloudflare secret;
+- remove duplicate declarations from `.env.example`, Vercel, or docs when a key is not read;
+- wire required env keys into actual runtime code, or delete the keys;
+- decide if `CLOUDFLARE_GATEWAY_ID` is redundant when `CLOUDFLARE_AI_GATEWAY_BASE_URL` includes gateway id;
+- decide if `DEFAULT_FAST_MODEL` / `DEFAULT_STRONG_MODEL` are env-driven or DB-setting-driven;
+- wire `PROVIDER_KEY_ENCRYPTION_SECRET` into custom-provider encryption or remove it;
+- align map config: env keys vs admin settings `mapProvider` and `mapProviderApiKey`;
+- wire Turnstile keys into real verification or remove keys and docs;
+- confirm all active server secrets exist in Vercel with correct environment scope;
+- confirm no secret reaches browser bundles or public env;
+- document final key list in `DEPLOYMENT.md`.
+
+### Acceptance
+
+- every configured secret is either used by code or intentionally removed;
+- no duplicate canonical source for one value;
+- no secret in client bundle;
+- no placeholder key left in Vercel that implies a feature is active;
+- `DEPLOYMENT.md` matches actual runtime usage.
 
 ---
 
