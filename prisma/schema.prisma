@@ -16,7 +16,7 @@ datasource db {
 model User {
   id                 String   @id @default(cuid())
   email              String   @unique
-  emailVerified      DateTime?
+  emailVerified      Boolean  @default(false)
   image              String?
   password           String? // optional: Better Auth social/OAuth users do not use NextAuth passwords
   name               String
@@ -717,6 +717,39 @@ model AiUsageLog {
   @@index([assistant, createdAt])
 }
 
+// Daily quota counters for chat turns. One row per user + assistant + Malaysia day.
+model AiQuotaUsage {
+  id               String   @id @default(cuid())
+  userId           String
+  assistant        String   // MEMBER | AGENT | ADMIN
+  dayKey           String   // YYYY-MM-DD in Asia/Kuala_Lumpur
+  tier             String
+  messages         Int      @default(0)
+  toolSteps        Int      @default(0)
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  costUsd          Float    @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, assistant, dayKey])
+  @@index([dayKey, assistant])
+}
+
+// Active/completed turn reservations for concurrency and cost accounting.
+model AiQuotaReservation {
+  id        String    @id @default(cuid())
+  usageId   String
+  sessionId String?
+  status    String    @default("ACTIVE") // ACTIVE | COMPLETED | RELEASED
+  toolSteps Int       @default(0)
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([usageId, status])
+  @@index([status, createdAt])
+}
+
 model Setting {
   key       String   @id
   value     String
@@ -1092,7 +1125,7 @@ model AiDataConsent {
   status        String    @default("ACTIVE")
   policyVersion String
   source        String    @default("settings")
-  grantedAt     DateTime  @default(now())
+  grantedAt     DateTime? @default(now())
   withdrawnAt   DateTime?
   expiresAt     DateTime?
   metadata      String?

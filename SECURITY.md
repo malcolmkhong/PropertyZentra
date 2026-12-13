@@ -2,19 +2,19 @@
 
 ## Authentication & RBAC
 
-- **NextAuth v4** credentials flow with **JWT sessions** (`next-auth.session-token`,
-  HttpOnly). Passwords hashed with **bcrypt (cost 10)** — never stored or logged in plaintext.
-- **Optional Google sign-in** (off unless `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set;
-  `src/lib/auth-google.ts`): no database adapter — only **verified** Google emails are accepted,
-  matched to an existing account by email or used to create a `USER` account (random, unusable
-  password hash). Suspension and portal rules match the password login (`/login/continue`).
-- Roles: `USER` | `AGENT` | `ADMIN`, embedded in the JWT (`token.role`) and exposed on the
-  session. 
+- **Better Auth** owns authentication, database sessions and credentials through the Prisma adapter.
+  Passwords stay bcrypt-compatible (cost 10) and are never stored or logged in plaintext.
+- **Google sign-in is primary** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`):
+  Better Auth social provider, verified Google email, trusted-provider account linking to existing
+  RumahIQ accounts. New verified emails create a normal `USER` account. Email/password remains a
+  development, demo-account and recovery fallback. Portal rules still run at `/login/continue`.
+- Roles: `USER` | `AGENT` | `ADMIN`, stored in the database and re-read by `getFreshUser()` for
+  permission decisions. Cookie-cache values are not the authority for role changes or suspension.
 - **Route guards** — `(account)` layout redirects unauthenticated users to
   `/login?callbackUrl=…`; `(admin)` layout additionally requires `ADMIN` (USER/AGENT are
   redirected to `/account`). Verified in E2E: a USER session hitting `/admin/*` lands on `/account`.
-- **API guards** — every user-feature endpoint calls `requireAnyUser()`; every admin endpoint
-  calls `requireAdmin()` and returns 401/403 JSON before any data access.
+- **API guards** — every user-feature endpoint calls the compatibility guard wrappers in
+  `src/lib/auth/server/session.ts`; every admin endpoint returns 401/403 JSON before any data access.
 
 ## Input validation & injection safety
 

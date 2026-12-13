@@ -216,6 +216,10 @@ export type RunChatTurnInput = {
   siteName?: string;
   /** optional user-provided memory facts, injected after the stable prompt prefix */
   memoryLines?: string[];
+  /** optional tier cap on tool steps; profile cap and hard ceiling still apply */
+  maxToolSteps?: number;
+  /** optional tier cap on the context window (tokens) */
+  contextTokenCap?: number;
   /** the current time (the prompt states today's date in Malaysia time); tests pass a fixed one */
   now?: Date;
 };
@@ -239,7 +243,8 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
   const { profile } = input;
   const enabledTools = toolsForRole(input.role).filter((tool) => profile.tools.includes(tool.name));
   const allowedTools = enabledTools.map((tool) => tool.name);
-  const maxSteps = Math.min(Math.max(1, profile.maxSteps), MAX_TOOL_ITERATIONS);
+  const tierStepCap = Math.min(Math.max(1, input.maxToolSteps ?? MAX_TOOL_ITERATIONS), MAX_TOOL_ITERATIONS);
+  const maxSteps = Math.min(Math.max(1, profile.maxSteps), tierStepCap);
   const timeBudgetMs = Math.min(profile.timeBudgetSec * 1000, MAX_TURN_TIME_BUDGET_MS);
   const system = buildSystemPrompt({
     assistant: input.assistant,
@@ -257,7 +262,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
   });
   // the reply language is restated on the latest message: earlier messages in another language must not win (Q2/N4)
   const latestMessage = `${input.userMessage}${input.platformNote ? `\n\n${input.platformNote}` : ""}\n\n${languageReminder(language)}`;
-  const messages: WireMessage[] = buildWireHistory(input.history, latestMessage, input.actionStates);
+  const messages: WireMessage[] = buildWireHistory(input.history, latestMessage, input.actionStates, input.contextTokenCap);
 
   const tools: ChatToolRecord[] = [];
   const checks: ChatTurnCheck[] = [];

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider } from "@/lib/auth/client/use-session";
 import { DockProvider } from "@/components/chat/dock-context";
 import { ChatScroll } from "@/components/chat/chat-scroll";
 import { DockComposer } from "@/components/chat/dock-composer";
@@ -31,7 +31,7 @@ import { fixtureInput, presentFixture, renderView, testBlock } from "./fixtures/
 function inDock(node: ReactElement, extra: { freeResetsAt?: string | null; lang?: ChatLanguage } = {}): string {
   const stub = dockContextStub(extra.lang ?? "en");
   return renderToString(
-    <SessionProvider session={null}>
+    <SessionProvider session={{ data: null, status: "unauthenticated" }}>
       <DockProvider value={{ ...stub, ...("freeResetsAt" in extra ? { freeResetsAt: extra.freeResetsAt } : {}) }}>{node}</DockProvider>
     </SessionProvider>,
   );

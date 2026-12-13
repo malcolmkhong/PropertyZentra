@@ -147,10 +147,11 @@ async function claimLoad(scope: string, now: Date): Promise<boolean> {
   if (reclaimed.count > 0) return true;
 
   const inserted = await db.$executeRaw`
-    INSERT OR IGNORE INTO "PoiFeedCache"
+    INSERT INTO "PoiFeedCache"
       ("id", "scope", "payload", "fetchedAt", "refreshing", "refreshStartedAt", "lastError")
     VALUES
-      (${randomUUID()}, ${scope}, '[]', ${new Date(0)}, ${1}, ${now}, ${null})
+      (${randomUUID()}, ${scope}, '[]', ${new Date(0)}, TRUE, ${now}, ${null})
+    ON CONFLICT ("scope") DO NOTHING
   `;
   return inserted === 1;
 }

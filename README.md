@@ -9,8 +9,8 @@ backend that runs behind the scenes.
 
 ```bash
 bun install                # install dependencies
-cp .env.example .env       # configure DATABASE_URL / NEXTAUTH_SECRET
-bun run db:push            # create/update the SQLite schema
+cp .env.example .env       # configure DATABASE_URL, DIRECT_URL, BETTER_AUTH_SECRET
+bun run db:push            # create/update the Neon Postgres schema
 bun prisma/seed.ts --yes         # seed areas, projects, listings, market data, content, AI config
 bun run dev                # start on http://localhost:3000
 ```

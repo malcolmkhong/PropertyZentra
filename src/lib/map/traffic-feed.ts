@@ -145,13 +145,14 @@ async function claimRefresh(key: string, now: Date): Promise<boolean> {
   });
   if (reclaimed.count > 0) return true;
 
-  // First row for this area. INSERT OR IGNORE avoids a caught unique-constraint
+  // First row for this area. ON CONFLICT DO NOTHING avoids a caught unique-constraint
   // error (and Prisma's error log) when many visitors arrive at the same time.
   const inserted = await db.$executeRaw`
-    INSERT OR IGNORE INTO "TrafficFeedCache"
+    INSERT INTO "TrafficFeedCache"
       ("id", "kind", "scope", "key", "payload", "fetchedAt", "expiresAt", "refreshing", "refreshStartedAt", "lastError")
     VALUES
-      (${randomUUID()}, ${FEED_KIND}, ${key.slice(FEED_KIND.length + 1)}, ${key}, '[]', ${new Date(0)}, ${new Date(0)}, ${1}, ${now}, ${null})
+      (${randomUUID()}, ${FEED_KIND}, ${key.slice(FEED_KIND.length + 1)}, ${key}, '[]', ${new Date(0)}, ${new Date(0)}, TRUE, ${now}, ${null})
+    ON CONFLICT ("key") DO NOTHING
   `;
   return inserted === 1;
 }

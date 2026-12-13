@@ -106,9 +106,9 @@ describe("consent governance", () => {
 });
 
 describe("auth migration contract", () => {
-  test("defaults to NextAuth and requires all Better Auth env values", () => {
-    expect(authMode({})).toBe("nextauth");
-    expect(authMode({ AUTH_MODE: "better-auth" })).toBe("better-auth");
+  test("defaults to Better Auth and requires all Better Auth env values", () => {
+    expect(authMode({})).toBe("better-auth");
+    expect(authMode({ AUTH_MODE: "nextauth" })).toBe("nextauth");
     expect(betterAuthConfigured({ AUTH_MODE: "better-auth" })).toBe(false);
     expect(betterAuthConfigured({ BETTER_AUTH_SECRET: "s", BETTER_AUTH_URL: "u", GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })).toBe(true);
   });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on memory types from ./types; reads no runtime services
- * [OUTPUT]: exports normalizeScope() and memory namespace constants
+ * [OUTPUT]: exports namespace constants, normalizeScope(), canAccessScope(), and member scope resolution
  * [POS]: permission boundary for src/features/memory; every read/write resolves scope here
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -24,6 +24,41 @@ const ACCESS_BY_NAMESPACE: Record<string, MemoryAccessLevel> = {
   [VISITOR_CHAT]: "private",
 };
 
+/** Namespaces a signed-in member may manage from the account area. */
+export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO, AGENT_WORK] as const;
+
+export type MemberMemoryCaller = {
+  id: string;
+  role: "USER" | "AGENT" | "ADMIN";
+  agencyId?: string | null;
+};
+
+/** Resolve a member scope from server-side account data. Client never chooses scope or owner. */
+export function memberMemoryScopes(caller: MemberMemoryCaller): MemoryScope[] {
+  const scopes: MemoryScope[] = [
+    { scopeType: "MEMBER", scopeId: caller.id, assistant: "MEMBER", namespace: MEMBER_HOME_SEARCH, accessLevel: "private" },
+  ];
+  if ((caller.role as string) === "INVESTOR") {
+    scopes.push({ scopeType: "INVESTOR", scopeId: caller.id, assistant: "MEMBER", namespace: INVESTOR_PORTFOLIO, accessLevel: "private" });
+  }
+  if (caller.role === "AGENT" || caller.role === "ADMIN") {
+    scopes.push({ scopeType: "AGENT", scopeId: caller.id, assistant: "AGENT", namespace: AGENT_WORK, accessLevel: "private" });
+  }
+  if (caller.agencyId) {
+    scopes.push({ scopeType: "AGENCY", scopeId: caller.agencyId, assistant: "AGENT", namespace: AGENCY_WORK, accessLevel: "agency" });
+  }
+  if (caller.role === "ADMIN") {
+    scopes.push({ scopeType: "ADMIN_PERSONAL", scopeId: caller.id, assistant: "ADMIN", namespace: ADMIN_PERSONAL, accessLevel: "admin" });
+  }
+  return scopes;
+}
+
+/** Find the one server-derived scope matching a namespace, or return null for a forbidden target. */
+export function memberScopeFor(caller: MemberMemoryCaller, namespace: string): MemoryScope | null {
+  if (!MEMBER_MANAGED_NAMESPACES.includes(namespace as (typeof MEMBER_MANAGED_NAMESPACES)[number])) return null;
+  return memberMemoryScopes(caller).find((scope) => scope.namespace === namespace) ?? null;
+}
+
 export function normalizeScope(scope: MemoryScope): NormalizedMemoryScope {
   const namespace = scope.namespace.trim();
   if (!namespace) throw new Error("Memory namespace is required");
@@ -45,6 +80,6 @@ export function canAccessScope(caller: { id: string; role: string; agencyId?: st
   if (scope.scopeType === "ADMIN_PERSONAL") return caller.role === "ADMIN" && caller.id === scope.scopeId;
   if (scope.scopeType === "AGENCY") return Boolean(caller.agencyId && caller.agencyId === scope.scopeId);
   if (scope.scopeType === "AGENT") return caller.role === "AGENT" && caller.id === scope.scopeId;
-  if (scope.scopeType === "INVESTOR") return caller.id === scope.scopeId && caller.role !== "AGENT";
+  if (scope.scopeType === "INVESTOR") return (caller.role as string) === "INVESTOR" && caller.id === scope.scopeId;
   return caller.id === scope.scopeId && caller.role !== "AGENT";
 }

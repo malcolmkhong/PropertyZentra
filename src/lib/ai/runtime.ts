@@ -140,6 +140,12 @@ type UsageLogInput = {
 async function logUsage(input: UsageLogInput): Promise<string | null> {
   const prompt = input.promptTokens ?? null;
   const completion = input.completionTokens ?? null;
+  // AI PRODUCT ANALYTICS consent gates per-user telemetry. Provider calls still work;
+  // only the analytics ledger omits identifiable chat rows when consent is withdrawn.
+  if (input.usageContext?.userId) {
+    const { hasActiveConsent } = await import("@/features/consent");
+    if (!(await hasActiveConsent(input.usageContext.userId, "AI_PRODUCT_ANALYSIS"))) return null;
+  }
   try {
     const row = await db.aiUsageLog.create({
       data: {

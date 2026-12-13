@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider } from "@/lib/auth/client/use-session";
 import { DockProvider } from "@/components/chat/dock-context";
 import { ActionChanges } from "@/components/chat/action-card/action-changes";
 import { ResultText, readableResult, resultPieces } from "@/components/chat/result-text";
@@ -25,7 +25,7 @@ function withStatuses(node: ReactElement, states: Record<string, ActionState>, l
   const stub = dockContextStub(lang);
   const statuses = Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { id, state, outcome: null, decidedBy: null, decidedAt: null, note: null }]));
   return renderToString(
-    <SessionProvider session={null}>
+    <SessionProvider session={{ data: null, status: "unauthenticated" }}>
       <DockProvider value={{ ...stub, actions: { ...stub.actions, statuses } }}>{node}</DockProvider>
     </SessionProvider>,
   );

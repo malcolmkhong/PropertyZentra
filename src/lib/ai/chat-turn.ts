@@ -34,7 +34,9 @@ import { trackRunningTurn } from "@/lib/ai/chat-stop";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
 import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
-import { readMemory } from "@/features/memory";
+import { proposeMemory, readMemory } from "@/features/memory";
+import { hasActiveConsent } from "@/features/consent";
+import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimitKey, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
 
 /** Stored messages the engine sees (chat-history.ts replays the latest 14 of them). */
 const HISTORY_LOAD = 20;
@@ -58,6 +60,8 @@ export type PreparedTurn = {
   /** this reply is one of today's free messages: not charged, marked meta.usage.free */
   free: boolean;
   userMessageId: string;
+  /** DB-backed quota reservation; closed after the turn */
+  quotaReservationId: string;
 };
 
 const fail = (status: number, body: Record<string, unknown>): { outcome: TurnOutcome } => ({ outcome: { status, body } });
@@ -87,6 +91,37 @@ async function historyActionStates(sessionId: string, history: StoredChatMessage
   return Object.fromEntries(rows.filter((row) => (ACTION_STATES as readonly string[]).includes(row.status)).map((row) => [row.id, row.status as ActionState]));
 }
 
+/** Deterministic memory proposal: only an explicit "remember that X" line becomes a draft. */
+function memoryCandidate(message: string): { key: string; value: string } | null {
+  const match = /(?:please\s+)?remember\s+that\s+(.{3,300})/i.exec(message);
+  if (!match) return null;
+  const value = match[1].replace(/[.!?]+$/, "").trim();
+  if (value.length < 3) return null;
+  const key = value.length > 60 ? `${value.slice(0, 57).trimEnd()}…` : value;
+  return { key, value };
+}
+
+/** Draft proposals never reach readMemory(); only the account page can activate them. */
+async function proposeMemoryFromMessage(scope: ReturnType<typeof resolveChatMemoryScope>, account: ChatAccount, sessionId: string, message: string, messageId: string): Promise<void> {
+  if (!scope) return;
+  const candidate = memoryCandidate(message);
+  if (!candidate) return;
+  try {
+    await proposeMemory({
+      scope,
+      key: candidate.key,
+      value: candidate.value,
+      category: "fact",
+      confidence: 0.5,
+      actorId: account.id,
+      chatSessionId: sessionId,
+      sourceMessageId: messageId,
+    });
+  } catch {
+    // Memory proposal is optional context. Never break a chat turn on it.
+  }
+}
+
 function creditsLineFor(billing: AssistantBilling, balanceSen: number, modelLabel: string, allowance: DailyFreeAllowance | null): string {
   if (!billing.creditsEnabled) return "Credit billing is disabled — usage is free.";
   if (!billing.charged) return "This user does not pay credits on this assistant.";
@@ -108,6 +143,23 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const resolved = await resolveChatAssistant(account, request);
   if (!resolved.ok) return fail(resolved.status, resolved.body);
   const { key, profile } = resolved;
+
+  // Chat completion sends user text to a provider. Withdraw means no provider call.
+  if (!(await hasActiveConsent(account.id, "CROSS_BORDER_AI"))) {
+    return fail(403, { error: "AI chat needs Cross-border AI consent. Enable it in Account → AI & data consent.", code: "CROSS_BORDER_CONSENT_REQUIRED" });
+  }
+
+  // DB-backed tier quotas. Reserve before any provider call or billable work.
+  const limitKey = await resolveLimitKey(account.id, account.role, key as AssistantKeyForLimits);
+  const limits = await resolveLimits(limitKey);
+  const reserved = await reserveTurn({
+    userId: account.id,
+    assistant: key as AssistantKeyForLimits,
+    sessionId: typeof request.sessionId === "string" ? request.sessionId : "new",
+    limitKey,
+    limits,
+  });
+  if (!reserved.ok) return fail(429, { error: reserved.message, code: reserved.code });
 
   // Session: must belong to this user AND this assistant (another assistant's chat is "not found")
   const requestedSession = typeof request.sessionId === "string" ? request.sessionId.trim() : "";
@@ -171,12 +223,18 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const userMessage = await db.chatMessage.create({ data: { sessionId, role: "USER", content: message, ...(context ? { meta: JSON.stringify({ context }) } : {}) } });
   await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
 
+  const memoryScope = resolveChatMemoryScope({ assistant: key, account, sessionId });
+  const hasMemoryConsent = await hasActiveConsent(account.id, "AI_MEMORY");
+  if (hasMemoryConsent) {
+    await proposeMemoryFromMessage(memoryScope, account, sessionId, message, userMessage.id);
+  }
+
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
   let memoryLines: string[] = [];
   try {
-    const scope = resolveChatMemoryScope({ assistant: key, account, sessionId });
-    if (scope) memoryLines = factsToPromptLines(await readMemory(scope));
+    const scope = memoryScope ?? resolveChatMemoryScope({ assistant: key, account, sessionId });
+    if (scope && hasMemoryConsent) memoryLines = factsToPromptLines(await readMemory(scope));
   } catch {
     // Memory is optional context. Schema/key errors never block a chat turn.
     memoryLines = [];
@@ -196,6 +254,8 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
         userId: account.id,
         userName: account.name || account.email,
         sessionId,
+        maxToolSteps: limits.toolSteps,
+        contextTokenCap: limits.contextTokens,
         creditsLine: creditsLineFor(billing, balanceSen, modelLabel, allowance),
         actionStates,
         siteName,
@@ -209,6 +269,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       allowance,
       free,
       userMessageId: userMessage.id,
+      quotaReservationId: reserved.reservationId,
     },
   };
 }
@@ -227,8 +288,25 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
   if (stop?.aborted) controller.abort();
   stop?.addEventListener("abort", abort, { once: true });
   const untrack = trackRunningTurn(sessionId, controller);
+  let quotaClosed = false;
+  const closeQuota = async (result?: { tools: unknown[]; promptTokens: number; completionTokens: number; costUsd: number }) => {
+    if (quotaClosed) return;
+    quotaClosed = true;
+    if (result) {
+      await completeTurnReservation({
+        reservationId: turn.quotaReservationId,
+        toolSteps: result.tools.length,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        costUsd: result.costUsd,
+      });
+    } else {
+      await releaseTurnReservation(turn.quotaReservationId);
+    }
+  };
   try {
-    const result = await runChatTurn({ ...input, onProgress, signal: controller.signal }, deps);
+    const result = await runChatTurn({ ...input, onProgress, signal: input.signal ?? controller.signal }, deps);
+    await closeQuota(result);
     // G14: the provider answered again — an open AI incident is closed (no read while none is open)
     if (result.usageLogs.length > 0 && !result.partial) await resolveAiIncident();
 
@@ -341,6 +419,7 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       },
     };
   } catch (e) {
+    await releaseTurnReservation(turn.quotaReservationId);
     return failedTurn(turn, e);
   } finally {
     untrack();

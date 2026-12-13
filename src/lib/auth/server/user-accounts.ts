@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
+import { CONSENT_POLICY_VERSION, CONSENT_TYPES } from "@/features/consent";
 
 /**
  * Account lifecycle rules shared by every way in: the register API, the
@@ -49,6 +50,23 @@ export async function createUserAccount(input: NewUserAccount) {
           password: passwordHash,
         },
       });
+    }
+    // Consent starts granted (opt-out). The member can withdraw it any time on
+    // Account → AI & data consent; the AI runtime fails closed without it.
+    const consentRows = (tx as unknown as { aiDataConsent?: any }).aiDataConsent;
+    if (consentRows) {
+      for (const consentType of CONSENT_TYPES) {
+        await consentRows.create({
+          data: {
+            userId: user.id,
+            consentType,
+            status: "ACTIVE",
+            policyVersion: CONSENT_POLICY_VERSION,
+            source: "registration",
+            grantedAt: new Date(),
+          },
+        });
+      }
     }
     return user;
   });

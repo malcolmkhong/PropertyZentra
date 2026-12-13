@@ -146,14 +146,15 @@ function normalise(messages: WireMessage[]): WireMessage[] {
  * Wire messages for a turn: the replayed history (newest kept within the budget) followed by the
  * user's new message. `states`: the current state of the history's cards (see historyActionIds).
  */
-export function buildWireHistory(history: StoredChatMessage[], userMessage: string, states: ActionStates = {}): WireMessage[] {
+export function buildWireHistory(history: StoredChatMessage[], userMessage: string, states: ActionStates = {}, tokenCap?: number): WireMessage[] {
   const recent = history.slice(-HISTORY_MESSAGES);
   const latestReplyIndex = recent.map((m) => m.role).lastIndexOf("ASSISTANT");
   const replayed = recent.map((message, index) => replay(message, index === latestReplyIndex, states));
   // drop the oldest stored messages until the replay fits the budget
+  const budget = tokenCap ? Math.min(HISTORY_CHAR_BUDGET, Math.max(1000, Math.floor(tokenCap * 4))) : HISTORY_CHAR_BUDGET;
   let start = 0;
   const size = (from: number) => replayed.slice(from).flat().reduce((sum, m) => sum + m.content.length, 0);
-  while (start < replayed.length - 1 && size(start) > HISTORY_CHAR_BUDGET) start++;
+  while (start < replayed.length - 1 && size(start) > budget) start++;
   return normalise([...replayed.slice(start).flat(), { role: "user", content: userMessage }]);
 }
 

@@ -4,16 +4,23 @@
  */
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { SessionProvider } from "next-auth/react";
-import type { Session } from "next-auth";
+import { SessionProvider, type SessionState } from "@/lib/auth/client/use-session";
 import { ApiError } from "@/lib/core/api-client";
 import { searchHref } from "@/lib/property/client/saved-search-params";
 import { describeSearch, storedFilters } from "@/app/(account)/account/saved-searches/_components/search-row";
 import { SaveSearchButton, SEARCH_NAME_MAX, currentSearchUrl, loginToSaveHref, saveErrorText } from "@/app/(public)/properties/_components/save-search-button";
 
-const session = (role: "USER" | "AGENT" | "ADMIN"): Session => ({ user: { id: "u1", name: "Aina", email: "aina@example.test", role } as Session["user"], expires: "2099-01-01T00:00:00Z" });
-const render = (who: Session | null, values: Record<string, string | undefined>, areaName?: string) =>
-  renderToString(<SessionProvider session={who}><SaveSearchButton values={values} areaName={areaName} /></SessionProvider>);
+const session = (role: "USER" | "AGENT" | "ADMIN"): SessionState => ({
+  data: { user: { id: "u1", name: "Aina", email: "aina@example.test", role } },
+  status: "authenticated",
+});
+const signedOut: SessionState = { data: null, status: "unauthenticated" };
+const render = (who: SessionState, values: Record<string, string | undefined>, areaName?: string) =>
+  renderToString(
+    <SessionProvider session={who}>
+      <SaveSearchButton values={values} areaName={areaName} />
+    </SessionProvider>,
+  );
 
 const search = { area: "cheras", type: "CONDOMINIUM", listingType: "SALE", maxPrice: "500000", sort: "price_asc" };
 
@@ -44,7 +51,7 @@ describe("Save this search button", () => {
   });
 
   test("a visitor gets a sign-in link that comes back to this exact search", () => {
-    const html = render(null, search);
+    const html = render(signedOut, search);
     expect(html).toContain("Log in to save this search");
     expect(html).toContain(`href="${loginToSaveHref(search).replace(/&/g, "&amp;")}"`);
     expect(currentSearchUrl(search)).toBe("/properties?area=cheras&type=CONDOMINIUM&listingType=SALE&maxPrice=500000&sort=price_asc");

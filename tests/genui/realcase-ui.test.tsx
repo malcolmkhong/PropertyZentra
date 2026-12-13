@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-import { SessionProvider } from "next-auth/react";
+import { SessionProvider } from "@/lib/auth/client/use-session";
 import { DockProvider } from "@/components/chat/dock-context";
 import { ActionCards } from "@/components/chat/action-card";
 import { actionCardTitle } from "@/components/chat/action-card/action-title";
@@ -30,7 +30,7 @@ const changes = (...rows: [string, string | null, string | null][]) => ({ target
 
 function inDock(node: ReactElement, blocks: Record<string, UiBlock> = {}): string {
   return renderToString(
-    <SessionProvider session={null}>
+    <SessionProvider session={{ data: null, status: "unauthenticated" }}>
       <DockProvider value={{ ...dockContextStub("en"), blocks }}>{node}</DockProvider>
     </SessionProvider>,
   );

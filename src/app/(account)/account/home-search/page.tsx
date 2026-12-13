@@ -22,11 +22,11 @@ export default async function AccountHomeSearchPage() {
     <>
       <PageHeader
         title="My home search memory"
-        description="Tell RumahIQ what you are looking for. Your AI assistant can use these answers to give more relevant help."
+        description="Review what RumahIQ remembers about your search. Confirm suggestions before your AI assistant can use them."
         crumbs={[{ label: "My Account", href: "/account" }, { label: "Home Search Memory" }]}
       />
       <div className="mt-6 max-w-3xl">
-        <HomeSearchMemoryForm userId={user.id} />
+        <HomeSearchMemoryForm />
       </div>
     </>
   );

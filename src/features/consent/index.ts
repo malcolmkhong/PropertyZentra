@@ -9,6 +9,9 @@ import { db } from "@/lib/core/db";
 export const CONSENT_TYPES = ["AI_MEMORY", "AI_PRODUCT_ANALYSIS", "AI_PROCESSING_INTERNAL", "MODEL_TRAINING", "CROSS_BORDER_AI"] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 
+/** The policy version new consents are recorded under. */
+export const CONSENT_POLICY_VERSION = "2026-12-13";
+
 export type ConsentView = {
   consentType: ConsentType;
   status: "ACTIVE" | "WITHDRAWN" | "EXPIRED" | "MISSING";
@@ -46,6 +49,24 @@ export async function getConsents(userId: string): Promise<ConsentView[]> {
     return CONSENT_TYPES.map((type) => byType.get(type) ?? missing(type));
   } catch {
     return CONSENT_TYPES.map(missing);
+  }
+}
+
+/**
+ * Strict fail-closed check for AI runtime & governance.
+ * Returns true ONLY if explicit ACTIVE consent row exists.
+ */
+export async function hasActiveConsent(userId: string, consentType: ConsentType): Promise<boolean> {
+  const table = store();
+  if (!table || !userId) return false;
+  try {
+    const row = await table.findUnique({
+      where: { userId_consentType: { userId, consentType } },
+      select: { status: true },
+    });
+    return row?.status === "ACTIVE";
+  } catch {
+    return false;
   }
 }
 

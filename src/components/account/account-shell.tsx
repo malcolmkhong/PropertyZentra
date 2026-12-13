@@ -5,7 +5,7 @@
  * PortalSidebar) and the page on the right. Mirrors the Agent Hub shell (components/agent/agent-shell.tsx);
  * the route layout only loads the data.
  */
-import { User, Heart, BookmarkCheck, Bell, LayoutDashboard, Inbox, CalendarClock, Building2, Coins, BellRing, Brain, Shield, Settings2 } from "lucide-react";
+import { User, Heart, BookmarkCheck, Bell, LayoutDashboard, Inbox, CalendarClock, Building2, Coins, BellRing, Brain, Shield, Settings2, ShieldCheck, FileDown } from "lucide-react";
 import { cn } from "@/lib/core/utils";
 import { PortalSidebar, type PortalNavSection } from "@/components/shared/portal-sidebar";
 import { PORTAL_CONTENT_MIN_HEIGHT, PORTAL_FRAME_ATTR, PORTAL_SIDEBAR_PLACEMENT } from "@/components/shared/portal-frame";
@@ -53,6 +53,8 @@ function accountSections(role: string, agentStatus: string | undefined, badges: 
       links: [
         { label: "My tier", href: "/account/tier", icon: Coins },
         { label: "My home search memory", href: "/account/home-search", icon: Brain },
+        { label: "AI & data consent", href: "/account/consent", icon: ShieldCheck },
+        { label: "My data rights", href: "/account/data-rights", icon: FileDown },
         { label: "Help & support", href: "/account/help", icon: Shield },
         { label: "Settings", href: "/account/settings", icon: Settings2 },
         ...portal,
