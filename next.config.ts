@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // Standalone output is only for self-hosted `bun run start`. Vercel builds
+  // without it so routes share functions instead of one full bundle per route.
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   typescript: {
     ignoreBuildErrors: true,
   },

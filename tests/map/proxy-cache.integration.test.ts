@@ -63,7 +63,7 @@ describe("TomTom proxy request management", () => {
         status: 200,
         headers: { "content-type": "application/vnd.mapbox-vector-tile" },
       });
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
 
     const first = await call();
     expect(first.status).toBe(200);
@@ -96,7 +96,7 @@ describe("TomTom proxy request management", () => {
         status: 200,
         headers: { "content-type": "application/vnd.mapbox-vector-tile" },
       });
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
 
     const responses = await Promise.all(Array.from({ length: 10 }, () => call()));
     expect(responses.every((response) => response.status === 200)).toBe(true);
