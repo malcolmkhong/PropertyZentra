@@ -1,0 +1,10 @@
+# src/features/jobs/
+
+> L2 | Parent: `.claude/CLAUDE.md`
+
+- `types.ts` — React-free job record, handler, result and runner result contracts.
+- `registry.ts` — `JOB_HANDLERS`, the frozen approved-handler map. Empty until owner approval under `docs/CRON-JOB-DECISIONS.md`.
+- `runner.ts` — claims due `AiJobLedger` rows with a status guard, executes registered handlers, records success, retry or dead-letter state, and never runs unapproved job keys.
+- `index.ts` — single public entry point.
+
+[PROTOCOL]: Update this header on change, then check CLAUDE.md

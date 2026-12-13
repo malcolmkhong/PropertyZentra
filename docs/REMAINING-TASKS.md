@@ -167,7 +167,9 @@ Reference: old plan §7.6
 
 ## R5 — Job registry and job handlers
 
-Status: not done  
+Status: done  
+Completed: 2026-12-14  
+Verification: `tests/workflow/job-registry.workflow.test.ts` covers anonymous auth rejection, wrong bearer rejection, unknown job dead-lettering and no duplicate execution.  
 Priority: high  
 Reference: `docs/CRON-JOB-DECISIONS.md`, old plan §10.6
 
