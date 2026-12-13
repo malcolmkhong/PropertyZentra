@@ -71,6 +71,7 @@ const NAV_SECTIONS: { title: string; links: NavLink[] }[] = [
       { label: "Knowledge Base", href: "/admin/data/knowledge", icon: Database },
       { label: "Consent Audit", href: "/admin/data/consent", icon: ShieldCheck },
       { label: "Owner Analytics", href: "/admin/data/analytics", icon: BarChart3 },
+      { label: "AI Cost", href: "/admin/data/cost", icon: Coins },
       { label: "Copilot", href: "/admin/copilots", icon: Bot },
       { label: "Assistants", href: "/admin/assistants", icon: MessagesSquare },
       { label: "Research Sources", href: "/admin/sources", icon: Database },

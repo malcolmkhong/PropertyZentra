@@ -117,7 +117,8 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 
 ## R3 — Admin cost page
 
-Status: not done  
+Status: done  
+Completed: 2026-12-14  
 Priority: high  
 Reference: old plan §7.8
 
