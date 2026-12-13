@@ -16,9 +16,14 @@ Source-of-truth documents:
 When a rule changes, update this file and the linked source-of-truth document in the same change.
 
 Verification rule:
+- Tests are part of implementation, not post-push verification.
+- Every new endpoint, admin page, workflow, migration behavior, or auth change must include a real integration or workflow test before it is marked done.
+- Run the targeted test suite before pushing. Fix failures before pushing.
+- Do not write meaningless unit-only tests or isolated function tests when a real workflow test is possible.
+- Do not mark a tracker task done until its test exists and passes.
 - Do not verify tracked files after changes.
 - Do not check push results, CI runs, or deployment status after pushing.
-- A human handles verification and reports issues back to the AI.
+- A human handles post-deploy verification and reports issues back to the AI.
 
 External workspaces:
 - `A:\rq-work` is the external planning, design, QA, and work-board folder. Use it for briefs, task boards, design notes, historical test scripts, and coordination files. Key files: `TASKBOARD.md` for work status, `PROJECT-FACTS.md` for old workspace facts, and brief files such as `QA-BRIEF.md` or `REALCASE-BRIEF.md`. Treat it as historical/context material, not as current source code unless the owner asks.
