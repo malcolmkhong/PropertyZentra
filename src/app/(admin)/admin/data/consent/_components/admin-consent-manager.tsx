@@ -19,7 +19,11 @@ export function AdminConsentManager() {
       setError(errorMessage(e, "Could not load consent records"));
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    // Initial load is an external fetch, not a derived state update.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
 
   return (
     <div className="grid gap-4">

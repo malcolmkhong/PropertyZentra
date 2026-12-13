@@ -1,0 +1,67 @@
+name: Verify
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+jobs:
+  verify:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prisma validate
+        run: bunx prisma validate
+
+      - name: Prisma migration status
+        run: bunx prisma migrate status
+
+      - name: Typecheck
+        run: bunx tsc --noEmit --pretty false
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Integration tests
+        run: bun test
+
+      - name: Build without production migrations
+        run: bun run build:app
+
+  verify-production:
+    name: Verify Vercel production after main push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Vercel GitHub deployment and verify live app
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://propertyzentra.vercel.app/api/auth/ok || true)
+            if [ "$code" = "200" ]; then
+              echo "Production auth endpoint is healthy"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Production did not become healthy after Vercel deployment"
+          exit 1

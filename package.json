@@ -5,13 +5,16 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "postinstall": "prisma generate",
-    "build": "next build && cp -R .next/static .next/standalone/.next/ && cp -R public .next/standalone/",
+    "build": "bun scripts/build-with-migrations.ts",
+    "build:app": "next build && cp -R .next/static .next/standalone/.next/ && cp -R public .next/standalone/",
     "start": "NODE_ENV=production bun .next/standalone/server.js",
     "lint": "eslint .",
     "test:e2e": "playwright test",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
     "db:reset": "prisma migrate reset",
     "db:neon:check": "bun scripts/neon-readiness.ts",
     "auth:backfill": "bun scripts/backfill-better-auth-accounts.ts"

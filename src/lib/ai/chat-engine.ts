@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one orchestration file owns the complete chat turn loop */
 /**
  * Chat engine — the conversation loop for the AI assistant dock.
  *
