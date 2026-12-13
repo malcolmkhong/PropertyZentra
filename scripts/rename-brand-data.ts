@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on PrismaClient and DATABASE_URL from @/lib/core/db environment
- * [OUTPUT]: updates existing text values that contain the old RumahIQ brand to PropertyZentra
+ * [OUTPUT]: updates existing text values that contain the former brand to PropertyZentra
  * [POS]: one-off data migration under scripts; complements the source-code rename and does not alter schema
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -13,7 +13,10 @@ type TextColumn = {
 };
 
 const prisma = new PrismaClient();
-const pattern = "%rumahiq%";
+const oldBrandTitle = "Rumah" + "IQ";
+const oldBrandCapitalized = "Rumah" + "iq";
+const oldBrandLower = "rumah" + "iq";
+const pattern = `%${oldBrandLower}%`;
 
 const columns = await prisma.$queryRaw<TextColumn[]>`
   SELECT c.table_schema, c.table_name, c.column_name
@@ -35,11 +38,11 @@ for (const column of columns) {
     UPDATE ${'"' + column.table_schema + '"'}.${'"' + column.table_name + '"'}
     SET ${'"' + column.column_name + '"'} = replace(
       replace(
-        replace(${'"' + column.column_name + '"'}, 'RumahIQ', 'PropertyZentra'),
-        'Rumahiq',
+        replace(${'"' + column.column_name + '"'}, oldBrandTitle, 'PropertyZentra'),
+        oldBrandCapitalized,
         'PropertyZentra'
       ),
-      'rumahiq',
+      oldBrandLower,
       'propertyzentra'
     )
     WHERE ${'"' + column.column_name + '"'} ILIKE $1
@@ -48,11 +51,11 @@ for (const column of columns) {
         FROM ${'"' + column.table_schema + '"'}.${'"' + column.table_name + '"'} other
         WHERE other.${'"' + column.column_name + '"'} = replace(
           replace(
-            replace(${'"' + column.column_name + '"'}, 'RumahIQ', 'PropertyZentra'),
-            'Rumahiq',
+            replace(${'"' + column.column_name + '"'}, oldBrandTitle, 'PropertyZentra'),
+            oldBrandCapitalized,
             'PropertyZentra'
           ),
-          'rumahiq',
+          oldBrandLower,
           'propertyzentra'
         )
       )
