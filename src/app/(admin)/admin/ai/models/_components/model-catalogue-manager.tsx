@@ -34,6 +34,7 @@ export function ModelCatalogueManager() {
   const [models, setModels] = useState<ModelRow[]>([]);
   const [query, setQuery] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [savingId, setSavingId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -68,6 +69,19 @@ export function ModelCatalogueManager() {
     }
   }
 
+  async function save(model: ModelRow, patch: Partial<Pick<ModelRow, "isEnabled" | "isDefaultFast" | "isDefaultStrong" | "assignedRoles">>) {
+    setSavingId(model.id);
+    try {
+      await apiJson("/api/admin/ai/models", { method: "PATCH", body: JSON.stringify({ id: model.id, ...patch }) });
+      toast.success("Model settings saved");
+      await load();
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not save model settings"));
+    } finally {
+      setSavingId("");
+    }
+  }
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,6 +112,7 @@ export function ModelCatalogueManager() {
               <th className="p-3">Model</th><th className="p-3">Provider</th><th className="p-3">Context</th>
               <th className="p-3">Input/M</th><th className="p-3">Output/M</th><th className="p-3">Source</th>
               <th className="p-3">Roles</th><th className="p-3">Enabled</th>
+              <th className="p-3">Fast</th><th className="p-3">Strong</th>
             </tr>
           </thead>
           <tbody>
@@ -112,11 +127,47 @@ export function ModelCatalogueManager() {
                 <td className="p-3">{model.inputPricePerM == null ? <Badge variant="outline">Estimated</Badge> : `${model.inputPricePerM} ${model.currency}`}</td>
                 <td className="p-3">{model.outputPricePerM == null ? <Badge variant="outline">Estimated</Badge> : `${model.outputPricePerM} ${model.currency}`}</td>
                 <td className="p-3">{model.pricingSource}</td>
-                <td className="p-3">{model.assignedRoles || "All roles"}</td>
-                <td className="p-3"><Switch checked={model.isEnabled} disabled aria-label={`Enabled ${model.displayName}`} /></td>
+                <td className="p-3">
+                  <Input
+                    value={model.assignedRoles ?? ""}
+                    onChange={(e) => setModels((current) => current.map((m) => m.id === model.id ? { ...m, assignedRoles: e.target.value } : m))}
+                    onBlur={(e) => {
+                      const next = e.target.value;
+                      if (next !== (model.assignedRoles ?? "")) void save(model, { assignedRoles: next });
+                    }}
+                    disabled={savingId === model.id}
+                    placeholder="All roles"
+                    aria-label={`Roles for ${model.displayName}`}
+                    className="min-w-[120px]"
+                  />
+                </td>
+                <td className="p-3">
+                  <Switch
+                    checked={model.isEnabled}
+                    disabled={savingId === model.id}
+                    onCheckedChange={(checked) => void save(model, { isEnabled: checked })}
+                    aria-label={`Enabled ${model.displayName}`}
+                  />
+                </td>
+                <td className="p-3">
+                  <Switch
+                    checked={model.isDefaultFast}
+                    disabled={savingId === model.id}
+                    onCheckedChange={(checked) => void save(model, { isDefaultFast: checked })}
+                    aria-label={`Default fast ${model.displayName}`}
+                  />
+                </td>
+                <td className="p-3">
+                  <Switch
+                    checked={model.isDefaultStrong}
+                    disabled={savingId === model.id}
+                    onCheckedChange={(checked) => void save(model, { isDefaultStrong: checked })}
+                    aria-label={`Default strong ${model.displayName}`}
+                  />
+                </td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">No models synced yet.</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No models synced yet.</td></tr>}
           </tbody>
         </table>
       </div>

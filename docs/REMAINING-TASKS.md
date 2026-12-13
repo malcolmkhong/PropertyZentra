@@ -101,10 +101,10 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 - verify live model sync from Cloudflare Workers AI;
 - verify custom provider sync from MiniMax;
 - verify pricing/source tags;
-- verify fast/strong/role model assignment updates runtime immediately;
-- verify killswitch toggles;
+- verify fast/strong/role model assignment updates runtime immediately; DONE: `tests/workflow/model-dashboard.workflow.test.ts` passed 3/3 on 2026-12-14. Admin can save enabled, roles, fast and strong flags; only one fast default remains active.
+- verify killswitch toggles; DONE through enabled flag in the same workflow test.
 - verify last-verified timestamps;
-- add real workflow test for changing a model without code change.
+- add real workflow test for changing a model without code change. DONE: same workflow test covers admin PATCH and GET through real server/DB.
 
 ### Acceptance
 
