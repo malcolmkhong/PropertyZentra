@@ -25,6 +25,15 @@ Verification rule:
 - Do not check push results, CI runs, or deployment status after pushing.
 - A human handles post-deploy verification and reports issues back to the AI.
 
+Testing standards:
+- Integration tests verify connected components, APIs, services, and database operations.
+- E2E tests are the primary pass gate. They start with actual UI interactions such as button clicks and form submissions, then follow the complete execution pipeline to the final UI result.
+- Lint checks code quality.
+- Typecheck verifies type correctness.
+- Prioritize real user workflows. Test success paths, failures, and edge cases.
+- Do not treat isolated backend tests as E2E coverage.
+- Fix every failure and rerun the affected tests before marking work complete.
+
 External workspaces:
 - `A:\rq-work` is the external planning, design, QA, and work-board folder. Use it for briefs, task boards, design notes, historical test scripts, and coordination files. Key files: `TASKBOARD.md` for work status, `PROJECT-FACTS.md` for old workspace facts, and brief files such as `QA-BRIEF.md` or `REALCASE-BRIEF.md`. Treat it as historical/context material, not as current source code unless the owner asks.
 - `A:\rq-chat-test` is the external isolated chat/map testing folder. Use it for real browser/CDP test scripts, test logs, screenshots, and the copied database `chat-test.db`. It is for testing on the test server, not for production code or live data. The old rule was: use `http://127.0.0.1:3001` and `chat-test.db`; never touch `localhost:3000` live dev DB. Confirm current server/db details before use because this folder is outside the repository and may drift.

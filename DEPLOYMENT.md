@@ -60,8 +60,13 @@ GitHub is the source of truth.
   - `prisma migrate status`
   - TypeScript check
   - ESLint
-  - full Bun test suite
+  - integration tests outside `tests/workflow` via `bun run test:ci`
   - app build
+- `tests/workflow` needs local-only runtime secrets and live R2 credentials.
+  Run those suites with `bun run test:workflow` in the configured local
+  environment. They are not part of shared CI.
+- E2E remains the primary pass gate. A change is not complete until its real
+  user workflow passes locally and any failure is fixed and rerun.
 - The `verify-production` job checks `/api/auth/ok` after a `main` push.
 
 No duplicate Vercel deployment is created by GitHub Actions because no
