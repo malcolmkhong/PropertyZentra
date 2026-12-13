@@ -14,6 +14,11 @@ Source-of-truth documents:
 
 When a rule changes, update this file and the linked source-of-truth document in the same change.
 
+Verification rule:
+- Do not verify tracked files after changes.
+- Do not check push results, CI runs, or deployment status after pushing.
+- A human handles verification and reports issues back to the AI.
+
 ---
 
 # AI Agents
