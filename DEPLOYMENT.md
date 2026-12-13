@@ -22,20 +22,55 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `R2_*` | no | Cloudflare R2 archive credentials. Required before archive jobs can run. |
 | `TURNSTILE_*` | no | Cloudflare Turnstile keys. |
 
-## Neon database
+## Database migrations
 
-The schema uses Neon Postgres through Prisma. Local SQLite is legacy only.
+Prisma migrations are version-controlled under `prisma/migrations`.
 
-Before schema changes:
+Development:
 
 ```bash
-bun run db:neon:check
-bunx prisma validate
+bunx prisma migrate dev
 bunx prisma generate
-bunx prisma db push
 ```
 
-The repository has no `prisma/migrations` directory. Use `prisma db push` for schema sync. Do not run `prisma migrate deploy` against this project until migrations are added.
+Production deploy:
+
+- Vercel runs `npm run build`.
+- `scripts/build-with-migrations.ts` runs `prisma migrate deploy` only when
+  `VERCEL_ENV=production`.
+- Prisma uses `DIRECT_URL` from the schema `directUrl` for migrations.
+- Prisma migration history prevents duplicate conflicting migrations.
+- Never run `prisma migrate reset` against production.
+
+The baseline migration `20261214000000_baseline` was marked applied against the
+existing Neon schema. `prisma migrate status` reports the database as up to date.
+
+## CI/CD
+
+GitHub is the source of truth.
+
+- Push to `main` → Vercel production deployment through GitHub integration.
+- Push to another branch → Vercel preview deployment when enabled.
+- `.github/workflows/verify.yml` runs on pushes and pull requests:
+  - `bun install --frozen-lockfile`
+  - `prisma validate`
+  - `prisma migrate status`
+  - TypeScript check
+  - ESLint
+  - full Bun test suite
+  - app build
+- The `verify-production` job checks `/api/auth/ok` after a `main` push.
+
+No duplicate Vercel deployment is created by GitHub Actions because no
+`VERCEL_TOKEN` can be created for this account. Vercel's native GitHub
+integration remains the only deployer.
+
+## Cloudflare
+
+No Cloudflare Worker source exists in this repository. R2 and AI Gateway are
+configuration/services, not app deployment targets. No Worker GitHub deploy was
+added because there is nothing to deploy. `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
 
 ## Better Auth
 
