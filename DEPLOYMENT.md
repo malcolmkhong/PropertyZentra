@@ -89,7 +89,7 @@ Required behavior:
 Google is the primary sign-in path in the product. Email/password stays available for local development, seeded demo accounts and recovery. The UI keeps Google as the main action where credentials exist.
 
 1. Open Google Cloud console → select or create a project.
-2. APIs & Services → OAuth consent screen → user type *External*, app name *RumahIQ*, authorised domain = production domain. Scopes: `openid`, `email`, `profile`.
+2. APIs & Services → OAuth consent screen → user type *External*, app name *PropertyZentra*, authorised domain = production domain. Scopes: `openid`, `email`, `profile`.
 3. APIs & Services → Credentials → Create credentials → OAuth client ID → Web application.
 4. Authorised JavaScript origins: local origin and production origin.
 5. Authorised redirect URIs:

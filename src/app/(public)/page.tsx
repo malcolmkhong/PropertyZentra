@@ -7,13 +7,13 @@ import { RecentAndReducedSection, TwoColumnFallback } from "./_components/home/r
 import { PopularAreasSection, AreasFallback } from "./_components/home/popular-areas-section";
 import { MarketSnapshotSection, MarketFallback } from "./_components/home/market-snapshot-section";
 import { FeaturedProjectsSection, ProjectsFallback } from "./_components/home/featured-projects-section";
-import { WhyRumahiqSection } from "./_components/home/why-rumahiq-section";
+import { WhyPropertyZentraSection } from "./_components/home/why-propertyzentra-section";
 import { NewsAndBlogSection, NewsFallback } from "./_components/home/news-and-blog-section";
 import { CtaBand } from "./_components/home/cta-band";
 
 export const metadata: Metadata = {
-  // the root layout's default title; absolute, so the "%s | RumahIQ" template does not repeat the name
-  title: { absolute: "RumahIQ — Malaysian Subsale Property Intelligence" },
+  // the root layout's default title; absolute, so the "%s | PropertyZentra" template does not repeat the name
+  title: { absolute: "PropertyZentra — Malaysian Subsale Property Intelligence" },
   description:
     "Search verified Malaysian subsale listings, explore area market data and price trends, compare home loans and run the numbers before you buy.",
 };
@@ -66,8 +66,8 @@ export default async function HomePage() {
         <FeaturedProjectsSection />
       </Suspense>
 
-      {/* 7. Why RumahIQ */}
-      <WhyRumahiqSection />
+      {/* 7. Why PropertyZentra */}
+      <WhyPropertyZentraSection />
 
       {/* 8. News + knowledge hub */}
       <Suspense fallback={<NewsFallback />}>

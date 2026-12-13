@@ -13,7 +13,7 @@ import type { ActorRole } from "@/lib/ai/tools/executors";
 const NOW = new Date("2026-12-10T14:30:00+08:00");
 const DIR = path.join(import.meta.dir, "fixtures");
 const CASES: { assistant: AssistantKey; role: ActorRole; name: string; user: string; confirm: ConfirmChanges; credits: string }[] = [
-  { assistant: "MEMBER", role: "USER", name: "RumahIQ Assistant", user: "Nurul", confirm: "always", credits: "Credits: free (9 left); resets 12:00 am" },
+  { assistant: "MEMBER", role: "USER", name: "PropertyZentra Assistant", user: "Nurul", confirm: "always", credits: "Credits: free (9 left); resets 12:00 am" },
   { assistant: "AGENT", role: "AGENT", name: "Agent Assistant", user: "Sarah", confirm: "always", credits: "Credits: charged per token" },
   { assistant: "ADMIN", role: "ADMIN", name: "Console Assistant", user: "Admin", confirm: "when_required", credits: "Credits: not charged" },
 ];

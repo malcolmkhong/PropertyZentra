@@ -104,7 +104,7 @@ export function MyEnquiries({ enquiries }: { enquiries: Enquiry[] }) {
                   </Badge>
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                  <span>To: {enquiry.agent?.name ?? "RumahIQ team"}{enquiry.agent?.agency ? ` (${enquiry.agent.agency})` : ""}</span>
+                  <span>To: {enquiry.agent?.name ?? "PropertyZentra team"}{enquiry.agent?.agency ? ` (${enquiry.agent.agency})` : ""}</span>
                   <span>Sent {timeAgo(enquiry.createdAt)}</span>
                   <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" /> {enquiry.messages.length} message{enquiry.messages.length > 1 ? "s" : ""}</span>
                 </p>

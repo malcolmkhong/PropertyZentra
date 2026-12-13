@@ -135,7 +135,7 @@ export async function createBlogPost(body: Body, actor: ContentActor) {
       cover: textOrNull(body.cover),
       category: String(body.category).trim(),
       tags: JSON.stringify(toStringList(body.tags)),
-      author: String(body.author ?? "").trim() || "RumahIQ Editorial",
+      author: String(body.author ?? "").trim() || "PropertyZentra Editorial",
       status,
       scheduledAt,
       version: 1,
@@ -167,7 +167,7 @@ async function blogChanges(post: Prisma.BlogPostGetPayload<object>, body: Body):
     if (typeof body.content !== "string" || !body.content.trim()) throw new ContentError("Content cannot be empty");
     data.content = body.content; // stored untrimmed (markdown)
   }
-  if (has(body, "author")) data.author = textOrNull(body.author) ?? "RumahIQ Editorial";
+  if (has(body, "author")) data.author = textOrNull(body.author) ?? "PropertyZentra Editorial";
   if (has(body, "slug") && textOrNull(body.slug) && contentSlug(String(body.slug), "post") !== post.slug) {
     data.slug = await uniqueContentSlug("blog", contentSlug(String(body.slug), "post"), post.id);
   }

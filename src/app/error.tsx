@@ -23,7 +23,7 @@ export default function GlobalError({
         </div>
         <h1 className="font-serif text-xl font-semibold">Something went wrong</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          The page failed to load. This has been logged — please try again, and if the problem persists contact support@rumahiq.my.
+          The page failed to load. This has been logged — please try again, and if the problem persists contact support@propertyzentra.my.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <button

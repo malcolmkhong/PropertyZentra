@@ -152,7 +152,7 @@ export const listings = (...slugs: string[]) => executed({ summary: `${slugs.len
 export function turnInput(over: Partial<RunChatTurnInput> = {}): RunChatTurnInput {
   return {
     assistant: "MEMBER",
-    profile: { name: "RumahIQ", instructions: "", tools: ["property_search", "market_stats_get"], maxSteps: 6, timeBudgetSec: 120, confirmChanges: "always" },
+    profile: { name: "PropertyZentra", instructions: "", tools: ["property_search", "market_stats_get"], maxSteps: 6, timeBudgetSec: 120, confirmChanges: "always" },
     role: "USER",
     language: "en",
     history: [],

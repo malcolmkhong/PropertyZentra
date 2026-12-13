@@ -11,7 +11,7 @@ export type TestServer = {
   stop: () => Promise<void>;
 };
 
-const TEST_EMAIL = "workflow-test@rumahiq.test";
+const TEST_EMAIL = "workflow-test@propertyzentra.test";
 const TEST_PASSWORD = "WorkflowTest2026!";
 
 /** Node's fetch and AbortSignal, not happy-dom's browser-like ones. */

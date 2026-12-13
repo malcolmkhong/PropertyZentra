@@ -55,7 +55,7 @@ describe("chat memory prompt plumbing", () => {
 
   test("memory section labels facts as user-provided context", () => {
     const lines = factsToPromptLines([{ key: "budget_band", value: JSON.stringify("RM500k-RM650k") }]);
-    const prompt = buildSystemPrompt({ assistant: "MEMBER", assistantName: "RumahIQ", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: "", memoryLines: lines, now: new Date("2026-12-13T00:00:00+08:00") });
+    const prompt = buildSystemPrompt({ assistant: "MEMBER", assistantName: "PropertyZentra", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: "", memoryLines: lines, now: new Date("2026-12-13T00:00:00+08:00") });
     expect(prompt).toContain("# What the assistant remembers");
     expect(prompt).toContain("user-provided details");
     expect(prompt).toContain("budget_band: RM500k-RM650k");
@@ -145,7 +145,7 @@ describe("knowledge policy and cloud retention contracts", () => {
     const key = archiveObjectKey({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", exportedAt: new Date("2026-12-13T00:00:00Z") });
     expect(key).toBe("agency%201/agent/2026/s1.json");
     const env = chatArchiveEnvelope({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", messages: [{ role: "user" }], now: new Date("2026-12-13T00:00:00Z") });
-    expect(env.schema).toBe("rumahiq.chat-archive.v1");
+    expect(env.schema).toBe("propertyzentra.chat-archive.v1");
     expect(env.role).toBe("AGENT");
   });
 

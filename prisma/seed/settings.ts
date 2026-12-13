@@ -7,9 +7,9 @@ import type { PropIds } from "./properties";
 export async function seedSettings() {
   // ================= SETTINGS =================
   const settings: [string, string, string, string][] = [
-    ["siteName", "RumahIQ", "general", "Site name"],
+    ["siteName", "PropertyZentra", "general", "Site name"],
     ["tagline", "Malaysian Subsale Property Intelligence", "general", "Tagline"],
-    ["contactEmail", "hello@rumahiq.my", "general", "Contact email"],
+    ["contactEmail", "hello@propertyzentra.my", "general", "Contact email"],
     ["contactPhone", "+603-2711 8888", "general", "Contact phone"],
     ["officeAddress", "Level 20, Menara Ativo, Jalan Kia Peng, 50450 Kuala Lumpur", "general", "Office address"],
     ["currency", "MYR", "general", "Currency"],
@@ -29,7 +29,7 @@ export async function seedSettings() {
     ["dataDisclaimer", "Transaction records and market statistics shown are seeded sample data for demonstration. Connect NAPIC/JPPH sources in Admin to work with live data.", "data", "Data disclaimer"],
     ["mapProvider", "tomtom-street-light", "maps", "Map style"],
     ["mapProviderApiKey", "", "maps", "TomTom API key"],
-    ["footerNote", "RumahIQ is an independent property intelligence platform. Verify all listing particulars with agents and official sources.", "general", "Footer note"],
+    ["footerNote", "PropertyZentra is an independent property intelligence platform. Verify all listing particulars with agents and official sources.", "general", "Footer note"],
   ];
   for (const [key, value, group, label] of settings) {
     await db.setting.create({ data: { key, value, group, label } });

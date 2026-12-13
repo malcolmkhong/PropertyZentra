@@ -1,5 +1,5 @@
 /**
- * RumahIQ seed script — realistic Malaysian subsale property content.
+ * PropertyZentra seed script — realistic Malaysian subsale property content.
  * Run: bun prisma/seed.ts --yes
  * (Without --yes it only explains what would be erased. It ERASES the whole
  * database — users, listings, content, settings incl. the AI provider setup —
@@ -32,7 +32,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log("Seeding RumahIQ ...");
+  console.log("Seeding PropertyZentra ...");
   // wipe (order matters for FKs); user-owned chat, API keys, credits and payments go with their users
   await db.$transaction([
     db.aiUsageLog.deleteMany(), db.apiRequestLog.deleteMany(),

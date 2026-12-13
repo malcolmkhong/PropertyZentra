@@ -36,7 +36,7 @@ export function MarketTrendChart({ data, className }: { data: MarketTrendPoint[]
       <ResponsiveContainer width="100%" height={260}>
         <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <defs>
-            <linearGradient id="rumahiq-market-trend-fill" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="propertyzentra-market-trend-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#A88B63" stopOpacity={0.25} />
               <stop offset="100%" stopColor="#A88B63" stopOpacity={0.02} />
             </linearGradient>
@@ -71,7 +71,7 @@ export function MarketTrendChart({ data, className }: { data: MarketTrendPoint[]
             name="Median price"
             stroke="#A88B63"
             strokeWidth={2}
-            fill="url(#rumahiq-market-trend-fill)"
+            fill="url(#propertyzentra-market-trend-fill)"
             activeDot={{ r: 4, fill: "#A88B63", stroke: "#ffffff" }}
           />
         </AreaChart>

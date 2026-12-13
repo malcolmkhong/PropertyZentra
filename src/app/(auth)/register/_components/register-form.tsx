@@ -91,7 +91,7 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         router.push("/login");
         return;
       }
-      toast.success("Account created", { description: "Welcome to RumahIQ." });
+      toast.success("Account created", { description: "Welcome to PropertyZentra." });
       router.push("/account?welcome=1");
       router.refresh();
     } catch {
@@ -212,11 +212,11 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
           >
             <Checkbox
               checked={newsletter}
-              aria-label="Subscribe to the RumahIQ newsletter"
+              aria-label="Subscribe to the PropertyZentra newsletter"
               className="mt-0.5 h-5 w-5"
             />
             <span className="text-muted-foreground">
-              Email me the monthly RumahIQ market digest — subsale price movements, rate updates and new area research. No spam, unsubscribe anytime.
+              Email me the monthly PropertyZentra market digest — subsale price movements, rate updates and new area research. No spam, unsubscribe anytime.
             </span>
           </div>
 

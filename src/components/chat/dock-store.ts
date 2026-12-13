@@ -45,7 +45,7 @@ export const useDockStore = create<DockState>()(
       openChat: (sessionId) => set({ open: true, linkedChat: { sessionId, request: Date.now() } }),
     }),
     {
-      name: "rumahiq-ai-dock",
+      name: "propertyzentra-ai-dock",
       partialize: ({ open, language, geometry }) => ({ open, language, geometry }),
     },
   ),

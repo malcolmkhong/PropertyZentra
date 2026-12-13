@@ -127,7 +127,7 @@ async function searchSourceFeeds(query: string, num: number): Promise<{ results:
         try {
           const controller = new AbortController();
           const abortTimer = setTimeout(() => controller.abort(), 10_000);
-          const res = await fetch(s.feedUrl!.trim(), { redirect: "follow", signal: controller.signal, headers: { "User-Agent": "RumahIQ-Research/1.0 (compliance check)" } });
+          const res = await fetch(s.feedUrl!.trim(), { redirect: "follow", signal: controller.signal, headers: { "User-Agent": "PropertyZentra-Research/1.0 (compliance check)" } });
           clearTimeout(abortTimer);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return parseFeed(await res.text());
@@ -169,7 +169,7 @@ export async function research(query: string, num: number, ai: AgentAi): Promise
   if (aiConfig.network) {
     try {
       const out = await llmJson<{ results?: SearchResult[] }>(
-        `You are the web research assistant of RumahIQ, a Malaysian property platform. Search the live web for the user's query and return only real pages you actually found. Respond with JSON only: {"results": [{"url": string, "name": string (page title), "snippet": string (<=300 chars, factual), "host_name": string, "date": string (YYYY-MM-DD, or "" if unknown)}]} with at most ${num} items. Never invent URLs or content.`,
+        `You are the web research assistant of PropertyZentra, a Malaysian property platform. Search the live web for the user's query and return only real pages you actually found. Respond with JSON only: {"results": [{"url": string, "name": string (page title), "snippet": string (<=300 chars, factual), "host_name": string, "date": string (YYYY-MM-DD, or "" if unknown)}]} with at most ${num} items. Never invent URLs or content.`,
         JSON.stringify({ query, maxResults: num }),
         `agent:${ai.agentKey}:search`,
         ai,
@@ -221,7 +221,7 @@ export async function checkSourceUrl(url: string, timeoutMs = 8000): Promise<boo
   try {
     const controller = new AbortController();
     const abortTimer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal, headers: { "User-Agent": "RumahIQ-Research/1.0 (compliance check)" } });
+    const res = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal, headers: { "User-Agent": "PropertyZentra-Research/1.0 (compliance check)" } });
     clearTimeout(abortTimer);
     return res.ok || (res.status >= 300 && res.status < 400) || res.status === 403 || res.status === 401 || res.status === 429;
   } catch {

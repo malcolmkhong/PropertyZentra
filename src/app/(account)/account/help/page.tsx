@@ -14,7 +14,7 @@ export default async function AccountHelpPage() {
     <>
       <PageHeader
         title="Help & support"
-        description="Find an answer, ask RumahIQ, or contact our team when you need a person."
+        description="Find an answer, ask PropertyZentra, or contact our team when you need a person."
         crumbs={[{ label: "My Account", href: "/account" }, { label: "Help & support" }]}
       />
       <div className="mt-6">

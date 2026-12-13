@@ -4,7 +4,7 @@ import { getFreshUser } from "@/lib/auth/server/session";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { getModerationCounts } from "./_components/moderation-counts";
 
-export const metadata = { title: { default: "Admin", template: "%s | RumahIQ Admin" } };
+export const metadata = { title: { default: "Admin", template: "%s | PropertyZentra Admin" } };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getFreshUser();

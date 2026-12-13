@@ -1,14 +1,14 @@
-/** Homepage "Why RumahIQ" feature grid linking to the main product areas. */
+/** Homepage "Why PropertyZentra" feature grid linking to the main product areas. */
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Section } from "@/components/layout/section";
 import { FEATURES } from "./home-types";
 
-export function WhyRumahiqSection() {
+export function WhyPropertyZentraSection() {
   return (
     <div className="border-y bg-white">
       <Section
-        title="Why RumahIQ"
+        title="Why PropertyZentra"
         description="Listings, location data, financing and investment math — connected in one platform."
         contentClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >

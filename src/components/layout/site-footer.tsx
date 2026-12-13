@@ -47,7 +47,7 @@ export function SiteFooter() {
             </p>
             <div className="mt-5 space-y-2 text-sm text-white/70">
               <p className="flex items-center gap-2"><Phone className="h-3.5 w-3.5 text-bronze-light" /> +603-2711 8888</p>
-              <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 text-bronze-light" /> hello@rumahiq.my</p>
+              <p className="flex items-center gap-2"><Mail className="h-3.5 w-3.5 text-bronze-light" /> hello@propertyzentra.my</p>
               <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-bronze-light" /> Level 20, Menara Ativo, Jalan Kia Peng, 50450 Kuala Lumpur</p>
             </div>
           </div>
@@ -66,10 +66,10 @@ export function SiteFooter() {
 
         <div className="mt-10 border-t border-white/10 pt-6">
           <p className="text-xs leading-relaxed text-white/45">
-            RumahIQ is an independent property intelligence platform. Listing particulars, indicative bank rates and market statistics are provided for research and convenience — always verify details with agents, banks and official sources such as NAPIC/JPPH before any transaction.
+            PropertyZentra is an independent property intelligence platform. Listing particulars, indicative bank rates and market statistics are provided for research and convenience — always verify details with agents, banks and official sources such as NAPIC/JPPH before any transaction.
           </p>
           <div className="mt-4 flex flex-col items-start justify-between gap-3 text-xs text-white/55 sm:flex-row sm:items-center">
-            <p>© {new Date().getFullYear()} RumahIQ. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} PropertyZentra. All rights reserved.</p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               <Link href="/about-us" className="hover:text-white">About</Link>
               <Link href="/contact-us" className="hover:text-white">Contact</Link>

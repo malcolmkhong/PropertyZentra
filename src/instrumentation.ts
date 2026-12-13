@@ -4,6 +4,6 @@ export async function register() {
     const { startScheduler } = await import("@/lib/automation/scheduler");
     startScheduler();
   } catch (e) {
-    console.error("RumahIQ scheduler failed to start:", e);
+    console.error("PropertyZentra scheduler failed to start:", e);
   }
 }

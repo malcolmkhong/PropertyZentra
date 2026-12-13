@@ -292,7 +292,7 @@ export function MemberCalendar({
               <CardTitle className="flex items-center gap-2 text-sm"><Sparkles className="h-4 w-4 text-bronze" /> AI calendar</CardTitle>
               <CardDescription>Say “move my viewing to 3 pm”. Changes appear here when connected.</CardDescription>
             </CardHeader>
-            <CardContent><AskAiButton label="Open RumahIQ AI" className="w-full" /></CardContent>
+            <CardContent><AskAiButton label="Open PropertyZentra AI" className="w-full" /></CardContent>
           </Card>
         </div>
       </div>

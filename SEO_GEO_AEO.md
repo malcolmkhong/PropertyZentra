@@ -7,7 +7,7 @@ Implemented from the ground up, not bolted on:
 - **Dynamic metadata** — every page exports `metadata`; dynamic routes use `generateMetadata`
   (property, area, project, blog, news) with titles, descriptions and canonical URLs
   (`alternates.canonical`).
-- **Title template** — root layout sets `"%s | RumahIQ"`.
+- **Title template** — root layout sets `"%s | PropertyZentra"`.
 - **Server-side rendering** — listings, areas, projects, articles and market pages render on
   the server via React Server Components + direct Prisma queries.
 - **XML sitemap** — `src/app/sitemap.ts` enumerates static routes + all active properties,

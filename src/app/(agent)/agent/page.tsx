@@ -20,7 +20,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 // the layout's template applies to child pages only, so the dashboard (same segment) spells out its title
-export const metadata: Metadata = { title: { absolute: "Dashboard | RumahIQ Agent Hub" } };
+export const metadata: Metadata = { title: { absolute: "Dashboard | PropertyZentra Agent Hub" } };
 
 export default async function AgentDashboardPage() {
   const user = await getFreshUser();

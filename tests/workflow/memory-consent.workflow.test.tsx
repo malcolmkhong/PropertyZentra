@@ -25,7 +25,7 @@ beforeAll(async () => {
   server = await startTestServer(3210);
   installServerFetch(server);
   const { db: dbClient } = await import("@/lib/core/db");
-  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@rumahiq.test" }, select: { id: true } });
+  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@propertyzentra.test" }, select: { id: true } });
   userId = user?.id ?? "";
 }, 240_000);
 
@@ -214,7 +214,7 @@ describe("Consent: the member controls what the assistant may do", () => {
     // the real chat preparation must skip memory when consent is withdrawn
     const { prepareChatTurn } = await import("@/lib/ai/chat-turn");
     const outcome = await prepareChatTurn(
-      { id: userId, name: "Workflow Test", email: "workflow-test@rumahiq.test", role: "USER" },
+      { id: userId, name: "Workflow Test", email: "workflow-test@propertyzentra.test", role: "USER" },
       { message: "Remember that I only want landed properties near MRT", assistant: "MEMBER", language: "en" }
     );
     if ("outcome" in outcome) {

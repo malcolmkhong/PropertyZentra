@@ -2,7 +2,7 @@
 
 /**
  * The AI dock's single mount (root layout). It picks the assistant of the current page —
- * Console Assistant in /admin, Agent Assistant in /agent, RumahIQ Assistant everywhere else for
+ * Console Assistant in /admin, Agent Assistant in /agent, PropertyZentra Assistant everywhere else for
  * signed-in users, none for guests and sign-in pages (`assistantForPath`, DESIGN B3) — and renders
  * that assistant's window as its own instance, so switching portal starts fresh and no messages
  * leak between assistants. The window itself is assistant-dock.tsx; see docs/AI-CHAT-UI.md.

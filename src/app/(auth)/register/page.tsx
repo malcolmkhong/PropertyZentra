@@ -8,7 +8,7 @@ import { RegisterForm } from "./_components/register-form";
 export const metadata: Metadata = {
   title: "Create Account",
   description:
-    "Create a free RumahIQ account to save listings, searches and price alerts, and track the Malaysian subsale market.",
+    "Create a free PropertyZentra account to save listings, searches and price alerts, and track the Malaysian subsale market.",
 };
 
 export default function RegisterPage() {

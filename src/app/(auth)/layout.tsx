@@ -19,7 +19,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             Research before you buy.<br />That is the whole point.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-white/65">
-            RumahIQ brings together subsale listings, transacted-price intelligence, area research and financing tools — so every Malaysian property decision starts with evidence.
+            PropertyZentra brings together subsale listings, transacted-price intelligence, area research and financing tools — so every Malaysian property decision starts with evidence.
           </p>
           <div className="mt-8 grid grid-cols-3 gap-4">
             {[
@@ -34,7 +34,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             ))}
           </div>
         </div>
-        <p className="relative text-xs text-white/40">© {new Date().getFullYear()} RumahIQ · Kuala Lumpur, Malaysia</p>
+        <p className="relative text-xs text-white/40">© {new Date().getFullYear()} PropertyZentra · Kuala Lumpur, Malaysia</p>
       </div>
 
       {/* form panel */}

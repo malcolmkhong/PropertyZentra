@@ -35,7 +35,7 @@ Status: COMPLETE (code done, `bunx tsc --noEmit` clean for every file in my scop
 
 ## Verification performed
 - `bunx tsc --noEmit` grep-filtered: zero errors in any of my files (the one earlier alert-row error — missing Button import — was found and fixed during this session).
-- Read-only bun script against seeded DB confirmed: demo user `user@rumahiq.my` has 3 saved properties (2 with notes), 1 saved area (Mont Kiara), 2 saved searches (chips render correctly incl. `beds:"3"` string), 2 alerts (property alert "Setia Sky..." BELOW RM2,000,000 vs asking RM2,150,000 -> correctly shows "RM 150k above your target", no "Target met"; area alert Mont Kiara BELOW RM700,000 -> area-level hint text).
+- Read-only bun script against seeded DB confirmed: demo user `user@propertyzentra.my` has 3 saved properties (2 with notes), 1 saved area (Mont Kiara), 2 saved searches (chips render correctly incl. `beds:"3"` string), 2 alerts (property alert "Setia Sky..." BELOW RM2,000,000 vs asking RM2,150,000 -> correctly shows "RM 150k above your target", no "Target met"; area alert Mont Kiara BELOW RM700,000 -> area-level hint text).
 - Dev server rules respected: did not run dev/build/lint. dev.log shows no request to my routes yet; the only logged error is the pre-existing property-card import bug below.
 
 ## Notes / decisions

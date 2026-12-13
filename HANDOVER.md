@@ -52,7 +52,7 @@ Hero ideas already offered (to decide at item H): **A** his photo in his area + 
 - Full research: `A:\MCPserver\property\docs\growth\ad-rules.md`, `claims.json`; PRD compliance section.
 
 ## 7. Open questions for the next session
-1. **This folder already contains a half-built project: "RumahIQ"** (Next.js 16, Tailwind 4, shadcn/ui, Prisma SQLite, bun) - a multi-page **portal** (hero search, market intelligence, banking, investment tools, news, blog, many agents, `/agents` page, admin with 11 AI agents). That is the agency/portal shape he just said he does not want for the homepage. Ask him: reuse RumahIQ as the base and reshape it into a solo-agent site, keep RumahIQ as a separate product, or start the solo-agent site fresh? Do not decide silently. Read `README.md`, `ARCHITECTURE.md`, `docs/AGENT-GUIDE.md` first.
+1. **This folder already contains a half-built project: "PropertyZentra"** (Next.js 16, Tailwind 4, shadcn/ui, Prisma SQLite, bun) - a multi-page **portal** (hero search, market intelligence, banking, investment tools, news, blog, many agents, `/agents` page, admin with 11 AI agents). That is the agency/portal shape he just said he does not want for the homepage. Ask him: reuse PropertyZentra as the base and reshape it into a solo-agent site, keep PropertyZentra as a separate product, or start the solo-agent site fresh? Do not decide silently. Read `README.md`, `ARCHITECTURE.md`, `docs/AGENT-GUIDE.md` first.
 2. Answers to news-bar Q1-Q3, then continue down `homepage-discussion.md`.
 3. His real details, area names, Chinese name (if he wants one later), and which social platforms he posts on (for "Latest walk-throughs").
 

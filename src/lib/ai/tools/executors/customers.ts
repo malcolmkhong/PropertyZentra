@@ -49,7 +49,7 @@ async function senderOf(ctx: ToolContext) {
 async function sentNotes(agentId: string | null, sender: { name: string; email: string }, phone: string | null): Promise<string[]> {
   const agent = agentId ? await db.user.findUnique({ where: { id: agentId }, select: { name: true } }) : null;
   return [
-    agent ? `Sent to the listing's agent, ${agent.name}, who is notified.` : "Sent to the RumahIQ team (this listing has no agent).",
+    agent ? `Sent to the listing's agent, ${agent.name}, who is notified.` : "Sent to the PropertyZentra team (this listing has no agent).",
     `Sent as ${[sender.name, sender.email, phone].filter(Boolean).join(" · ")}.`,
   ];
 }
@@ -268,7 +268,7 @@ export const customersExecutors: ExecutorMap = {
     }
     const result = await submitEnquiry(body, from);
     return {
-      summary: `Enquiry about "${result.propertyTitle}" sent (id ${result.id}). ${result.agentNotified ? "The listing's agent was notified" : "The RumahIQ team will reply"}; replies appear under My enquiries.`,
+      summary: `Enquiry about "${result.propertyTitle}" sent (id ${result.id}). ${result.agentNotified ? "The listing's agent was notified" : "The PropertyZentra team will reply"}; replies appear under My enquiries.`,
       link: "/account/enquiries",
     };
   },

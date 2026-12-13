@@ -1,5 +1,5 @@
 /**
- * Shared loan / acquisition-cost maths for the RumahIQ financing calculators.
+ * Shared loan / acquisition-cost maths for the PropertyZentra financing calculators.
  * Pure functions — safe for both server and client use (the chat's loan-calculator block spec uses them too).
  */
 

@@ -8,7 +8,7 @@
 export type ArchiveRole = "INVESTOR" | "AGENT";
 
 export type ChatArchiveEnvelope = {
-  schema: "rumahiq.chat-archive.v1";
+  schema: "propertyzentra.chat-archive.v1";
   tenantId: string;
   role: ArchiveRole;
   sessionId: string;
@@ -34,7 +34,7 @@ export function chatArchiveEnvelope(input: {
   now?: Date;
 }): ChatArchiveEnvelope {
   return {
-    schema: "rumahiq.chat-archive.v1",
+    schema: "propertyzentra.chat-archive.v1",
     tenantId: input.tenantId,
     role: input.role,
     sessionId: input.sessionId,

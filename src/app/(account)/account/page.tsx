@@ -30,7 +30,7 @@ import { ProfileForm } from "./_components/profile-form";
 export const metadata: Metadata = {
   title: "My Account",
   description:
-    "Your RumahIQ account overview — saved properties, saved searches, price alerts, profile settings and notification preferences.",
+    "Your PropertyZentra account overview — saved properties, saved searches, price alerts, profile settings and notification preferences.",
 };
 
 function AccountSectionHeading({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) {
@@ -150,7 +150,7 @@ export default async function AccountPage({
             <CheckCircle2 className="h-4 w-4 text-bronze-dark" />
             <AlertTitle className="text-bronze-dark">Account created</AlertTitle>
             <AlertDescription className="text-bronze-dark/80">
-              Welcome to RumahIQ. Everything on this page works out of the box — start by saving a few listings or creating a price alert.
+              Welcome to PropertyZentra. Everything on this page works out of the box — start by saving a few listings or creating a price alert.
             </AlertDescription>
           </Alert>
         )}
@@ -197,7 +197,7 @@ export default async function AccountPage({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-sm">
               <span className="inline-flex items-center gap-2 text-muted-foreground">
                 <UserRoundPlus className="h-4 w-4 text-bronze" />
-                Are you a property agent? Apply for an agent account to list properties on RumahIQ.
+                Are you a property agent? Apply for an agent account to list properties on PropertyZentra.
               </span>
               <Link href="/account/agent-application" className="font-medium text-bronze-dark hover:underline">
                 Become an agent
@@ -239,7 +239,7 @@ export default async function AccountPage({
 
         {/* Getting started checklist */}
         <section aria-label="Getting started">
-          <AccountSectionHeading title="Getting started" description="Three quick steps to make RumahIQ work for you." />
+          <AccountSectionHeading title="Getting started" description="Three quick steps to make PropertyZentra work for you." />
           <div className="rounded-lg border bg-card shadow-sm">
             {checklist.map((item, i) => (
               <div

@@ -123,7 +123,7 @@ export function ProfileForm() {
     <section className="rounded-lg border bg-card p-4 shadow-sm sm:p-6" aria-label="Profile settings">
       <h2 className="font-serif text-xl font-semibold tracking-tight">Profile & notifications</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Keep your details current and choose which emails RumahIQ sends you.
+        Keep your details current and choose which emails PropertyZentra sends you.
       </p>
 
       {!profile ? (
@@ -230,7 +230,7 @@ export function ProfileForm() {
               <div>
                 <p className="text-sm font-medium">Monthly market newsletter</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  The RumahIQ digest — subsale price movements, rate updates and new area research.
+                  The PropertyZentra digest — subsale price movements, rate updates and new area research.
                 </p>
               </div>
               <Switch

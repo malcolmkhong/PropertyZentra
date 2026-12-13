@@ -22,12 +22,12 @@ type Store = {
   inflight: Map<string, Promise<CachedProxyResponse>>;
 };
 
-const globalStore = globalThis as typeof globalThis & { __rumahiqTomTomProxyCache?: Store };
-const store: Store = globalStore.__rumahiqTomTomProxyCache ?? {
+const globalStore = globalThis as typeof globalThis & { __propertyzentraTomTomProxyCache?: Store };
+const store: Store = globalStore.__propertyzentraTomTomProxyCache ?? {
   responses: new Map(),
   inflight: new Map(),
 };
-globalStore.__rumahiqTomTomProxyCache = store;
+globalStore.__propertyzentraTomTomProxyCache = store;
 
 /** Bounded per instance: old entries are evicted before memory grows without limit. */
 const MAX_ENTRIES = 400;

@@ -2,7 +2,7 @@
  * Finishing touches on the final answer text, after the honesty checks (pure functions):
  *
  * - Site links stay on the site (Q11/N11): an absolute link to the platform's own site
- *   ("https://rumahiq.com/property/x", the configured NEXT_PUBLIC_APP_URL) becomes the relative path
+ *   ("https://propertyzentra.com/property/x", the configured NEXT_PUBLIC_APP_URL) becomes the relative path
  *   ("/property/x"), so it opens where the user is (test server, preview, production).
  * - Listings the answer is about (Q12): the slugs of the found listings the answer names (title or
  *   /property/<slug> link). The dock shows the featured listing card and listing photos only for
@@ -10,7 +10,7 @@
  */
 import type { ChatToolRecord } from "@/lib/ai/chat-engine";
 
-/** Hosts of the platform itself: the configured public URL and any domain named after the site ("rumahiq.com", "www.rumahiq.my"). */
+/** Hosts of the platform itself: the configured public URL and any domain named after the site ("propertyzentra.com", "www.propertyzentra.my"). */
 function isOwnHost(host: string, siteName: string, appUrl: string | undefined): boolean {
   const bare = host.toLowerCase().replace(/^www\./, "");
   const configured = appUrl ? safeHost(appUrl) : null;

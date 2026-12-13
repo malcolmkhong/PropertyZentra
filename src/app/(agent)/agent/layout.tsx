@@ -4,7 +4,7 @@ import { getFreshUser } from "@/lib/auth/server/session";
 import { AgentShell } from "@/components/agent/agent-shell";
 import { resolveTierBadge } from "@/features/member-tier-management";
 
-export const metadata = { title: { default: "Agent Hub", template: "%s | RumahIQ Agent Hub" } };
+export const metadata = { title: { default: "Agent Hub", template: "%s | PropertyZentra Agent Hub" } };
 
 /**
  * Agent Portal guard (RBAC boundary):

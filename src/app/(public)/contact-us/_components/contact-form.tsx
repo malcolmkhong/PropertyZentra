@@ -38,7 +38,7 @@ const MESSAGE_MAX = 2000;
 
 export function ContactForm({ agentName }: { agentName?: string }) {
   const agentPrefill = agentName
-    ? `Hi ${agentName}, I found your agent profile on RumahIQ and would like to get in touch about `
+    ? `Hi ${agentName}, I found your agent profile on PropertyZentra and would like to get in touch about `
     : "";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -121,7 +121,7 @@ export function ContactForm({ agentName }: { agentName?: string }) {
         <div className="flex items-center gap-2 rounded-lg border border-bronze/30 bg-bronze-50 px-3 py-2.5 text-[13px] text-bronze-dark">
           <BadgeCheck className="size-4 shrink-0" aria-hidden="true" />
           <span>
-            Contacting agent <strong className="font-semibold">{agentName}</strong> — your enquiry is routed through the RumahIQ team.
+            Contacting agent <strong className="font-semibold">{agentName}</strong> — your enquiry is routed through the PropertyZentra team.
           </span>
         </div>
       )}
@@ -223,7 +223,7 @@ export function ContactForm({ agentName }: { agentName?: string }) {
 
       <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          By submitting you agree to RumahIQ contacting you about this enquiry. We collect only what this form asks
+          By submitting you agree to PropertyZentra contacting you about this enquiry. We collect only what this form asks
           for.
         </p>
         <Button type="submit" disabled={sending} className="min-h-11 shrink-0 sm:min-h-10">

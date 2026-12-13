@@ -50,17 +50,17 @@ function notifyProgress(hooks: WorkflowRunHooks | undefined, progress: () => Wor
   }
 }
 
-const globalState = globalThis as unknown as { __rumahiqRunning?: Set<string>; __rumahiqCancel?: Set<string> };
+const globalState = globalThis as unknown as { __propertyzentraRunning?: Set<string>; __propertyzentraCancel?: Set<string> };
 
 function runningSet(): Set<string> {
-  if (!globalState.__rumahiqRunning) globalState.__rumahiqRunning = new Set();
-  return globalState.__rumahiqRunning;
+  if (!globalState.__propertyzentraRunning) globalState.__propertyzentraRunning = new Set();
+  return globalState.__propertyzentraRunning;
 }
 
 /** Workflow ids with a pending cancel request — checked between steps */
 function cancelSet(): Set<string> {
-  if (!globalState.__rumahiqCancel) globalState.__rumahiqCancel = new Set();
-  return globalState.__rumahiqCancel;
+  if (!globalState.__propertyzentraCancel) globalState.__propertyzentraCancel = new Set();
+  return globalState.__propertyzentraCancel;
 }
 
 export type CancelOutcome = { state: "REQUESTED" | "CLOSED_STALE" | "NOT_RUNNING"; workflowId: string; runId?: string };

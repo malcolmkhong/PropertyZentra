@@ -206,7 +206,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       </Section>
 
       {/* facilities */}
-      <Section title="Facilities" description="Facilities recorded for this building in the RumahIQ directory.">
+      <Section title="Facilities" description="Facilities recorded for this building in the PropertyZentra directory.">
         {facilities.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {facilities.map((facility) => (

@@ -18,8 +18,8 @@ const sourceSerif = Source_Serif_4({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
   title: {
-    default: "RumahIQ — Malaysian Subsale Property Intelligence",
-    template: "%s | RumahIQ",
+    default: "PropertyZentra — Malaysian Subsale Property Intelligence",
+    template: "%s | PropertyZentra",
   },
   description:
     "Discover subsale properties across Malaysia with transacted-price intelligence, area guides, home loan tools and market analytics.",
@@ -31,12 +31,12 @@ export const metadata: Metadata = {
     "home loan Malaysia",
     "condominium subsale",
   ],
-  authors: [{ name: "RumahIQ" }],
+  authors: [{ name: "PropertyZentra" }],
   openGraph: {
-    title: "RumahIQ — Malaysian Subsale Property Intelligence",
+    title: "PropertyZentra — Malaysian Subsale Property Intelligence",
     description: "Subsale listings, area guides, market analytics and financing tools for Malaysian property buyers.",
     type: "website",
-    siteName: "RumahIQ",
+    siteName: "PropertyZentra",
   },
 };
 

@@ -7,7 +7,7 @@ the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 
 1. **AI assistants (chat dock)** — three assistants for signed-in users on one engine: the
    Console Assistant (`/admin`, admins), the Agent Assistant (`/agent`, approved agents) and the
-   RumahIQ Assistant (public pages and `/account`, everyone signed in) —
+   PropertyZentra Assistant (public pages and `/account`, everyone signed in) —
    `src/components/chat/ai-dock.tsx` → `POST /api/ai/chat` → `src/lib/ai/chat-turn.ts` →
    `src/lib/ai/chat-engine.ts`. They answer questions and act on the platform through **tools**.
    Profiles, models, prices, confirmation cards and histories: `docs/AI-ASSISTANTS.md`.
@@ -29,7 +29,7 @@ the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
   assistant offers only its enabled tools (profile tools ∩ its role's reach); a call to any other
   tool is refused and audited. How to add one: `docs/AI-ASSISTANTS.md`.
 - **Roles:** the Console Assistant's tools run as ADMIN (platform-wide data); the Agent Assistant's
-  as AGENT (own listings, leads, enquiries, viewings); the RumahIQ Assistant's as USER (public data and
+  as AGENT (own listings, leads, enquiries, viewings); the PropertyZentra Assistant's as USER (public data and
   own records) — also for staff using it on public pages. Guests get no assistant.
 - **Gate:** every tool call goes through `src/lib/ai/tools/gate.ts`. The permission matrix
   (Admin → Settings, AI permissions section; overview in Admin → Permissions) decides per action:

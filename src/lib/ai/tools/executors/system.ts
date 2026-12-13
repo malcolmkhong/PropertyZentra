@@ -98,7 +98,7 @@ async function fetchImageCapped(url: string, maxBytes: number): Promise<{ bytes:
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
-    const res = await fetch(url, { redirect: "follow", signal: controller.signal, headers: { "User-Agent": "RumahIQ-Media/1.0" } });
+    const res = await fetch(url, { redirect: "follow", signal: controller.signal, headers: { "User-Agent": "PropertyZentra-Media/1.0" } });
     assertPublicHttps(res.url || url);
     if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
     const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();

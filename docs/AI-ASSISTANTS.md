@@ -1,4 +1,4 @@
-# AI assistants — Console, Agent and RumahIQ
+# AI assistants — Console, Agent and PropertyZentra
 
 Three assistants share one chat engine, one dock and one tool catalog, but each has its own
 profile (name, tools, models, prices, limits), its own chat history and its own place in the site.
@@ -11,7 +11,7 @@ admin page in `src/app/(admin)/admin/assistants/`.
 |---|---|---|---|---|---|
 | `ADMIN` | Console Assistant | `/admin/**` | admins | ADMIN | 12 steps, 200 s, no credits, confirm "when required" |
 | `AGENT` | Agent Assistant | `/agent/**` | APPROVED agents | AGENT | 8 steps, 150 s, credits, confirm "always" |
-| `MEMBER` | RumahIQ Assistant | public pages + `/account` | any active signed-in account | USER | 6 steps, 90 s, credits, confirm "always" |
+| `MEMBER` | PropertyZentra Assistant | public pages + `/account` | any active signed-in account | USER | 6 steps, 90 s, credits, confirm "always" |
 
 - **Which assistant a page gets:** `assistantForPath` (`routing.ts`) — sign-in pages and guests get
   none. The dock (`ai-dock.tsx`, one root mount) calls it in the browser; the server never trusts

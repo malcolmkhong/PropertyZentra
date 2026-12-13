@@ -186,7 +186,7 @@ export function AdminShell({
         <div className="flex h-16 items-center justify-between border-b px-3">
           {!collapsed && (
             <div className="leading-none">
-              <p className="font-serif text-base font-semibold">RumahIQ</p>
+              <p className="font-serif text-base font-semibold">PropertyZentra</p>
               <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.18em] text-bronze-dark">Admin Console</p>
             </div>
           )}
@@ -234,7 +234,7 @@ export function AdminShell({
       {/* mobile sidebar */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-72 overflow-y-auto p-0">
-          <SheetTitle className="border-b px-4 py-3 font-serif text-base">RumahIQ Admin</SheetTitle>
+          <SheetTitle className="border-b px-4 py-3 font-serif text-base">PropertyZentra Admin</SheetTitle>
           <AdminNav pathname={pathname} badges={badges} onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>

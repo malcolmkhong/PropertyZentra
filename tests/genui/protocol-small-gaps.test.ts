@@ -87,7 +87,7 @@ describe("G7 not-advice note", () => {
 });
 
 describe("G4 scope and phase 0 prompt order", () => {
-  const prompt = (now: Date, credits: string) => buildSystemPrompt({ assistant: "MEMBER", assistantName: "RumahIQ", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: credits, now });
+  const prompt = (now: Date, credits: string) => buildSystemPrompt({ assistant: "MEMBER", assistantName: "PropertyZentra", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: credits, now });
   test("member scope line; what changes per message comes after the stable prefix", () => {
     const a = prompt(new Date("2026-12-08T10:00:00Z"), "This message is free (9 left).");
     const b = prompt(new Date("2026-12-08T11:07:00Z"), "This message is free (8 left).");

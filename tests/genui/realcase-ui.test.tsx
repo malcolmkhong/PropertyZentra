@@ -85,7 +85,7 @@ describe("action-form listing field (I8)", () => {
   test("no listings in the chat → a name or link box; a pasted link is sent as the slug", () => {
     const html = inDock(<ToolForm tool="alert_write" initial={{}} lang="en" onSubmit={async () => ({ ok: true as const })} />);
     expect(html).toContain('placeholder="Listing name or link"');
-    expect(formValues("alert_write", { property: "https://rumahiq.my/property/binjai-8-compact-20?ref=chat", targetPrice: "700000" })).toEqual({ property: "binjai-8-compact-20", targetPrice: 700000 });
+    expect(formValues("alert_write", { property: "https://propertyzentra.my/property/binjai-8-compact-20?ref=chat", targetPrice: "700000" })).toEqual({ property: "binjai-8-compact-20", targetPrice: 700000 });
     expect(formValues("alert_write", { property: "Binjai 8 Compact" }).property).toBe("Binjai 8 Compact");
   });
 });

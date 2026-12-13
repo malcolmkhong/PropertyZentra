@@ -136,7 +136,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
             type: "REPORT",
             propertyId: info.propertyId,
             name: reportName.trim() || "Anonymous",
-            email: reportEmail.trim() || "report@rumahiq.my",
+            email: reportEmail.trim() || "report@propertyzentra.my",
             message: reportMessage.trim(),
           }),
         },
@@ -174,11 +174,11 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
   const whatsAppPhone = whatsAppNumber(info.phone);
   const whatsAppChatUrl = whatsAppPhone
     ? `https://wa.me/${whatsAppPhone}?text=${encodeURIComponent(
-        `Hi ${info.name}, I found your listing "${info.propertyTitle}" on RumahIQ and would like to know more.` + (isRent ? " Is it still available for rent?" : " Is it still available for sale?")
+        `Hi ${info.name}, I found your listing "${info.propertyTitle}" on PropertyZentra and would like to know more.` + (isRent ? " Is it still available for rent?" : " Is it still available for sale?")
       )}`
     : null;
   const whatsAppShareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `${info.propertyTitle} — RumahIQ ${currentUrl}`
+    `${info.propertyTitle} — PropertyZentra ${currentUrl}`
   )}`;
 
   return (

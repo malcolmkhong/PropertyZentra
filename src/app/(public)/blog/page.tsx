@@ -13,7 +13,7 @@ import type { PageSearchParams } from "@/components/public/search-params";
 export const metadata: Metadata = {
   title: "Blog & Knowledge Hub",
   description:
-    "Practical guides on Malaysian subsale buying, selling, financing, legal costs and area research — researched, fact-checked and published by the RumahIQ editorial team.",
+    "Practical guides on Malaysian subsale buying, selling, financing, legal costs and area research — researched, fact-checked and published by the PropertyZentra editorial team.",
   alternates: { canonical: "/blog" },
 };
 

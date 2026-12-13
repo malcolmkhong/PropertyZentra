@@ -3,7 +3,7 @@
 Status: **built** (phases 0–4, December 2026). Design and owner decisions:
 `A:\rq-work\genui\GENUI-DESIGN.md`.
 
-The three assistants (Console / Agent / RumahIQ) answer with **live pieces of the real website**
+The three assistants (Console / Agent / PropertyZentra) answer with **live pieces of the real website**
 inside the chat — listing cards, charts, rate tables, record lists, forms, progress cards — plus a
 short written summary. This is *controlled* generative UI:
 

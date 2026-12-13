@@ -15,7 +15,7 @@ import { RemoveSavedPropertyButton } from "./_components/remove-button";
 export const metadata: Metadata = {
   title: "Saved Properties",
   description:
-    "Your saved RumahIQ listings — shortlist subsale properties, track asking prices and organise notes before you view.",
+    "Your saved PropertyZentra listings — shortlist subsale properties, track asking prices and organise notes before you view.",
 };
 
 export default async function SavedPropertiesPage() {

@@ -216,7 +216,7 @@ export function EnquiriesManager({
                   rows={3}
                   value={reply}
                   onChange={(event) => setReply(event.target.value)}
-                  placeholder="Reply as the RumahIQ platform team…"
+                  placeholder="Reply as the PropertyZentra platform team…"
                   aria-label="Reply"
                 />
                 <div className="mt-3 flex justify-end">

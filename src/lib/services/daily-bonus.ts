@@ -91,7 +91,7 @@ export async function setDailyBonus(userId: string, input: { extra?: unknown; un
   await writeAll(all);
 
   const now = extra > 0 ? { extra, until } : null;
-  if (now) await notifyUser(user.id, "Extra AI messages for you", `You now have ${dailyBonusText(now)} with the RumahIQ assistant.`, "/account", "ACCOUNT");
+  if (now) await notifyUser(user.id, "Extra AI messages for you", `You now have ${dailyBonusText(now)} with the PropertyZentra assistant.`, "/account", "ACCOUNT");
   await auditLog({
     source: "admin",
     action: "daily_bonus",

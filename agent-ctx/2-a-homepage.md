@@ -17,7 +17,7 @@ Status: COMPLETE (code done, type-clean; one shared-file bug blocks runtime — 
 4. Explore popular areas: 6 area cards by slug (klcc, mont-kiara, bangsar, petaling-jaya, subang-jaya, cyberjaya) ordered volume12m desc; image, name, state, median psf, ACTIVE listings count (groupBy), YoY badge; links /areas/[slug]; "All areas" -> /areas.
 5. Market snapshot: white card with 3 StatCards (median price, monthly volume, YoY) from latest NATIONAL MarketStatistic + MarketTrendChart (last 12 periods) + required sample-data disclaimer + "Open Market Intelligence" link.
 6. Featured projects: 4 ACTIVE projects (verified desc, name asc) with image, area, developer, completion year, median psf, "3D view" badge; links /projects/[slug]; "All projects" -> /projects.
-7. Why RumahIQ: 6 tiles on white band (Building2/MapPin/BarChart3/Calculator/Landmark/TrendingUp) -> /properties, /areas, /market-intelligence, /home-loan, /banking, /investment.
+7. Why PropertyZentra: 6 tiles on white band (Building2/MapPin/BarChart3/Calculator/Landmark/TrendingUp) -> /properties, /areas, /market-intelligence, /home-loan, /banking, /investment.
 8. Property news (3 latest PUBLISHED NewsArticle rows -> /news/[slug], action -> /news) + From the knowledge hub (3 latest PUBLISHED BlogPost rows with cover thumb -> /blog/[slug], action -> /blog).
 9. CTA band: charcoal, "Ready to run the numbers?", bronze "Compare home loans" -> /banking, outline-white "Talk to us" -> /contact-us.
 

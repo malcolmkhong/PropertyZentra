@@ -157,7 +157,7 @@ export async function staffReply(id: string, raw: unknown, actor: StaffActor) {
     await db.inquiry.update({ where: { id }, data: { status } });
     if (inquiry.userId) await notifyUser(inquiry.userId, "Reply to your enquiry", `${actor.name} replied: ${preview(text)}`, "/account/enquiries", "ENQUIRY");
   } else {
-    if (inquiry.userId) await notifyUser(inquiry.userId, "Reply from the RumahIQ team", preview(text), "/account/enquiries", "ENQUIRY");
+    if (inquiry.userId) await notifyUser(inquiry.userId, "Reply from the PropertyZentra team", preview(text), "/account/enquiries", "ENQUIRY");
     if (inquiry.agentId) await notifyUser(inquiry.agentId, "Platform note on an enquiry", preview(text), "/agent/enquiries", "ENQUIRY");
   }
   await auditLog({

@@ -1,4 +1,4 @@
-# RumahIQ — Portal Architecture & RBAC
+# PropertyZentra — Portal Architecture & RBAC
 
 > Deliverable for the portal redesign: User / Agent / Admin responsibilities,
 > permission matrix, navigation structure, backend services, data
@@ -346,4 +346,4 @@ src/app/(public)/agents/_components/agent-data.ts             APPROVED-only dire
 scripts/portal-e2e-test.sh              52-check workflow suite
 ```
 
-**Demo accounts** (after `bun prisma/seed.ts --yes`): `admin@rumahiq.my / Admin123!`, `sarah.lim@rumahiq.my / Agent123!`, `user@rumahiq.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).
+**Demo accounts** (after `bun prisma/seed.ts --yes`): `admin@propertyzentra.my / Admin123!`, `sarah.lim@propertyzentra.my / Agent123!`, `user@propertyzentra.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).

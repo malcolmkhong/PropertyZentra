@@ -21,7 +21,7 @@ export async function seedAiAgents() {
     await db.aiAgent.create({
       data: {
         key: a.key, name: a.name, type: a.type, description: a.desc,
-        instructions: `You are the ${a.name} of the RumahIQ Malaysian property research platform. Work only with verifiable public sources. Always include source attribution. Never fabricate statistics.`,
+        instructions: `You are the ${a.name} of the PropertyZentra Malaysian property research platform. Work only with verifiable public sources. Always include source attribution. Never fabricate statistics.`,
         model: "", status: "IDLE", // "" = platform model from Settings → AI provider
         runCount: a.key === "news_research" ? 14 : a.key === "monitoring" ? 8 : a.key === "orchestrator" ? 22 : 4,
         successCount: a.key === "news_research" ? 13 : a.key === "monitoring" ? 8 : a.key === "orchestrator" ? 21 : 4,
@@ -119,7 +119,7 @@ export async function seedSystemLogs() {
     ["INFO", "publisher", "run", "Published approved article: fixed-vs-floating-sbr-opr-explained"],
     ["INFO", "scheduler", "tick", "Malaysian Property News Research executed on schedule (every 2 hours)"],
     ["WARN", "fact_checker", "run", "1 unsupported claim flagged in draft johor-corridor-2026-outlook"],
-    ["AUDIT", "auth", "login", "Agent sarah.lim@rumahiq.my logged in"],
+    ["AUDIT", "auth", "login", "Agent sarah.lim@propertyzentra.my logged in"],
     ["INFO", "seo_optimizer", "run", "SEO metadata refreshed for 3 published articles"],
     ["ERROR", "news_research", "run", "Upstream search timeout on attempt 1 — retried successfully"],
     ["INFO", "api", "request", "Inquiry received: viewing request for Sunway Velocity Two unit"],

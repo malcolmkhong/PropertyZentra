@@ -25,7 +25,7 @@ type Case = {
 };
 
 const CASES: Case[] = [
-  { assistant: "MEMBER", role: "USER", name: "RumahIQ Assistant", user: "Nurul", confirm: "always", credits: "Credits: free (9 left); resets 12:00 am" },
+  { assistant: "MEMBER", role: "USER", name: "PropertyZentra Assistant", user: "Nurul", confirm: "always", credits: "Credits: free (9 left); resets 12:00 am" },
   { assistant: "AGENT", role: "AGENT", name: "Agent Assistant", user: "Sarah", confirm: "always", credits: "Credits: charged per token" },
   { assistant: "ADMIN", role: "ADMIN", name: "Console Assistant", user: "Admin", confirm: "when_required", credits: "Credits: not charged" },
 ];

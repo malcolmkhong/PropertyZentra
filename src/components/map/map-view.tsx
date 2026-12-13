@@ -207,8 +207,8 @@ export default function MapView({
 
       // Read-only bridge for automated browser integration tests: it exposes
       // the real MapLibre source/layer state, not just the API response.
-      const debugWindow = window as typeof window & { __rumahiqMapDebug?: TrafficDebugBridge };
-      debugWindow.__rumahiqMapDebug = {
+      const debugWindow = window as typeof window & { __propertyzentraMapDebug?: TrafficDebugBridge };
+      debugWindow.__propertyzentraMapDebug = {
         getSourceData: async () => {
           const source = libreMap.getSource(TRAFFIC_SOURCE_ID) as import("maplibre-gl").GeoJSONSource | undefined;
           return source ? await source.getData() : null;
@@ -329,8 +329,8 @@ export default function MapView({
     return () => {
       cancelled = true;
       unsubscribeTrafficStyle?.();
-      const debugWindow = window as typeof window & { __rumahiqMapDebug?: TrafficDebugBridge };
-      if (debugWindow.__rumahiqMapDebug) delete debugWindow.__rumahiqMapDebug;
+      const debugWindow = window as typeof window & { __propertyzentraMapDebug?: TrafficDebugBridge };
+      if (debugWindow.__propertyzentraMapDebug) delete debugWindow.__propertyzentraMapDebug;
       mapRef.current = null;
       if (map) map.mapLibreMap.remove();
     };

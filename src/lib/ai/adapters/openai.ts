@@ -22,8 +22,8 @@ export async function openaiAdapter(args: AdapterArgs): Promise<AdapterResult> {
     headers["cf-aig-authorization"] = `Bearer ${gatewayToken}`;
   }
   if (cfg.preset.id === "openrouter") {
-    headers["HTTP-Referer"] = "https://rumahiq.local";
-    headers["X-Title"] = "RumahIQ";
+    headers["HTTP-Referer"] = "https://propertyzentra.local";
+    headers["X-Title"] = "PropertyZentra";
   }
 
   const body: Record<string, unknown> = {

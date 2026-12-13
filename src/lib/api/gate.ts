@@ -16,7 +16,7 @@ import { isResourceDisabled } from "./resource-state";
  *   - ADMIN keys bypass subscription AND rate limiting entirely ("no blocking").
  *
  * The gate runs inside src/proxy.ts (Node.js runtime) and passes the resolved
- * identity downstream via x-rumahiq-* request headers, which handlers read
+ * identity downstream via x-propertyzentra-* request headers, which handlers read
  * with getApiAuth(). External callers cannot spoof these: the proxy always
  * overwrites them.
  */
@@ -243,9 +243,9 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
  */
 export function getApiAuth(req: NextRequest) {
   return {
-    keyId: req.headers.get("x-rumahiq-key-id") ?? "",
-    ownerId: req.headers.get("x-rumahiq-owner-id") ?? "",
-    ownerType: req.headers.get("x-rumahiq-owner-type") ?? "",
-    scopes: req.headers.get("x-rumahiq-scopes") ?? "",
+    keyId: req.headers.get("x-propertyzentra-key-id") ?? "",
+    ownerId: req.headers.get("x-propertyzentra-owner-id") ?? "",
+    ownerType: req.headers.get("x-propertyzentra-owner-type") ?? "",
+    scopes: req.headers.get("x-propertyzentra-scopes") ?? "",
   };
 }

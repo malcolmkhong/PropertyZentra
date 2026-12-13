@@ -44,7 +44,7 @@ export function ConsentManager() {
     <div className="grid gap-4">
       <div>
         <h1 className="text-xl font-semibold">AI consent</h1>
-        <p className="text-sm text-muted-foreground">Choose how RumahIQ may use details you share with the assistant.</p>
+        <p className="text-sm text-muted-foreground">Choose how PropertyZentra may use details you share with the assistant.</p>
       </div>
       {error && <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
       {consents.map((consent) => (

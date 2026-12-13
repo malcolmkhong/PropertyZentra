@@ -13,7 +13,7 @@ import { NewAlertDialog } from "./_components/new-alert-dialog";
 export const metadata: Metadata = {
   title: "Price Alerts",
   description:
-    "Your RumahIQ price alerts — get notified when listings or areas move below or above your target prices.",
+    "Your PropertyZentra price alerts — get notified when listings or areas move below or above your target prices.",
 };
 
 export default async function AlertsPage() {

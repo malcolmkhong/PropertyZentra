@@ -99,7 +99,7 @@ export function AgentShell({ user, badges, children }: { user: AgentShellUser; b
         {/* phone / tablet menu */}
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="w-72 overflow-y-auto p-0">
-            <SheetTitle className="border-b px-4 py-3 font-serif text-base">RumahIQ Agent Hub</SheetTitle>
+            <SheetTitle className="border-b px-4 py-3 font-serif text-base">PropertyZentra Agent Hub</SheetTitle>
             <PortalNav sections={sections} label="Agent navigation" onNavigate={() => setMobileOpen(false)} />
             <div className="flex flex-col gap-0.5 border-t p-3">
               <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-foreground/70 hover:bg-muted">

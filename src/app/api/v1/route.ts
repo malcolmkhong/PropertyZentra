@@ -15,12 +15,12 @@ export async function GET() {
   const disabled = await getDisabledResources();
   return NextResponse.json({
     data: {
-      name: "RumahIQ Public API",
+      name: "PropertyZentra Public API",
       version: "v1",
       auth: {
         scheme: "Bearer",
         header: "Authorization: Bearer <API key>",
-        issuance: "API keys are issued via the RumahIQ Admin Console.",
+        issuance: "API keys are issued via the PropertyZentra Admin Console.",
         billing:
           "USER and AGENT keys require an active paid subscription (HTTP 402 otherwise). ADMIN keys are exempt from subscription and rate limiting.",
         rateLimit: "120 requests/minute per key (USER/AGENT); unlimited for ADMIN.",

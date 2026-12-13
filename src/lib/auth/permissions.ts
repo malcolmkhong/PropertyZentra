@@ -1,5 +1,5 @@
 /**
- * RumahIQ — central Role-Based Access Control.
+ * PropertyZentra — central Role-Based Access Control.
  *
  * The matrix below is the single source of truth for which portal functions
  * each role may perform. It is enforced on the BACKEND (API route guards and

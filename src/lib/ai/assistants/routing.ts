@@ -26,7 +26,7 @@ function isApprovedAgent(user: AssistantUser, agentStatusUnknownIsApproved: bool
 
 /**
  * The assistant a page offers: /admin → Console (admins), /agent → Agent (approved agents), sign-in
- * pages → none, everything else (public pages, /account) → RumahIQ for any signed-in user.
+ * pages → none, everything else (public pages, /account) → PropertyZentra for any signed-in user.
  * On the client the session has no agentStatus; an unknown status counts as approved because the
  * agent layout already redirects other agents and the server checks with `assistantAccess`.
  */

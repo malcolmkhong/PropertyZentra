@@ -12,7 +12,7 @@ import { SavedSearchRow } from "./_components/search-row";
 export const metadata: Metadata = {
   title: "Saved Searches",
   description:
-    "Your saved RumahIQ searches — re-run filtered property searches anytime and enable email alerts for new matches.",
+    "Your saved PropertyZentra searches — re-run filtered property searches anytime and enable email alerts for new matches.",
 };
 
 export default async function SavedSearchesPage() {

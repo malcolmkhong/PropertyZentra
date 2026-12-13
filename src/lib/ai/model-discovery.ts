@@ -132,7 +132,7 @@ function buildHeaders(flavor: AiFlavor, apiKey: string, providerId: string): Rec
   } else {
     headers.Authorization = `Bearer ${apiKey}`;
   }
-  if (providerId === "openrouter") headers["X-Title"] = "RumahIQ";
+  if (providerId === "openrouter") headers["X-Title"] = "PropertyZentra";
   return headers;
 }
 

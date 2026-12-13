@@ -90,7 +90,7 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
     propertyId: property.id,
     propertyTitle: property.title,
     listingType: property.listingType,
-    name: property.agent?.name ?? property.agentName ?? "RumahIQ Listings",
+    name: property.agent?.name ?? property.agentName ?? "PropertyZentra Listings",
     agency: property.agent?.agency ?? property.agency,
     license: property.agent?.license ?? null,
     phone: property.agent?.phone ?? property.agentPhone,

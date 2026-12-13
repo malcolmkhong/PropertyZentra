@@ -1,4 +1,4 @@
-// RumahIQ - Malaysian Subsale Property Intelligence Platform
+// PropertyZentra - Malaysian Subsale Property Intelligence Platform
 // Prisma schema (SQLite)
 
 generator client {
@@ -903,7 +903,7 @@ model ApiRequestLog {
 
 // ============ AI Chat: sessions and messages (90-day retention) ============
 // Three assistants share one engine (src/lib/ai/assistants): ADMIN (Console Assistant),
-// AGENT (Agent Assistant), MEMBER (RumahIQ Assistant). Every session belongs to one user
+// AGENT (Agent Assistant), MEMBER (PropertyZentra Assistant). Every session belongs to one user
 // and one assistant; history never crosses accounts or assistants.
 
 model ChatSession {

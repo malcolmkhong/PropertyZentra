@@ -34,7 +34,7 @@ export function useAiCalendarChanges(initial: CalendarItem[]) {
               source: "ENTRY",
               kind: "OWN_ENTRY",
               date: detail.date ?? new Date().toISOString(),
-              title: detail.title ?? "Entry added by RumahIQ",
+              title: detail.title ?? "Entry added by PropertyZentra",
               subtitle: "Added in this session",
               status: detail.status ?? "CONFIRMED",
             },

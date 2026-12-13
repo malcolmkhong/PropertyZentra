@@ -35,9 +35,9 @@ import { cn } from "@/lib/core/utils";
 import { GoogleSignInGate, googleContinueUrl } from "../../_components/google-sign-in";
 
 const DEMO_ACCOUNTS = [
-  { role: "ADMIN", email: "admin@rumahiq.my", password: "Admin123!" },
-  { role: "AGENT", email: "sarah.lim@rumahiq.my", password: "Agent123!" },
-  { role: "USER", email: "user@rumahiq.my", password: "User123!" },
+  { role: "ADMIN", email: "admin@propertyzentra.my", password: "Admin123!" },
+  { role: "AGENT", email: "sarah.lim@propertyzentra.my", password: "Agent123!" },
+  { role: "USER", email: "user@propertyzentra.my", password: "User123!" },
 ];
 
 type Errors = { email?: string; password?: string; form?: string };
@@ -116,7 +116,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
 
-      toast.success("Signed in", { description: `Welcome back to RumahIQ — ${method.portal}.` });
+      toast.success("Signed in", { description: `Welcome back to PropertyZentra — ${method.portal}.` });
       router.push(landing.href);
       router.refresh();
     } catch {
@@ -306,7 +306,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       </GoogleSignInGate>
 
       <p className="mt-5 text-center text-sm text-muted-foreground">
-        New to RumahIQ?{" "}
+        New to PropertyZentra?{" "}
         <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
           Create an account
         </Link>

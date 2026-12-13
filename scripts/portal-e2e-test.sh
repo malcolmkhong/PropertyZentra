@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# RumahIQ — three-portal workflow verification (real HTTP, real auth, real DB)
+# PropertyZentra — three-portal workflow verification (real HTTP, real auth, real DB)
 # Run: bash scripts/portal-e2e-test.sh
 # =============================================================================
 set -u
@@ -57,11 +57,11 @@ await db.user.update({
 });
 await db.$disconnect();
 ' >/dev/null 2>&1
-R=$(login "$J/admin.jar" "admin@rumahiq.my" "Admin123!")
+R=$(login "$J/admin.jar" "admin@propertyzentra.my" "Admin123!")
 check "admin login -> ADMIN" "$R" "ADMIN"
-R=$(login "$J/agent.jar" "sarah.lim@rumahiq.my" "Agent123!")
+R=$(login "$J/agent.jar" "sarah.lim@propertyzentra.my" "Agent123!")
 check "agent login -> AGENT" "$R" "AGENT"
-R=$(login "$J/user.jar" "user@rumahiq.my" "User123!")
+R=$(login "$J/user.jar" "user@propertyzentra.my" "User123!")
 check "user login -> USER" "$R" "USER"
 R=$(login "$J/pending.jar" "hafiz.rahman@propnasional.my" "Agent123!")
 check "pending-agent login -> USER" "$R" "USER"
@@ -87,7 +87,7 @@ PROP=$(bun -e '
 import { PrismaClient } from "@prisma/client";
 const db = new PrismaClient();
 const p = await db.property.findFirst({
-  where: { status: "ACTIVE", agent: { email: "sarah.lim@rumahiq.my" } },
+  where: { status: "ACTIVE", agent: { email: "sarah.lim@propertyzentra.my" } },
   orderBy: { postedAt: "desc" },
   select: { id: true },
 });
@@ -99,16 +99,16 @@ echo "  (test listing: $PROP)"
 # unique message per run — the public API rate-limits identical email+message
 # submissions within one minute
 RUNID=$(date +%H%M%S)
-R=$(code "$J/user.jar" POST "/api/inquiries" '{"type":"GENERAL","name":"Nurul Huda","email":"user@rumahiq.my","phone":"+6017-601 2250","message":"Is this unit still available? I would like to know if the owner accepts offers below asking. [run:'$RUNID']","propertyId":"'$PROP'"}')
+R=$(code "$J/user.jar" POST "/api/inquiries" '{"type":"GENERAL","name":"Nurul Huda","email":"user@propertyzentra.my","phone":"+6017-601 2250","message":"Is this unit still available? I would like to know if the owner accepts offers below asking. [run:'$RUNID']","propertyId":"'$PROP'"}')
 check "user submits enquiry -> 201" "$R" "201"
 INQ=$(out | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))")
 
 FUTURE=$(python3 -c "from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)+timedelta(days=7)).strftime('%Y-%m-%dT09:00:00.000Z'))")
-R=$(code "$J/user.jar" POST "/api/appointments" '{"propertyId":"'$PROP'","name":"Nurul Huda","email":"user@rumahiq.my","phone":"+6017-601 2250","preferredAt":"'$FUTURE'","note":"Prefer weekdays after 6pm."}')
+R=$(code "$J/user.jar" POST "/api/appointments" '{"propertyId":"'$PROP'","name":"Nurul Huda","email":"user@propertyzentra.my","phone":"+6017-601 2250","preferredAt":"'$FUTURE'","note":"Prefer weekdays after 6pm."}')
 check "user requests viewing -> 201" "$R" "201"
 APT=$(out | python3 -c "import sys,json;print(json.load(sys.stdin).get('id',''))")
 
-R=$(code "$J/user.jar" POST "/api/appointments" '{"propertyId":"'$PROP'","name":"Nurul Huda","email":"user@rumahiq.my","preferredAt":"2020-01-01T09:00:00Z"}')
+R=$(code "$J/user.jar" POST "/api/appointments" '{"propertyId":"'$PROP'","name":"Nurul Huda","email":"user@propertyzentra.my","preferredAt":"2020-01-01T09:00:00Z"}')
 check "past viewing slot rejected -> 400" "$R" "400"
 
 # agent got the enquiry routed + notifications
@@ -225,11 +225,11 @@ check "admin suspends user -> 200" "$R" "200"
 R=$(code "$J/user.jar" GET "/api/saved-properties")
 check "suspended user blocked from APIs -> 403" "$R" "403"
 # fresh login should fail
-R=$(login "$J/user2.jar" "user@rumahiq.my" "User123!")
+R=$(login "$J/user2.jar" "user@propertyzentra.my" "User123!")
 check "suspended user cannot sign in" "$R" "NONE"
 R=$(code "$J/admin.jar" PATCH "/api/admin/users/$TARGET_USER" '{"action":"unsuspend"}')
 check "admin reinstates user -> 200" "$R" "200"
-R=$(login "$J/user.jar" "user@rumahiq.my" "User123!")
+R=$(login "$J/user.jar" "user@propertyzentra.my" "User123!")
 check "reinstated user can sign in" "$R" "USER"
 
 # self-protection: admin cannot suspend self

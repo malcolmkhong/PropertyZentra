@@ -19,7 +19,7 @@ beforeAll(async () => {
   server = await startTestServer(3210);
   installServerFetch(server);
   const { db: dbClient } = await import("@/lib/core/db");
-  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@rumahiq.test" }, select: { id: true } });
+  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@propertyzentra.test" }, select: { id: true } });
   userId = user?.id ?? "";
 }, 240_000);
 
@@ -100,12 +100,12 @@ describe("Data rights: a member exports their own data", () => {
     });
     expect(response.status).toBe(200);
     const body = (await response.json()) as { account?: { email?: string }; consents?: unknown[] };
-    expect(body.account?.email).toBe("workflow-test@rumahiq.test");
+    expect(body.account?.email).toBe("workflow-test@propertyzentra.test");
     expect(Array.isArray(body.consents)).toBe(true);
 
     // another member's email never appears in the export
     const raw = JSON.stringify(body);
-    expect(raw).not.toContain("admin@rumahiq.my");
+    expect(raw).not.toContain("admin@propertyzentra.my");
   });
 
   test("an unauthenticated export is refused", async () => {
@@ -205,7 +205,7 @@ describe("Owner analytics: the admin sees the platform numbers", () => {
 
     const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
     const { betterAuthServer } = await import("@/lib/auth/better");
-    const email = "workflow-admin@rumahiq.test";
+    const email = "workflow-admin@propertyzentra.test";
     const existing = await dbClient.user.findUnique({ where: { email }, select: { id: true } });
     if (existing) {
       await dbClient.account.deleteMany({ where: { userId: existing.id } });

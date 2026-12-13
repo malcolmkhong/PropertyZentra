@@ -22,7 +22,7 @@ export default async function AccountHomeSearchPage() {
     <>
       <PageHeader
         title="My home search memory"
-        description="Review what RumahIQ remembers about your search. Confirm suggestions before your AI assistant can use them."
+        description="Review what PropertyZentra remembers about your search. Confirm suggestions before your AI assistant can use them."
         crumbs={[{ label: "My Account", href: "/account" }, { label: "Home Search Memory" }]}
       />
       <div className="mt-6 max-w-3xl">

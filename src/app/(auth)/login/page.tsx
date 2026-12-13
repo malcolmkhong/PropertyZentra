@@ -8,7 +8,7 @@ import { LoginForm } from "./_components/login-form";
 export const metadata: Metadata = {
   title: "Sign In",
   description:
-    "Sign in to your RumahIQ account to manage saved properties, saved searches, price alerts and your buyer profile.",
+    "Sign in to your PropertyZentra account to manage saved properties, saved searches, price alerts and your buyer profile.",
 };
 
 export default function LoginPage() {

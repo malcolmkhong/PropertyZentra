@@ -30,7 +30,7 @@ export default async function AgentApplicationPage() {
     <>
       <PageHeader
         title="Become an Agent"
-        description="Apply for an agent account to publish listings, receive enquiries and manage viewings on RumahIQ."
+        description="Apply for an agent account to publish listings, receive enquiries and manage viewings on PropertyZentra."
         crumbs={[{ label: "My Account", href: "/account" }, { label: "Become an Agent" }]}
       />
       <div className="mt-6 max-w-2xl">

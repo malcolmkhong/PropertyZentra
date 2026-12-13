@@ -30,8 +30,8 @@ import { aiChatLeadCounts } from "@/lib/services/leads";
 
 export const metadata: Metadata = {
   // the layout's template applies to child pages only, so the dashboard (same segment) spells out its title
-  title: { absolute: "Dashboard | RumahIQ Admin" },
-  description: "Overview of listings, projects, transactions, market data and AI automation for RumahIQ admins.",
+  title: { absolute: "Dashboard | PropertyZentra Admin" },
+  description: "Overview of listings, projects, transactions, market data and AI automation for PropertyZentra admins.",
 };
 
 /** Dashboard keeps reports muted (the enquiries inbox highlights them in red). */

@@ -11,7 +11,7 @@ type DebugBridge = {
 
 declare global {
   interface Window {
-    __rumahiqMapDebug?: DebugBridge;
+    __propertyzentraMapDebug?: DebugBridge;
   }
 }
 
@@ -71,7 +71,7 @@ function watchErrors(page: Page): { consoleErrors: string[]; pageErrors: string[
 
 async function waitForMap(page: Page) {
   await expect(page.locator('[role="application"][aria-label="Interactive map"]')).toBeVisible();
-  await page.waitForFunction(() => Boolean(window.__rumahiqMapDebug), undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => Boolean(window.__propertyzentraMapDebug), undefined, { timeout: 60_000 });
 }
 
 test("traffic feed reaches MapLibre source and layer and survives interactions", async ({ page }) => {
@@ -97,27 +97,27 @@ test("traffic feed reaches MapLibre source and layer and survives interactions",
   await page.getByRole("button", { name: "Show traffic" }).click();
 
   await page.waitForFunction(
-    () => Boolean((window.__rumahiqMapDebug?.getFeed() as { hasData?: boolean } | undefined)?.hasData),
+    () => Boolean((window.__propertyzentraMapDebug?.getFeed() as { hasData?: boolean } | undefined)?.hasData),
     undefined,
     { timeout: 60_000 },
   );
   await page.waitForFunction(
     () => {
-      const bridge = window.__rumahiqMapDebug;
+      const bridge = window.__propertyzentraMapDebug;
       return Boolean(bridge && bridge.getSourceIds().includes("traffic-lines-source") && bridge.getLayerIds().length === 2);
     },
     undefined,
     { timeout: 60_000 },
   );
-  await page.waitForFunction(() => Boolean(window.__rumahiqMapDebug?.isLoaded()), undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => Boolean(window.__propertyzentraMapDebug?.isLoaded()), undefined, { timeout: 60_000 });
   await page.waitForFunction(
-    () => (window.__rumahiqMapDebug?.getRenderedFeatureCount() ?? 0) > 0,
+    () => (window.__propertyzentraMapDebug?.getRenderedFeatureCount() ?? 0) > 0,
     undefined,
     { timeout: 60_000 },
   );
 
   const state = await page.evaluate(async () => {
-    const bridge = window.__rumahiqMapDebug!;
+    const bridge = window.__propertyzentraMapDebug!;
     const data = (await bridge.getSourceData()) as { features?: unknown[] } | null;
     return {
       layers: bridge.getLayerIds(),
@@ -148,7 +148,7 @@ test("traffic feed reaches MapLibre source and layer and survives interactions",
 
   await select.selectOption("EARLY_MORNING");
   await page.waitForFunction(
-    () => (window.__rumahiqMapDebug?.getFeed() as { bucket?: string } | null)?.bucket === "EARLY_MORNING",
+    () => (window.__propertyzentraMapDebug?.getFeed() as { bucket?: string } | null)?.bucket === "EARLY_MORNING",
     undefined,
     { timeout: 30_000 },
   );
@@ -157,11 +157,11 @@ test("traffic feed reaches MapLibre source and layer and survives interactions",
 
   const zoomIn = page.getByRole("button", { name: "Zoom in" });
   if (await zoomIn.count()) await zoomIn.first().click();
-  const afterMove = await page.evaluate(() => window.__rumahiqMapDebug!.getLayerIds());
+  const afterMove = await page.evaluate(() => window.__propertyzentraMapDebug!.getLayerIds());
   expect(afterMove).toEqual(["traffic-lines-glow", "traffic-lines-layer"]);
 
   await page.getByRole("button", { name: "Hide traffic" }).click();
-  const afterHide = await page.evaluate(() => window.__rumahiqMapDebug!.getLayerIds());
+  const afterHide = await page.evaluate(() => window.__propertyzentraMapDebug!.getLayerIds());
   expect(afterHide).toEqual([]);
 
   expect(errors.pageErrors).toEqual([]);

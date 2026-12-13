@@ -11,7 +11,7 @@ import { findGoogleAccount, googleProviders, googleSignIn } from "@/lib/auth/ser
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
   pages: { signIn: "/login", error: "/login" },
-  secret: process.env.NEXTAUTH_SECRET || "rumahiq-dev-secret-change-me",
+  secret: process.env.NEXTAUTH_SECRET || "propertyzentra-dev-secret-change-me",
   providers: [
     CredentialsProvider({
       name: "Email & Password",
@@ -66,7 +66,7 @@ export const authOptions: NextAuthOptions = {
     },
     async jwt({ token, user, account, trigger }) {
       if (account?.provider === "google" && token.email) {
-        // `user` is the Google profile here — swap in the RumahIQ account.
+        // `user` is the Google profile here — swap in the PropertyZentra account.
         const dbUser = await findGoogleAccount(token.email);
         if (dbUser) {
           token.id = dbUser.id;

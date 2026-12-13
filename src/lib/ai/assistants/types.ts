@@ -3,7 +3,7 @@
  * the chat engine and API, the dock and the admin Assistants page. No server imports here.
  *
  * Three assistants share one engine: ADMIN (Console Assistant, /admin), AGENT (Agent Assistant,
- * /agent) and MEMBER (RumahIQ Assistant, public pages + /account). Profiles live in one Setting row
+ * /agent) and MEMBER (PropertyZentra Assistant, public pages + /account). Profiles live in one Setting row
  * (`aiAssistants`); prices fall back to the platform prices of Settings → AI provider (W5).
  */
 import type { CatalogRole, MatrixDecision } from "@/lib/ai/permission-catalog";

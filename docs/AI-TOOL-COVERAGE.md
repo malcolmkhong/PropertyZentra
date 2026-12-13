@@ -204,7 +204,7 @@ request** (Requested or Scheduled, still upcoming) on the same listing from the 
 (`submitEnquiry` stores): name 2-120, valid email, message 10-5000, phone max 40, an existing
 listing, **not about the sender's own listing**, and no identical email + message within a minute
 (429). The own-listing and open-request rules are new for the forms too (they apply to the
-agent's `appointment_create` as well). Members, and agents or admins using the RumahIQ assistant on
+agent's `appointment_create` as well). Members, and agents or admins using the PropertyZentra assistant on
 the public pages (actor role USER), send with their own name, email and profile phone; the card
 names the listing, the time / message and the agent who receives it.
 - Every non-danger action of the admin, agent and account screens has a tool; every danger

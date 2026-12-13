@@ -17,11 +17,11 @@ function logSchedulerError(message: string): void {
   db.systemLog.create({ data: { level: "ERROR", source: "scheduler", action: "run", message } }).catch(() => {});
 }
 
-const globalState = globalThis as unknown as { __rumahiqScheduler?: boolean };
+const globalState = globalThis as unknown as { __propertyzentraScheduler?: boolean };
 
 export function startScheduler() {
-  if (globalState.__rumahiqScheduler) return;
-  globalState.__rumahiqScheduler = true;
+  if (globalState.__propertyzentraScheduler) return;
+  globalState.__propertyzentraScheduler = true;
 
   let ticks = 0;
   const tick = async () => {

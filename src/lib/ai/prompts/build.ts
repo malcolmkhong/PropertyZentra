@@ -27,7 +27,7 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
   const staffNote = input.assistant === "MEMBER" ? rolePrompt.staffNote?.(input.accountRole) : undefined;
 
   return [
-    `You are the ${input.assistantName} — a built-in assistant of RumahIQ, a Malaysian second-hand (subsale) property platform.`,
+    `You are the ${input.assistantName} — a built-in assistant of PropertyZentra, a Malaysian second-hand (subsale) property platform.`,
     rolePrompt.persona,
     rolePrompt.roleIntro,
     rolePrompt.scope,

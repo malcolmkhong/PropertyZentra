@@ -10,7 +10,7 @@ import { evaluateApiRequest } from "@/lib/api/gate";
  * scope-checked, rate-limited and audited with ZERO per-route code.
  *
  * Runs on the Node.js runtime (Prisma access). The resolved identity is
- * forwarded to handlers via x-rumahiq-* request headers — always overwritten
+ * forwarded to handlers via x-propertyzentra-* request headers — always overwritten
  * here, so external callers cannot forge them.
  */
 export const config = {
@@ -24,10 +24,10 @@ export async function proxy(req: NextRequest) {
   if (result.response) return result.response;
 
   const requestHeaders = new Headers(req.headers);
-  requestHeaders.set("x-rumahiq-key-id", result.context.keyId);
-  requestHeaders.set("x-rumahiq-owner-id", result.context.ownerId);
-  requestHeaders.set("x-rumahiq-owner-type", result.context.ownerType);
-  requestHeaders.set("x-rumahiq-scopes", result.context.scopes);
+  requestHeaders.set("x-propertyzentra-key-id", result.context.keyId);
+  requestHeaders.set("x-propertyzentra-owner-id", result.context.ownerId);
+  requestHeaders.set("x-propertyzentra-owner-type", result.context.ownerType);
+  requestHeaders.set("x-propertyzentra-scopes", result.context.scopes);
 
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   for (const [k, v] of Object.entries(result.context.responseHeaders)) {

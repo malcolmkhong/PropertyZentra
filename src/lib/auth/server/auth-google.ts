@@ -31,7 +31,7 @@ const errorRedirect = (code: string) => `/login?error=${code}`;
 /** Name for a new account: Google display name, else the email's local part (2-80 chars like registration). */
 function accountName(profile: Partial<GoogleProfile>, email: string): string {
   const candidates = [profile.name, email.split("@")[0]].map((s) => (s ?? "").trim().slice(0, 80));
-  return candidates.find((s) => s.length >= 2) ?? "RumahIQ member";
+  return candidates.find((s) => s.length >= 2) ?? "PropertyZentra member";
 }
 
 /**
@@ -67,7 +67,7 @@ export async function googleSignIn(profile: Partial<GoogleProfile> | undefined):
   return true;
 }
 
-/** The RumahIQ account behind a (verified, normalised) Google email. */
+/** The PropertyZentra account behind a (verified, normalised) Google email. */
 export function findGoogleAccount(email: string) {
   return db.user.findUnique({
     where: { email: email.trim().toLowerCase() },

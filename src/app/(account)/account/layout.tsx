@@ -5,7 +5,7 @@ import { AccountShell, type AccountBadges } from "@/components/account/account-s
 import { resolveTierBadge } from "@/features/member-tier-management";
 
 // a template keeps the site suffix on the account pages (a plain string title would drop it for every child page)
-export const metadata = { title: { default: "My Account", template: "%s | RumahIQ" } };
+export const metadata = { title: { default: "My Account", template: "%s | PropertyZentra" } };
 
 /** Open enquiries whose latest message is from the agent (or staff): a reply the member hasn't answered yet. */
 async function enquiriesWithNewReply(userId: string): Promise<number> {

@@ -9,7 +9,7 @@ import { ASSISTANT_ACTOR_ROLE, type AssistantKey, type AssistantModel, type Assi
 export const ASSISTANT_DEFAULT_NAMES: Record<AssistantKey, string> = {
   ADMIN: "Console Assistant",
   AGENT: "Agent Assistant",
-  MEMBER: "RumahIQ Assistant",
+  MEMBER: "PropertyZentra Assistant",
 };
 
 /** Where each assistant appears (admin overview cards). */

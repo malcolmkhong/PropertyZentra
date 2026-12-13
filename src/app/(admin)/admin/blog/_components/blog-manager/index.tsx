@@ -73,7 +73,7 @@ export function BlogManager({
         excerpt: form.excerpt.trim(),
         content: form.content,
         cover: form.cover.trim() || null,
-        author: form.author.trim() || "RumahIQ Editorial",
+        author: form.author.trim() || "PropertyZentra Editorial",
         status: form.status,
         tags: splitList(form.tags),
         relatedAreas: splitList(form.relatedAreas),

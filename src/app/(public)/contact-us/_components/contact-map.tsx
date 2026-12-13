@@ -10,11 +10,11 @@ const MapView = dynamic(() => import("@/components/map/map-view"), {
 
 /**
  * Client wrapper so the map can be embedded in server components.
- * Single marker: RumahIQ HQ at KLCC.
+ * Single marker: PropertyZentra HQ at KLCC.
  */
 export function ContactMap() {
   const markers: MapMarker[] = [
-    { lat: 3.1578, lng: 101.7118, label: "RumahIQ HQ", kind: "area" },
+    { lat: 3.1578, lng: 101.7118, label: "PropertyZentra HQ", kind: "area" },
   ];
 
   return (

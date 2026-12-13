@@ -1,4 +1,4 @@
-# RumahIQ — Malaysian Subsale Property Intelligence Platform
+# PropertyZentra — Malaysian Subsale Property Intelligence Platform
 
 A production-ready, multi-page platform for Malaysian **subsale** (existing/resale) property:
 listings with transacted-price context, area research, building profiles, market analytics,
@@ -19,9 +19,9 @@ bun run dev                # start on http://localhost:3000
 
 | Role  | Email                  | Password    |
 | ----- | ---------------------- | ----------- |
-| ADMIN | admin@rumahiq.my       | Admin123!   |
-| AGENT | sarah.lim@rumahiq.my   | Agent123!   |
-| USER  | user@rumahiq.my        | User123!    |
+| ADMIN | admin@propertyzentra.my       | Admin123!   |
+| AGENT | sarah.lim@propertyzentra.my   | Agent123!   |
+| USER  | user@propertyzentra.my        | User123!    |
 
 Public browsing needs no account. Registration only gates personal features
 (saved properties, saved searches, price alerts, saved areas).

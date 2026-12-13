@@ -17,9 +17,9 @@ const optional = (value: string | undefined): string | undefined => {
 };
 
 export const betterAuthServer = betterAuth({
-  appName: "RumahIQ",
+  appName: "PropertyZentra",
   baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-  secret: process.env.BETTER_AUTH_SECRET || process.env.NEXTAUTH_SECRET || "rumahiq-dev-better-auth-secret-change-me",
+  secret: process.env.BETTER_AUTH_SECRET || process.env.NEXTAUTH_SECRET || "propertyzentra-dev-better-auth-secret-change-me",
   database: prismaAdapter(db as never, { provider: "postgresql", transaction: true }),
   advanced: {
     ipAddress: {
@@ -43,7 +43,7 @@ export const betterAuthServer = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    // Existing RumahIQ hashes are bcrypt; keep them valid after cutover.
+    // Existing PropertyZentra hashes are bcrypt; keep them valid after cutover.
     password: {
       hash: (password: string) => bcrypt.hash(password, 10),
       verify: ({ hash, password }: { hash: string; password: string }) => bcrypt.compare(password, hash),
@@ -64,7 +64,7 @@ export const betterAuthServer = betterAuth({
     accountLinking: {
       enabled: true,
       trustedProviders: ["google"],
-      // Legacy RumahIQ accounts predate local email verification.
+      // Legacy PropertyZentra accounts predate local email verification.
       requireLocalEmailVerified: false,
     },
   },

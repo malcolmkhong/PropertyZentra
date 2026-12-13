@@ -12,7 +12,7 @@ import { COPILOT_STATUS_BADGE } from "@/lib/core/status-badges";
 
 export const metadata: Metadata = {
   title: "AI Overview",
-  description: "Pipeline status of the RumahIQ AI & Automation system.",
+  description: "Pipeline status of the PropertyZentra AI & Automation system.",
 };
 export const dynamic = "force-dynamic";
 

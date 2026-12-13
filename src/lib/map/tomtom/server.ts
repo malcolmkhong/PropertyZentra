@@ -140,9 +140,9 @@ export type CachedTomTomResult<T> = {
   fresh: boolean;
 };
 
-const globalDedupe = globalThis as typeof globalThis & { __rumahiqTomTomLoads?: Map<string, Promise<unknown>> };
-const inflightLoads = globalDedupe.__rumahiqTomTomLoads ?? new Map<string, Promise<unknown>>();
-globalDedupe.__rumahiqTomTomLoads = inflightLoads;
+const globalDedupe = globalThis as typeof globalThis & { __propertyzentraTomTomLoads?: Map<string, Promise<unknown>> };
+const inflightLoads = globalDedupe.__propertyzentraTomTomLoads ?? new Map<string, Promise<unknown>>();
+globalDedupe.__propertyzentraTomTomLoads = inflightLoads;
 
 /**
  * Read a cached TomTom answer; when it is missing or stale, fetch it and store it.

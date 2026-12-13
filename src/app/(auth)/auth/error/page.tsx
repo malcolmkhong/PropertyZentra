@@ -11,7 +11,7 @@ import { AlertCircle } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Sign-in error",
-  description: "RumahIQ could not complete sign-in. Try again or use another sign-in method.",
+  description: "PropertyZentra could not complete sign-in. Try again or use another sign-in method.",
 };
 
 type SearchParams = Promise<{

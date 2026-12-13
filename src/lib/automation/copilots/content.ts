@@ -16,7 +16,7 @@ export const contentCopilots: Record<string, CopilotHandler> = {
     let issues = 0;
     for (const p of draftPosts) {
       const verdict = await llmJson<{ ok: boolean; issues: string[] }>(
-        'You are the Fact-Checking Agent of RumahIQ. Review the article draft for unsupported factual claims, invented statistics, or outdated figures. Respond with JSON only: {"ok": boolean, "issues": string[] (empty if fine, each <=160 chars)}.',
+        'You are the Fact-Checking Agent of PropertyZentra. Review the article draft for unsupported factual claims, invented statistics, or outdated figures. Respond with JSON only: {"ok": boolean, "issues": string[] (empty if fine, each <=160 chars)}.',
         JSON.stringify({ title: p.title, content: p.content.slice(0, 4000) }),
         `agent:${key}:factcheck`,
         ai
@@ -52,7 +52,7 @@ export const contentCopilots: Record<string, CopilotHandler> = {
     });
     for (const p of posts) {
       const meta = await llmJson<{ seoTitle: string; seoDescription: string }>(
-        'You are the SEO Agent of RumahIQ. Generate search metadata. Respond with JSON only: {"seoTitle": string (<=60 chars), "seoDescription": string (<=155 chars)}.',
+        'You are the SEO Agent of PropertyZentra. Generate search metadata. Respond with JSON only: {"seoTitle": string (<=60 chars), "seoDescription": string (<=155 chars)}.',
         JSON.stringify({ title: p.title, excerpt: p.excerpt }),
         `agent:${key}:seo`,
         ai
@@ -72,7 +72,7 @@ export const contentCopilots: Record<string, CopilotHandler> = {
     const post = await db.blogPost.findFirst({ where: { status: "IN_REVIEW" }, orderBy: { updatedAt: "desc" } });
     if (!post) { push("INFO", "No drafts awaiting editorial review"); return items; }
     const revised = await llmJson<{ content: string; editNote: string }>(
-      'You are the Content Editor Agent of RumahIQ. Improve the draft for clarity and structure WITHOUT changing facts, figures or adding new claims. Keep markdown headings. Respond with JSON only: {"content": string (full revised markdown), "editNote": string (<=140 chars)}.',
+      'You are the Content Editor Agent of PropertyZentra. Improve the draft for clarity and structure WITHOUT changing facts, figures or adding new claims. Keep markdown headings. Respond with JSON only: {"content": string (full revised markdown), "editNote": string (<=140 chars)}.',
       JSON.stringify({ title: post.title, content: post.content.slice(0, 5000) }),
       `agent:${key}:edit`,
       ai
@@ -115,7 +115,7 @@ export const contentCopilots: Record<string, CopilotHandler> = {
     const posts = await db.blogPost.findMany({ where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, take: 3 });
     for (const p of posts) {
       const audit = await llmJson<{ score: number; advice: string }>(
-        'You are the GEO/AEO Agent of RumahIQ. Audit the article for answer-engine readiness: clear question-style headings, concise factual answers, citations. Respond with JSON only: {"score": number 0-100, "advice": string (<=200 chars)}.',
+        'You are the GEO/AEO Agent of PropertyZentra. Audit the article for answer-engine readiness: clear question-style headings, concise factual answers, citations. Respond with JSON only: {"score": number 0-100, "advice": string (<=200 chars)}.',
         JSON.stringify({ title: p.title, headings: p.content.split("\n").filter((l) => l.startsWith("## ")).slice(0, 10) }),
         `agent:${key}:aeo`,
         ai

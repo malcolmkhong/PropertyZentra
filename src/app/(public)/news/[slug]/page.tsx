@@ -193,10 +193,10 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
             <div className="flex gap-2">
               <dt className="w-24 shrink-0 text-muted-foreground">Retrieval</dt>
               <dd className="text-muted-foreground">
-                Retrieved by the RumahIQ research pipeline
+                Retrieved by the PropertyZentra research pipeline
                 {article.verifiedAt ? ` and verified on ${formatDate(article.verifiedAt)}` : ""}
                 {". "}
-                RumahIQ does not republish full articles — summaries link to the original publisher.
+                PropertyZentra does not republish full articles — summaries link to the original publisher.
               </dd>
             </div>
           </dl>

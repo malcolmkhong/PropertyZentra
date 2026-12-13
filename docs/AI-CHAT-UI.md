@@ -2,7 +2,7 @@
 
 The floating AI assistant (`src/components/chat/`) is built on the prompt-kit kit in
 `src/components/ui/` (vendor code: used as designed, not edited). One dock serves the three
-assistants (Console / Agent / RumahIQ — see `docs/AI-ASSISTANTS.md`). This page records which
+assistants (Console / Agent / PropertyZentra — see `docs/AI-ASSISTANTS.md`). This page records which
 files do what, which kit pieces the dock uses and why the others are not used, and how a reply's
 progress reaches the screen.
 

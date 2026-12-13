@@ -22,7 +22,7 @@ function csvEscape(value: string | number): string {
 
 /**
  * Builds a real CSV from the rows passed in via props and triggers a browser
- * download of "rumahiq-market-report.csv".
+ * download of "propertyzentra-market-report.csv".
  */
 export default function CsvDownloadButton({ rows }: { rows: CsvRow[] }) {
   function download() {
@@ -50,12 +50,12 @@ export default function CsvDownloadButton({ rows }: { rows: CsvRow[] }) {
     const url = URL.createObjectURL(blob);
     const downloadLink = document.createElement("a");
     downloadLink.href = url;
-    downloadLink.download = "rumahiq-market-report.csv";
+    downloadLink.download = "propertyzentra-market-report.csv";
     document.body.appendChild(downloadLink);
     downloadLink.click();
     document.body.removeChild(downloadLink);
     URL.revokeObjectURL(url);
-    toast.success(`Exported ${rows.length} transaction records to rumahiq-market-report.csv`);
+    toast.success(`Exported ${rows.length} transaction records to propertyzentra-market-report.csv`);
   }
 
   return (

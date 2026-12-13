@@ -65,7 +65,7 @@ export default async function NewsPage({
         <div className="mb-6 flex items-start gap-2.5 rounded-lg border border-bronze-100 bg-bronze-50 px-4 py-3">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-bronze-dark" aria-hidden="true" />
           <p className="text-sm leading-relaxed text-bronze-dark">
-            Summaries link to the original publisher. RumahIQ does not republish full articles.
+            Summaries link to the original publisher. PropertyZentra does not republish full articles.
           </p>
         </div>
 

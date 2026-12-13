@@ -14,7 +14,7 @@ export default async function AgentSettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Adjust how RumahIQ replies and remembers your preferences."
+        description="Adjust how PropertyZentra replies and remembers your preferences."
         crumbs={[{ label: "Agent Portal", href: "/agent" }, { label: "Settings" }]}
       />
       <div className="mt-6 max-w-3xl">

@@ -9,7 +9,7 @@
  */
 type TurnRegistry = Map<string, AbortController>;
 
-const REGISTRY_KEY = Symbol.for("rumahiq.chat.runningTurns");
+const REGISTRY_KEY = Symbol.for("propertyzentra.chat.runningTurns");
 
 function registry(): TurnRegistry {
   const holder = globalThis as typeof globalThis & { [REGISTRY_KEY]?: TurnRegistry };

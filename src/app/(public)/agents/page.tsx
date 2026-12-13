@@ -25,7 +25,7 @@ import type { AgentQuery } from "./_components/agent-data";
 export const metadata: Metadata = {
   title: "Find Property Agents",
   description:
-    "Browse licensed REN/REA property agents on RumahIQ. See each agent's active subsale listings, specialisations and coverage areas, then get in touch through our inquiry flow.",
+    "Browse licensed REN/REA property agents on PropertyZentra. See each agent's active subsale listings, specialisations and coverage areas, then get in touch through our inquiry flow.",
   alternates: { canonical: "/agents" },
 };
 
@@ -76,7 +76,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
               Work with a local expert who knows your street.
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-base">
-              Every agent below is registered on RumahIQ with their REN or REA number. Browse their
+              Every agent below is registered on PropertyZentra with their REN or REA number. Browse their
               active subsale and rental listings, check their coverage areas, and get in touch
               through our inquiry flow — no cold calls, no spam.
             </p>
@@ -138,7 +138,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             <h2 className="mt-4 text-base font-semibold text-foreground">Are you an agent?</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               Get a directory profile with your licence number, specialisations and every listing
-              you publish on RumahIQ — all in one place.
+              you publish on PropertyZentra — all in one place.
             </p>
             <Button asChild size="sm" className="mt-auto h-9 w-fit bg-bronze text-white hover:bg-bronze-dark">
               <Link href="/contact-us">
@@ -252,7 +252,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       {/* SEO / context line */}
       <p className="mt-10 flex items-center gap-2 text-xs text-muted-foreground">
         <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
-        RumahIQ is an independent subsale intelligence platform — agent profiles are shown for
+        PropertyZentra is an independent subsale intelligence platform — agent profiles are shown for
         listings published on the site.
       </p>
     </div>

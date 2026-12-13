@@ -7,15 +7,15 @@ export async function seedUsers() {
   // ================= USERS =================
   const hash = (p: string) => bcrypt.hashSync(p, 10);
   const admin = await db.user.create({
-    data: { email: "admin@rumahiq.my", password: hash("Admin123!"), name: "Aisyah Rahman", role: "ADMIN", phone: "+603-2711 8888", bio: "Platform administrator", avatar: IMG("team", 0) },
+    data: { email: "admin@propertyzentra.my", password: hash("Admin123!"), name: "Aisyah Rahman", role: "ADMIN", phone: "+603-2711 8888", bio: "Platform administrator", avatar: IMG("team", 0) },
   });
   const agents = await Promise.all([
-    { email: "sarah.lim@rumahiq.my", name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1), agentStatus: "APPROVED", agentReviewedAt: new Date() },
-    { email: "farid.aziz@rumahiq.my", name: "Farid Aziz", phone: "+6019-772 4103", agency: "Nusa Property Partners", license: "REA 1187", bio: "Landed homes in PJ, Damansara and Shah Alam. Negotiation-first approach.", avatar: IMG("team", 2), agentStatus: "APPROVED", agentReviewedAt: new Date() },
-    { email: "wei.jin@rumahiq.my", name: "Tan Wei Jin", phone: "+6013-448 9065", agency: "Metro Home Consultancy", license: "REN 31792", bio: "Focus on KLCC and Mont Kiara high-rise subsales and rentals.", avatar: IMG("team", 0), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: "sarah.lim@propertyzentra.my", name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: "farid.aziz@propertyzentra.my", name: "Farid Aziz", phone: "+6019-772 4103", agency: "Nusa Property Partners", license: "REA 1187", bio: "Landed homes in PJ, Damansara and Shah Alam. Negotiation-first approach.", avatar: IMG("team", 2), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: "wei.jin@propertyzentra.my", name: "Tan Wei Jin", phone: "+6013-448 9065", agency: "Metro Home Consultancy", license: "REN 31792", bio: "Focus on KLCC and Mont Kiara high-rise subsales and rentals.", avatar: IMG("team", 0), agentStatus: "APPROVED", agentReviewedAt: new Date() },
   ].map((a) => db.user.create({ data: { ...a, password: hash("Agent123!"), role: "AGENT" } })));
   const demoUser = await db.user.create({
-    data: { email: "user@rumahiq.my", password: hash("User123!"), name: "Nurul Huda", role: "USER", phone: "+6017-601 2250", newsletter: true },
+    data: { email: "user@propertyzentra.my", password: hash("User123!"), name: "Nurul Huda", role: "USER", phone: "+6017-601 2250", newsletter: true },
   });
   // pending agent application — exercises the admin verification queue
   await db.user.create({

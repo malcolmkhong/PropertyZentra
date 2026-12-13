@@ -22,7 +22,7 @@ export default async function AccountSettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Adjust how RumahIQ replies and remembers your preferences."
+        description="Adjust how PropertyZentra replies and remembers your preferences."
         crumbs={[{ label: "My Account", href: "/account" }, { label: "Settings" }]}
       />
       <div className="mt-6 max-w-3xl">

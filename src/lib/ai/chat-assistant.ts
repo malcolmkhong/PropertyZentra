@@ -4,10 +4,10 @@
  *
  *   assistant = body/query `assistant` ("member" / "MEMBER")
  *            ?? assistantForPath(`path`)            (the page the dock is on)
- *            ?? the account's home assistant        (admins → Console, approved agents → Agent, others → RumahIQ)
+ *            ?? the account's home assistant        (admins → Console, approved agents → Agent, others → PropertyZentra)
  *
  * The server never trusts the dock: Console only for admins, Agent only for APPROVED agents,
- * RumahIQ for any active account; a switched-off assistant answers 403 (reads of its history stay
+ * PropertyZentra for any active account; a switched-off assistant answers 403 (reads of its history stay
  * possible so a user can still clear it).
  */
 import { assistantAccess, assistantForPath, homeAssistantFor, type AssistantAccessDenial } from "@/lib/ai/assistants/routing";

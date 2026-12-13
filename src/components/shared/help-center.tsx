@@ -14,7 +14,7 @@ const ARTICLES: Record<"member" | "agent", HelpArticle[]> = {
     { title: "Understanding price alerts", category: "Search", summary: "Get notified when asking prices cross your target." },
     { title: "Requesting a viewing", category: "Viewings", summary: "Choose a time and send a viewing request to the listing agent." },
     { title: "Credits and AI messages", category: "Account", summary: "See what your daily message allowance covers." },
-    { title: "My home search memory", category: "Account", summary: "Teach RumahIQ what you are looking for." },
+    { title: "My home search memory", category: "Account", summary: "Teach PropertyZentra what you are looking for." },
   ],
   agent: [
     { title: "Publishing a listing", category: "Listings", summary: "Create a listing, add photos and submit it for review." },

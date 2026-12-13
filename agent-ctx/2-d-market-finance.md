@@ -18,7 +18,7 @@ Scope respected: only files under src/app/(public)/{market-intelligence,home-loa
   (c) state comparison table + horizontal bar chart island (psf by state, latest period per STATE scopeValue)
   (d) area analytics: sortable client table (psf/price/volume/yoy) + Top-10-areas-by-psf bar island (latest period per AREA scopeValue, joined with db.area names)
   (e) property type cards (TYPE scope, latest period each)
-  (f) recent transactions table (latest 15, isSample badge) + real CSV download island (Blob + a.download="rumahiq-market-report.csv", BOM + CRLF, quoted escaping)
+  (f) recent transactions table (latest 15, isSample badge) + real CSV download island (Blob + a.download="propertyzentra-market-report.csv", BOM + CRLF, quoted escaping)
   (g) methodology card: source labels (NAPIC sample), reporting period, updatedAt timestamps, honest disclaimers
   - YoY for STATE/AREA/TYPE rows is derived as latest-vs-earliest month of the available 12-month sample series (seed only stores yoyChange for NATIONAL); stated honestly in section descriptions + methodology
   - all data-driven sections stream via shared data promise + <Suspense> skeletons; EmptyState when empty

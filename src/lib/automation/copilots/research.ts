@@ -45,7 +45,7 @@ export const researchCopilots: Record<string, CopilotHandler> = {
       if (dupe) { push("INFO", `Duplicate source skipped: ${result.host_name ?? result.url}`); continue; }
       try {
         const draft = await llmJson<{ title: string; summary: string; category: string }>(
-          'You are the News Research Agent of RumahIQ, a Malaysian property platform. Summarise the given search result into a neutral, factual news entry. Respond with JSON only: {"title": string (<=120 chars), "summary": string (<=280 chars, factual, no speculation), "category": one of MARKET|POLICY|FINANCING|INFRASTRUCTURE|INDUSTRY|LEGAL}. Never invent figures not present in the snippet.',
+          'You are the News Research Agent of PropertyZentra, a Malaysian property platform. Summarise the given search result into a neutral, factual news entry. Respond with JSON only: {"title": string (<=120 chars), "summary": string (<=280 chars, factual, no speculation), "category": one of MARKET|POLICY|FINANCING|INFRASTRUCTURE|INDUSTRY|LEGAL}. Never invent figures not present in the snippet.',
           JSON.stringify(result),
           `agent:${key}:news`,
           ai
@@ -57,7 +57,7 @@ export const researchCopilots: Record<string, CopilotHandler> = {
             slug: await uniqueContentSlug("news", contentSlug(draft.title || result.name, "news")),
             title: (draft.title || result.name).slice(0, 180),
             summary: (draft.summary || result.snippet || "").slice(0, 400),
-            content: `AI-generated summary of the original report. Read the full article at the publisher link. Retrieved ${new Date().toISOString().slice(0, 10)} via the RumahIQ research pipeline.`,
+            content: `AI-generated summary of the original report. Read the full article at the publisher link. Retrieved ${new Date().toISOString().slice(0, 10)} via the PropertyZentra research pipeline.`,
             publisher: result.host_name ?? "Web source",
             sourceUrl: result.url,
             category,
@@ -94,7 +94,7 @@ export const researchCopilots: Record<string, CopilotHandler> = {
     push("INFO", `Researching topic: ${topic}`);
     const facts = await search(`${topic} Malaysia`, 5);
     const draft = await llmJson<{ title: string; excerpt: string; content: string; tags: string[]; references: { label: string; url: string }[] }>(
-      'You are the Blog Writer Agent of RumahIQ, a Malaysian subsale property platform. Write a practical, factual guide article for Malaysian home buyers. Use markdown with 3-5 "## " section headings, at most one table, and honest general guidance (no invented statistics). Respond with JSON only: {"title": string, "excerpt": string (<=200 chars), "content": string (markdown, 450-700 words), "tags": string[3], "references": [{"label": string, "url": string}] using ONLY the provided source URLs when possible}.',
+      'You are the Blog Writer Agent of PropertyZentra, a Malaysian subsale property platform. Write a practical, factual guide article for Malaysian home buyers. Use markdown with 3-5 "## " section headings, at most one table, and honest general guidance (no invented statistics). Respond with JSON only: {"title": string, "excerpt": string (<=200 chars), "content": string (markdown, 450-700 words), "tags": string[3], "references": [{"label": string, "url": string}] using ONLY the provided source URLs when possible}.',
       JSON.stringify({ topic, facts: facts.slice(0, 5) }),
       `agent:${key}:blog`,
       ai
@@ -108,7 +108,7 @@ export const researchCopilots: Record<string, CopilotHandler> = {
         content: draft.content,
         category: "Malaysia Property Market",
         tags: JSON.stringify((draft.tags ?? []).slice(0, 5)),
-        author: "RumahIQ Research Desk (AI)",
+        author: "PropertyZentra Research Desk (AI)",
         status: "IN_REVIEW",
         version: 1,
         seoTitle: draft.title.slice(0, 60),
@@ -138,7 +138,7 @@ export const researchCopilots: Record<string, CopilotHandler> = {
     push("INFO", `Researching: ${q}`);
     const results = await search(q, 6);
     const digest = await llmJson<{ headline: string; findings: string[]; sources: { label: string; url: string }[] }>(
-      'You are the Market Research Agent of RumahIQ. Produce a short research digest from the provided search results. Only state what the sources state; mark uncertain items as "unverified". Respond with JSON only: {"headline": string (<=140 chars), "findings": string[2-4] (each <=200 chars), "sources": [{"label": string, "url": string}] (only real URLs from the input)}.',
+      'You are the Market Research Agent of PropertyZentra. Produce a short research digest from the provided search results. Only state what the sources state; mark uncertain items as "unverified". Respond with JSON only: {"headline": string (<=140 chars), "findings": string[2-4] (each <=200 chars), "sources": [{"label": string, "url": string}] (only real URLs from the input)}.',
       JSON.stringify({ query: q, results: results.slice(0, 6) }),
       `agent:${key}:digest`,
       ai

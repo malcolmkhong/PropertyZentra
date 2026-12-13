@@ -5,7 +5,7 @@ import { AgentsManager } from "./_components/agents-manager";
 
 export const metadata: Metadata = {
   title: "Copilot",
-  description: "Configure and operate the RumahIQ research and content copilots.",
+  description: "Configure and operate the PropertyZentra research and content copilots.",
 };
 export const dynamic = "force-dynamic";
 

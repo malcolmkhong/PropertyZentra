@@ -427,7 +427,7 @@ export function AgentCalendar({
           <Card className="calendar-card">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm"><Sparkles className="h-4 w-4 text-bronze" /> AI control</CardTitle>
-              <CardDescription>Agents can ask RumahIQ to work on the calendar. Changes appear here when connected.</CardDescription>
+              <CardDescription>Agents can ask PropertyZentra to work on the calendar. Changes appear here when connected.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               {marker && <CalendarChangeBanner marker={marker} />}

@@ -130,7 +130,7 @@ export async function createStripeCheckout(args: { orderId: string; origin: stri
           currency: "myr",
           unit_amount: order.amountSen, // MYR sen
           product_data: {
-            name: `RumahIQ credits — ${(order.creditsSen / 100).toFixed(2)}`,
+            name: `PropertyZentra credits — ${(order.creditsSen / 100).toFixed(2)}`,
             description: `Credits top-up for ${order.reference}`,
           },
         },
@@ -210,7 +210,7 @@ export async function createIpay88Request(args: { orderId: string; origin: strin
     RefNo: order.reference.slice(0, 20),
     Amount: amount,
     Currency: order.currency,
-    ProdDesc: `RumahIQ credits ${(order.creditsSen / 100).toFixed(2)}`,
+    ProdDesc: `PropertyZentra credits ${(order.creditsSen / 100).toFixed(2)}`,
     UserName: order.user.name.slice(0, 100),
     UserEmail: order.user.email.slice(0, 100),
     UserContact: (order.user.phone ?? "").slice(0, 20),

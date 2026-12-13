@@ -1,6 +1,6 @@
-# RumahIQ — Agent Build Guide (READ FIRST)
+# PropertyZentra — Agent Build Guide (READ FIRST)
 
-You are building pages for **RumahIQ**, a production Malaysian subsale property platform.
+You are building pages for **PropertyZentra**, a production Malaysian subsale property platform.
 Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS 4 + shadcn/ui (New York) + Prisma (SQLite).
 
 ## Absolute rules
@@ -125,6 +125,6 @@ Transactions have `isSample: true` and MarketStatistic `source: "NAPIC (sample)"
 
 ## Accounts (for testing flows)
 
-- Admin: admin@rumahiq.my / Admin123!
-- Agent: sarah.lim@rumahiq.my / Agent123!
-- User: user@rumahiq.my / User123!
+- Admin: admin@propertyzentra.my / Admin123!
+- Agent: sarah.lim@propertyzentra.my / Agent123!
+- User: user@propertyzentra.my / User123!

@@ -1,6 +1,6 @@
 import type { CalendarChangeDetail } from "../types";
 
-export const CALENDAR_CHANGE_EVENT = "rumahiq:calendar-change";
+export const CALENDAR_CHANGE_EVENT = "propertyzentra:calendar-change";
 
 /** Ask mounted calendar components to show and refresh an AI-driven change. */
 export function dispatchCalendarChange(detail: CalendarChangeDetail) {

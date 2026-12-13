@@ -91,7 +91,7 @@
 - `src/features/knowledge-base/` — role-isolated KB retrieval. `search.ts` filters approved sources before ranking and returns citation-ready chunks. `admin-workflow.ts` imports draft documents, chunks text, publishes approvals and writes `KbChange` audit rows. `knowledge_search` is a registered read tool with `KB1` permission and a fail-soft executor; profiles must enable it explicitly. `/admin/data/knowledge` lists, imports and publishes documents.
 - `src/lib/ai/discovery/` — Cloudflare Workers AI model discovery and catalogue sync. `/admin/ai/models` reads `AiModelCatalogue` and triggers real API discovery; it fails closed when Cloudflare keys are absent.
 - `src/lib/ai/gateway/` — Cloudflare AI Gateway routing contract. Runtime builds flavor-specific base URLs and gateway auth headers. Production routes AI through the Gateway; local dev keeps the existing direct MiniMax/provider adapter via `AI_RUNTIME_MODE=dev-direct`.
-- `src/lib/ai/assistants/` — the three chat assistants (Console / Agent / RumahIQ): contract
+- `src/lib/ai/assistants/` — the three chat assistants (Console / Agent / PropertyZentra): contract
   `types.ts` (client-safe), routing + Auto `routing.ts`, profiles (`defaults.ts`, `profiles.ts`,
   `store.ts`), `models.ts`, `billing.ts`, card lifecycle `actions.ts`; engine around them in
   `src/lib/ai/chat-*.ts` (`chat-turn.ts` per request, `chat-engine.ts` tool loop), gate in

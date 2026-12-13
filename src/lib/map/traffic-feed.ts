@@ -31,9 +31,9 @@ const HISTORY_LIMIT = 288; // 48 hours of observations at 10-minute intervals.
 
 // In-process singleflight: hundreds of visitors on one server instance share a
 // single DB-read/refresh path before any connection pool pressure can build.
-const globalTrafficLoads = globalThis as typeof globalThis & { __rumahiqTrafficLoads?: Map<string, Promise<TrafficFeedResponse>> };
-const inflightLoads = globalTrafficLoads.__rumahiqTrafficLoads ?? new Map<string, Promise<TrafficFeedResponse>>();
-globalTrafficLoads.__rumahiqTrafficLoads = inflightLoads;
+const globalTrafficLoads = globalThis as typeof globalThis & { __propertyzentraTrafficLoads?: Map<string, Promise<TrafficFeedResponse>> };
+const inflightLoads = globalTrafficLoads.__propertyzentraTrafficLoads ?? new Map<string, Promise<TrafficFeedResponse>>();
+globalTrafficLoads.__propertyzentraTrafficLoads = inflightLoads;
 
 type FlowLoader = (lat: number, lng: number) => Promise<TrafficFlow>;
 

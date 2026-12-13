@@ -20,11 +20,11 @@ function ownScope(ctx: ToolContext): { agentId?: string; userId?: string } {
   return ctx.role === "ADMIN" ? {} : ctx.role === "AGENT" ? { agentId: ctx.userId } : { userId: ctx.userId };
 }
 
-/** A reply by the listing's agent or the RumahIQ team (the customer's own messages do not count). */
+/** A reply by the listing's agent or the PropertyZentra team (the customer's own messages do not count). */
 const STAFF_MESSAGE: Prisma.InquiryMessageWhereInput = { authorRole: { in: ["AGENT", "ADMIN"] } };
 /** Unanswered: still open (New or In progress) and no agent / staff reply in the thread yet. */
 const UNANSWERED_WHERE: Prisma.InquiryWhereInput = { status: { in: ["NEW", "IN_PROGRESS"] }, messages: { none: STAFF_MESSAGE } };
-const UNANSWERED_DEFINITION = "open — New or In progress — with no reply from an agent or the RumahIQ team yet";
+const UNANSWERED_DEFINITION = "open — New or In progress — with no reply from an agent or the PropertyZentra team yet";
 const UNANSWERED_WORDS = ["UNANSWERED", "UNREPLIED", "NO_REPLY", "NOT_REPLIED", "NOT_ANSWERED", "AWAITING_REPLY", "WAITING"];
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

@@ -319,7 +319,7 @@ export function InvestorCalendar({
               <CardTitle className="text-sm">Visible AI update</CardTitle>
               <CardDescription>Calendar changes appear here as well as in chat.</CardDescription>
             </CardHeader>
-            <CardContent><AskAiButton label="Open RumahIQ AI" className="w-full" /></CardContent>
+            <CardContent><AskAiButton label="Open PropertyZentra AI" className="w-full" /></CardContent>
           </Card>
         </div>
       </div>

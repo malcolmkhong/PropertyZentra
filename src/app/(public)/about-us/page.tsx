@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 export const metadata: Metadata = {
   title: "About Us",
   description:
-    "RumahIQ is a research-first Malaysian subsale property platform: transacted-price context, area intelligence and verified market briefs with source attribution.",
+    "PropertyZentra is a research-first Malaysian subsale property platform: transacted-price context, area intelligence and verified market briefs with source attribution.",
   alternates: { canonical: "/about-us" },
 };
 
@@ -96,7 +96,7 @@ const PRINCIPLES = [
   {
     icon: Mail,
     title: "Corrections welcome",
-    description: "Spotted an error? Email hello@rumahiq.my and the team will verify and correct it publicly.",
+    description: "Spotted an error? Email hello@propertyzentra.my and the team will verify and correct it publicly.",
   },
 ];
 
@@ -112,7 +112,7 @@ export default async function AboutPage() {
   return (
     <>
       <PageHeader
-        title="About RumahIQ"
+        title="About PropertyZentra"
         description="A research-first subsale property platform for Malaysia — built on transacted prices, verified sources and honest labelling."
         crumbs={[{ label: "About Us" }]}
       />
@@ -127,7 +127,7 @@ export default async function AboutPage() {
             gap between asking and transacted prices stays invisible until it is too late.
           </p>
           <p>
-            RumahIQ closes that gap. We pair a verified subsale marketplace with transacted-price context, area
+            PropertyZentra closes that gap. We pair a verified subsale marketplace with transacted-price context, area
             fundamentals, financing rates and a knowledge hub — every figure carrying its source and a verification
             date. No black boxes, no fabricated numbers, no price guesswork.
           </p>
@@ -135,7 +135,7 @@ export default async function AboutPage() {
       </Section>
 
       {/* Stats band */}
-      <Section title="The platform in numbers" description="Live counts from the RumahIQ database." contentClassName="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <Section title="The platform in numbers" description="Live counts from the PropertyZentra database." contentClassName="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Listings tracked"
           value={listingCount.toLocaleString("en-MY")}
@@ -244,7 +244,7 @@ export default async function AboutPage() {
       {/* Team / roles */}
       <Section
         title="Who is behind the content"
-        description="RumahIQ content is produced by a small research-desk team. We publish roles, not personalities — the process is the story."
+        description="PropertyZentra content is produced by a small research-desk team. We publish roles, not personalities — the process is the story."
         contentClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >
         {TEAM_ROLES.map((role, i) => (
@@ -302,9 +302,9 @@ export default async function AboutPage() {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "Organization",
-            name: "RumahIQ",
+            name: "PropertyZentra",
             url: "/",
-            email: "hello@rumahiq.my",
+            email: "hello@propertyzentra.my",
             telephone: "+603-2711 8888",
             description:
               "Research-first Malaysian subsale property platform with transacted-price context, area intelligence and verified market briefs.",

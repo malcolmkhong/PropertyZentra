@@ -65,11 +65,11 @@ export function runBlockChange(snapshot: RunProgressProps, current: Pick<StoredB
   return { props, status: runBlockStatus(props), fallback: runProgressSpec.fallback(props, lang) };
 }
 
-const registry = globalThis as unknown as { __rumahiqRunWriters?: Map<string, RunBlockWriter> };
+const registry = globalThis as unknown as { __propertyzentraRunWriters?: Map<string, RunBlockWriter> };
 
 function liveWriters(): Map<string, RunBlockWriter> {
-  registry.__rumahiqRunWriters ??= new Map();
-  return registry.__rumahiqRunWriters;
+  registry.__propertyzentraRunWriters ??= new Map();
+  return registry.__propertyzentraRunWriters;
 }
 
 /** The writer of a run that is still being written (e.g. run_cancel marks "Cancelling…"). */

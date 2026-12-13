@@ -87,7 +87,7 @@ export type SetBlogField = <K extends keyof FormState>(key: K, value: FormState[
 
 export const EMPTY_FORM: FormState = {
   title: "", slug: "", category: "", excerpt: "", content: "", cover: "", tags: "",
-  author: "RumahIQ Editorial", status: "DRAFT", scheduledAt: "", seoTitle: "", seoDescription: "",
+  author: "PropertyZentra Editorial", status: "DRAFT", scheduledAt: "", seoTitle: "", seoDescription: "",
   references: "", relatedAreas: "",
 };
 

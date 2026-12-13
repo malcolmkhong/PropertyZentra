@@ -22,7 +22,7 @@ import { searchParamValue, type PageSearchParams } from "@/components/public/sea
 export const metadata: Metadata = {
   title: "Contact Us",
   description:
-    "Reach the RumahIQ team for listing questions, buying or selling guidance, data corrections and partnerships. We respond within one business day.",
+    "Reach the PropertyZentra team for listing questions, buying or selling guidance, data corrections and partnerships. We respond within one business day.",
   alternates: { canonical: "/contact-us" },
 };
 
@@ -30,8 +30,8 @@ const CONTACT_ROWS = [
   {
     icon: Mail,
     label: "Email",
-    value: "hello@rumahiq.my",
-    href: "mailto:hello@rumahiq.my",
+    value: "hello@propertyzentra.my",
+    href: "mailto:hello@propertyzentra.my",
   },
   {
     icon: Phone,
@@ -53,8 +53,8 @@ const CONTACT_ROWS = [
 
 const FAQS = [
   {
-    q: "Is RumahIQ a property agency?",
-    a: "No — RumahIQ is a research platform, not an agency. We do not represent buyers or sellers in transactions and we do not take commission. Our role is to give you transacted-price context, verified listings and honest market information so you can make better decisions — with or without an agent.",
+    q: "Is PropertyZentra a property agency?",
+    a: "No — PropertyZentra is a research platform, not an agency. We do not represent buyers or sellers in transactions and we do not take commission. Our role is to give you transacted-price context, verified listings and honest market information so you can make better decisions — with or without an agent.",
   },
   {
     q: "Where does the market data come from?",
@@ -62,10 +62,10 @@ const FAQS = [
   },
   {
     q: "Are the bank rates shown official?",
-    a: "Loan rates on RumahIQ are indicative only. They are compiled from bank publications and monitored by our banking workflow, but final pricing always depends on your credit profile and the bank's offer. Verify directly with the bank before making financing decisions.",
+    a: "Loan rates on PropertyZentra are indicative only. They are compiled from bank publications and monitored by our banking workflow, but final pricing always depends on your credit profile and the bank's offer. Verify directly with the bank before making financing decisions.",
   },
   {
-    q: "How do I list a property on RumahIQ?",
+    q: "How do I list a property on PropertyZentra?",
     a: "Contact the team through this page (choose Selling & listing as the topic) and we will guide you through listing requirements, verification and photos. Listings go through a verification step before they appear on the marketplace.",
   },
   {
@@ -97,7 +97,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
           {/* Info card */}
           <div className="space-y-4 lg:col-span-2">
             <div className="rounded-lg border bg-card p-5 shadow-sm sm:p-6">
-              <h2 className="font-serif text-base font-semibold text-foreground">RumahIQ HQ</h2>
+              <h2 className="font-serif text-base font-semibold text-foreground">PropertyZentra HQ</h2>
               <dl className="mt-4 space-y-4">
                 {CONTACT_ROWS.map((row) => (
                   <div key={row.label} className="flex items-start gap-3.5">
@@ -138,7 +138,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                 Not an agency
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                RumahIQ is a research platform — we do not broker transactions or take commission. For listing or
+                PropertyZentra is a research platform — we do not broker transactions or take commission. For listing or
                 guidance requests, use the form and pick the matching topic so your message reaches the right desk.
               </p>
             </div>
@@ -162,7 +162,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       {/* FAQ */}
       <Section
         title="Frequently asked questions"
-        description="Quick answers about what RumahIQ is, where our data comes from and how we handle your information."
+        description="Quick answers about what PropertyZentra is, where our data comes from and how we handle your information."
         className="pt-2"
         contentClassName="max-w-4xl"
       >

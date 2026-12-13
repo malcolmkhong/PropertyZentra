@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One assistant's chat window (Console / Agent / RumahIQ Assistant — DESIGN Part D): a floating,
+ * One assistant's chat window (Console / Agent / PropertyZentra Assistant — DESIGN Part D): a floating,
  * draggable, resizable window on desktop and a bottom sheet on a phone. A fresh instance per
  * assistant (ai-dock.tsx keys it), so no messages leak between assistants; position, size and
  * language are shared through the dock store.

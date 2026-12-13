@@ -85,7 +85,7 @@ Swept by the coordinator plus three workers (public + auth + map / three / layou
 | Local `rm(sen)` ×3 (ai-dock, admin credits, account credits) | `formatSen` |
 | `x != null ? String(x) : ""` ×29, split / trim / filter ×12, period labels ×6 (`MONTHS` + `periodLabel` …) | `toInputText`, `splitList`, `formatPeriod` (`lib/format.ts`) |
 | AI pipeline step list ×4, copilot status badge ×2 | `AI_PIPELINE_STEPS` (page-guide), `COPILOT_STATUS_BADGE` |
-| `"rumahiq:compare"` / 3 ×4 | `COMPARE_KEY`, `MAX_COMPARE` (property-card) |
+| `"propertyzentra:compare"` / 3 ×4 | `COMPARE_KEY`, `MAX_COMPARE` (property-card) |
 | Payment setting key list ×2 (settings-editor, payments-section) | `PAYMENT_SETTING_KEYS` (payments-section) |
 | `ChatStrings` type ×2, `CHAT_STRINGS[language]` next to `t` | one widened `ChatStrings` in `chat-i18n.ts`; components use `t` |
 | Agent listing-form `labelize` copy, `"none"` sentinel, JSON list parse ×3 | `labelize`, `NO_SELECTION`, `parseList` |

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Assistants manager for /admin/assistants: one card per chat assistant (Console, Agent, RumahIQ)
+ * Assistants manager for /admin/assistants: one card per chat assistant (Console, Agent, PropertyZentra)
  * and the editor. Reads GET /api/admin/assistants and saves one profile at a time through
  * PUT /api/admin/assistants/[key] (validated and audited on the server).
  */

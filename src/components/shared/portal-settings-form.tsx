@@ -29,7 +29,7 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
   const [loaded, setLoaded] = useState(false);
   const storeLanguage = useDockStore((state) => state.language);
   const setStoreLanguage = useDockStore((state) => state.setLanguage);
-  const storageKey = `rumahiq:settings:${role}:${userId}`;
+  const storageKey = `propertyzentra:settings:${role}:${userId}`;
 
   useEffect(() => {
     let cancelled = false;

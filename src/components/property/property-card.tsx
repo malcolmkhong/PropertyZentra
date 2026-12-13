@@ -12,7 +12,7 @@ import { parseList, formatSqft, labelize, formatRM } from "@/lib/core/format";
 import { apiJson, ApiError } from "@/lib/core/api-client";
 
 /** localStorage key holding the slugs picked for the property comparison page. */
-export const COMPARE_KEY = "rumahiq:compare";
+export const COMPARE_KEY = "propertyzentra:compare";
 /** Most properties the comparison page shows side by side. */
 export const MAX_COMPARE = 3;
 

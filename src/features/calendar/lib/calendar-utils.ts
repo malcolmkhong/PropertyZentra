@@ -135,7 +135,7 @@ export function googleCalendarHref(item: CalendarItem): string {
       item.subtitle,
       item.location ? `Location: ${item.location}` : "",
       item.note ? `Note: ${item.note}` : "",
-      item.href ? `Details: ${new URL(item.href, "https://rumahiq.com").toString()}` : "",
+      item.href ? `Details: ${new URL(item.href, "https://propertyzentra.com").toString()}` : "",
     ].filter(Boolean).join("\n"),
     location: item.location ?? "",
   });
@@ -155,9 +155,9 @@ export function icsHref(item: CalendarItem): string {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//RumahIQ//Calendar//EN",
+    "PRODID:-//PropertyZentra//Calendar//EN",
     "BEGIN:VEVENT",
-    `UID:${item.id}@rumahiq.local`,
+    `UID:${item.id}@propertyzentra.local`,
     `DTSTAMP:${stamp(start)}`,
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(end)}`,

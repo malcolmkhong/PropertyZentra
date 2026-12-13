@@ -6,7 +6,7 @@
   Passwords stay bcrypt-compatible (cost 10) and are never stored or logged in plaintext.
 - **Google sign-in is primary** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`):
   Better Auth social provider, verified Google email, trusted-provider account linking to existing
-  RumahIQ accounts. New verified emails create a normal `USER` account. Email/password remains a
+  PropertyZentra accounts. New verified emails create a normal `USER` account. Email/password remains a
   development, demo-account and recovery fallback. Portal rules still run at `/login/continue`.
 - Roles: `USER` | `AGENT` | `ADMIN`, stored in the database and re-read by `getFreshUser()` for
   permission decisions. Cookie-cache values are not the authority for role changes or suspension.
@@ -48,5 +48,5 @@
 
 ## Reporting
 
-Security issues: contact `hello@rumahiq.my`. Please include reproduction steps; we respond
+Security issues: contact `hello@propertyzentra.my`. Please include reproduction steps; we respond
 within 5 business days.
