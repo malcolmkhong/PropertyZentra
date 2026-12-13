@@ -5,10 +5,9 @@
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
-| `NEXTAUTH_SECRET` | **yes in production** | JWT signing (`openssl rand -base64 32`). Legacy until Better Auth cutover. |
-| `AUTH_MODE` | no | `nextauth` (default/live) or `better-auth` (only after code cutover lands). |
-| `BETTER_AUTH_SECRET` | **yes after cutover** | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
-| `BETTER_AUTH_URL` | yes after cutover | Canonical site origin for Better Auth callbacks. |
+| `AUTH_MODE` | no | `better-auth` (default/live); set `nextauth` only for emergency rollback. |
+| `BETTER_AUTH_SECRET` | yes | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
+| `BETTER_AUTH_URL` | yes | Canonical site origin for Better Auth callbacks. |
 | `DIRECT_URL` | yes after Neon migration | Neon direct Postgres URL for Prisma migrations. |
 | `NEXTAUTH_URL` | yes | Canonical site origin. |
 | `NEXT_PUBLIC_APP_URL` | yes | Used by sitemap/robots/metadata base. |

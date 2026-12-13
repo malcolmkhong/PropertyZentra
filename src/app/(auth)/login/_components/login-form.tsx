@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { signIn, signOut } from "next-auth/react";
+import { authClient } from "@/lib/auth/client";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -82,13 +82,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const result = await signIn("credentials", {
-        redirect: false,
+      const result = await authClient.signIn.email({
         email: email.trim(),
         password,
-        portal,
       });
-      if (result?.error) {
+      if (result.error) {
         const message = "Invalid email or password";
         setErrors({ form: message });
         toast.error(message);
@@ -98,9 +96,9 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       // Read the fresh session to learn the account's actual role.
       let role: Role = "USER";
       try {
-        const res = await fetch("/api/auth/session", { cache: "no-store" });
-        const session = await res.json();
-        role = (session?.user?.role || "USER") as Role;
+        const session = await authClient.getSession();
+        const sessionUser = session.data?.user as { role?: string } | undefined;
+        role = (sessionUser?.role || "USER") as Role;
       } catch {
         // Non-blocking: treat as a plain user account.
       }
@@ -109,24 +107,10 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       const landing = resolveLoginLanding(portal, role, callbackUrl);
       if (landing.switched) {
         const expected = landing.method;
-        // Drop the mismatched session and re-enter through the right method.
-        await signOut({ redirect: false });
-        setPortal(expected);
-        const retry = await signIn("credentials", {
-          redirect: false,
-          email: email.trim(),
-          password,
-          portal: expected,
-        });
-        if (retry?.error) {
-          const message = "Invalid email or password";
-          setErrors({ form: message });
-          toast.error(message);
-          return;
-        }
         toast.warning(`You used the ${method.label}, but this is a ${ROLE_LABEL[role]} account.`, {
-          description: `Switched to the ${ROLE_LABEL[role]} login for you.`,
+          description: `Opened the ${ROLE_LABEL[role]} portal for you.`,
         });
+        setPortal(expected);
         router.push(landing.href);
         router.refresh();
         return;

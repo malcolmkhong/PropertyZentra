@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { Heart, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";

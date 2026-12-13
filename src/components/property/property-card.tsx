@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { BedDouble, Bath, Car, Ruler, Heart, ArrowLeftRight, BadgeCheck, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";

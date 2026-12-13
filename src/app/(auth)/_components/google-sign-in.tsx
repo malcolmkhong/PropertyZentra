@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { authClient } from "@/lib/auth/client";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -47,7 +47,7 @@ export function GoogleSignInGate({ enabled, label, callbackUrl, error, children 
   const start = () => {
     setRedirecting(true);
     // Full-page OAuth redirect; on failure NextAuth returns to /login?error=…
-    signIn("google", { callbackUrl }).catch(() => setRedirecting(false));
+    void authClient.signIn.social({ provider: "google", callbackURL: callbackUrl }).catch(() => setRedirecting(false));
   };
 
   return (

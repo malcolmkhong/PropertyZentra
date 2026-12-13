@@ -3,7 +3,7 @@
 /** Public site header: logo, desktop navigation, account / sign-in actions and the mobile menu. */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

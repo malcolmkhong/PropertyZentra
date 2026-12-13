@@ -8,7 +8,7 @@
 export type AuthMode = "nextauth" | "better-auth";
 
 export function authMode(env: Record<string, string | undefined> = process.env): AuthMode {
-  return (env.AUTH_MODE ?? "").trim().toLowerCase() === "better-auth" ? "better-auth" : "nextauth";
+  return (env.AUTH_MODE ?? "").trim().toLowerCase() === "nextauth" ? "nextauth" : "better-auth";
 }
 
 export const BETTER_AUTH_ENV = [

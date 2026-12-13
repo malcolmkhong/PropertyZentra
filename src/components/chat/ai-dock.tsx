@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { assistantForPath } from "@/lib/ai/assistants/routing";
 import type { AssistantKey } from "@/lib/ai/assistants/types";
 import { useHydrated } from "@/hooks/use-hydrated";

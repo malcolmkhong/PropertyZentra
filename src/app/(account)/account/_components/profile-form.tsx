@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ type Profile = {
 const FIELD_LIMITS = { name: 80, phone: 20, bio: 600, agency: 80 };
 
 export function ProfileForm() {
-  const { update: updateSession } = useSession();
+  const { refetch: refreshSession } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -101,8 +101,8 @@ export function ProfileForm() {
         }),
       }, "Could not save your profile.");
       toast.success("Profile updated", { description: "Your details and notification preferences have been saved." });
-      // Refresh the JWT session so the account sidebar reflects a new name immediately.
-      updateSession({ name: profile.name.trim() });
+      // Refresh the session so the account sidebar reflects a new name immediately.
+      void refreshSession();
     } catch (error) {
       toast.error(apiErrorMessage(error, "Network error — please try again."));
     } finally {

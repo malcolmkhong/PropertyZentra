@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { authClient } from "@/lib/auth/client";
 import { toast } from "sonner";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -83,8 +83,8 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
       }
 
       // Account created — sign the user in immediately.
-      const result = await signIn("credentials", { redirect: false, email: email.trim(), password });
-      if (result?.error) {
+      const result = await authClient.signIn.email({ email: email.trim(), password });
+      if (result.error) {
         toast.success("Account created", {
           description: "Please sign in with your new credentials to continue.",
         });

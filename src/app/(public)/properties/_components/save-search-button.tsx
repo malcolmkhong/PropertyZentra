@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import Link from "next/link";
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { BookmarkPlus } from "lucide-react";
 import { apiJson, ApiError } from "@/lib/core/api-client";

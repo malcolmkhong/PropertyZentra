@@ -1,0 +1,29 @@
+# Dependencies are installed by Vercel from package-lock.json
+node_modules
+
+# Local build output and caches
+.next
+.next-verify
+.turbo
+coverage
+*.tsbuildinfo
+
+# Local environment files — production values live in Vercel
+.env
+.env.*
+!.env.example
+
+# Local database artifacts — production uses Neon
+db/*.db
+db/backups
+
+# Development reports / generated artifacts
+codeatlas.html
+CODEATLAS.md
+CODEATLAS.mmd
+HANDOVER.md
+
+# Misc
+.git
+*.log
+.DS_Store

@@ -1,15 +1,15 @@
 # CodeAtlas: Marcus
 
-Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
+Schema: 1.0 · Snapshot: worktree-95a70aa290c3349a
 
 ## Architecture overview
 
-- 1112 files
-- 23395 symbols
-- 79982 relationships
-- 32 domains
+- 1125 files
+- 23522 symbols
+- 80263 relationships
+- 33 domains
 - 1 entrypoints
-- Scope: configuration=6, documentation=341, fixture=142, production=20112, test=1629, tooling=1164, unknown=1
+- Scope: configuration=25, documentation=343, fixture=142, production=20214, test=1630, tooling=1167, unknown=1
 
 ## Domains
 
@@ -35,11 +35,11 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 
 ### Prisma
 
-10 primary files, 259 primary members, 1 entrypoints.
+10 primary files, 262 primary members, 1 entrypoints.
 
 ### (admin)
 
-119 primary files, 2145 primary members, 0 entrypoints.
+121 primary files, 2167 primary members, 0 entrypoints.
 
 ### Property
 
@@ -55,7 +55,7 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 
 ### Features
 
-26 primary files, 573 primary members, 0 entrypoints.
+27 primary files, 594 primary members, 0 entrypoints.
 
 ### Ai
 
@@ -67,7 +67,7 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 
 ### Auth
 
-7 primary files, 89 primary members, 0 entrypoints.
+8 primary files, 94 primary members, 0 entrypoints.
 
 ### App
 
@@ -75,7 +75,7 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 
 ### (account)
 
-25 primary files, 380 primary members, 0 entrypoints.
+27 primary files, 402 primary members, 0 entrypoints.
 
 ### Approvals
 
@@ -131,7 +131,11 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 
 ### Api
 
-116 primary files, 1324 primary members, 0 entrypoints.
+118 primary files, 1344 primary members, 0 entrypoints.
+
+### Config
+
+1 primary files, 17 primary members, 0 entrypoints.
 
 ## Entrypoints
 
@@ -144,12 +148,12 @@ Schema: 1.0 · Snapshot: worktree-5d3458156163bd95
 - malaysiaIsoDate: medium (56.7/100) — 24 direct dependents, 500 transitive dependents, affects 1 entrypoints, 13 affected tests detected, dependency centrality 24
 - ServiceError: medium (55.7/100) — 55 direct dependents, 500 transitive dependents, no affected tests were detected, dependency centrality 48
 - U: medium (54.6/100) — 32 direct dependents, 393 transitive dependents, no affected tests were detected, dependency centrality 33
-- apiJson: medium (54/100) — 68 direct dependents, 292 transitive dependents, no affected tests were detected, dependency centrality 113
-- requireActiveUser: medium (51.9/100) — 47 direct dependents, 149 transitive dependents, no affected tests were detected, dependency centrality 49
+- apiJson: medium (54.1/100) — 68 direct dependents, 296 transitive dependents, no affected tests were detected, dependency centrality 116
+- requireActiveUser: medium (52/100) — 49 direct dependents, 152 transitive dependents, no affected tests were detected, dependency centrality 51
 - between: medium (51.3/100) — 11 direct dependents, 33 transitive dependents, affects 1 entrypoints, no affected tests were detected, dependency centrality 6
 - e.hasPaintOverride.e: medium (51.1/100) — 23 direct dependents, 138 transitive dependents, no affected tests were detected, dependency centrality 30
 - apiErrorMessage: medium (51/100) — 40 direct dependents, 110 transitive dependents, no affected tests were detected, dependency centrality 41
-- getFreshUser: medium (50.9/100) — 17 direct dependents, 166 transitive dependents, no affected tests were detected, dependency centrality 21
+- getFreshUser: medium (51/100) — 17 direct dependents, 169 transitive dependents, no affected tests were detected, dependency centrality 21
 - Z: medium (50.7/100) — 14 direct dependents, 235 transitive dependents, no affected tests were detected, dependency centrality 14
 
 ## Architecture rules

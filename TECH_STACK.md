@@ -12,7 +12,7 @@ while keeping the same architecture boundaries:
 | Styling | **Tailwind CSS 4** + design tokens (`globals.css`) | Light-grey/white/charcoal/bronze design system, responsive by default |
 | UI kit | **shadcn/ui (New York)** + lucide-react | Accessible primitives, consistent components, no lock-in |
 | Database | **Neon Postgres via Prisma** (confirmed target; local SQLite remains temporarily) | Serverless Postgres scales from 100 to 500 DAU without migration. |
-| Auth | **Better Auth (confirmed target) + Google OAuth + Prisma adapter** | Google primary sign-in. Users do not manage API keys. NextAuth v4 remains temporarily until cutover. |
+| Auth | **Better Auth + Google OAuth + Prisma adapter** | Google primary sign-in. Better Auth owns sessions and credentials in Neon. Users do not manage API keys. |
 | Maps | **TomTom Maps SDK for JavaScript** | One renderer for the whole platform: TomTom owns the style, vector tiles, traffic layers and attribution. The API key stays server-side — the browser talks to `/api/map/tomtom`, which injects it. MapLibre GL is the SDK's own map instance (pins, radius circles, zoom control) |
 | 3D | **Three.js via @react-three/fiber + drei** | Parametric building/house models with orbit controls and floor picking; lazy-loaded with `ssr:false` |
 | Charts | **Recharts** | Already integrated with the shadcn ecosystem; bronze/charcoal themed |

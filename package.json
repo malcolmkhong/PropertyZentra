@@ -13,7 +13,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "db:neon:check": "bun scripts/neon-readiness.ts"
+    "db:neon:check": "bun scripts/neon-readiness.ts",
+    "auth:backfill": "bun scripts/backfill-better-auth-accounts.ts"
   },
   "trustedDependencies": [
     "prisma",

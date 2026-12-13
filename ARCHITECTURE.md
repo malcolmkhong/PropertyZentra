@@ -55,7 +55,7 @@
 
 ## Key modules
 
-- `src/lib/auth.ts` / `session.ts` — NextAuth options, guards (`requireAdmin`, `requireAnyUser`). `auth-google.ts` — optional Google provider + sign-in checks (env-gated); `user-accounts.ts` — account creation + sign-in eligibility shared by register, credentials and Google. `auth-mode.ts` — migration flag: `nextauth` stays live until Better Auth cutover.
+- `src/lib/auth/better.ts` / `server/session.ts` — canonical Better Auth runtime, Google OAuth, Prisma adapter and all server guards (`requireAdmin`, `requireAgent`, `requireActiveUser`). `client.ts` and `client/use-session.ts` — browser auth client plus the compatibility hook used by existing UI. `user-accounts.ts` — account creation, credential account rows and sign-in eligibility shared by registration and OAuth. `auth-mode.ts` — rollback flag: `better-auth` live by default; `nextauth` reserved for emergency rollback only.
 - `src/lib/format.ts` — RM/psf/date formatting, AI credits / tokens / USD (`formatCredits`,
   `formatTokens`, `formatTokenCount`, `formatUsd`) + JSON parsers + label maps (shared everywhere).
   `src/lib/status-badges.ts` — badge classes per domain status (incl. `AI_ACTION_STATUS_BADGE`, the

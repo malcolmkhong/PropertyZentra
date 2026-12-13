@@ -1,12 +1,14 @@
 /**
  * [INPUT]: depends on better-auth, Prisma adapter, @better-auth/infra dash plugin, server env
- * [OUTPUT]: exports betterAuthServer for ownership verification and future cutover
- * [POS]: parallel Better Auth runtime; current app still uses NextAuth until AUTH_MODE=better-auth
+ * [OUTPUT]: exports betterAuthServer as the sole auth runtime, including Dash plugin
+ * [POS]: canonical server auth boundary; session helpers and client components depend on it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { nextCookies } from "better-auth/next-js";
 import { dash } from "@better-auth/infra";
+import bcrypt from "bcryptjs";
 import { db } from "@/lib/core/db";
 
 const optional = (value: string | undefined): string | undefined => {
@@ -18,7 +20,23 @@ export const betterAuthServer = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
   secret: process.env.BETTER_AUTH_SECRET || process.env.NEXTAUTH_SECRET || "rumahiq-dev-better-auth-secret-change-me",
   database: prismaAdapter(db as never, { provider: "postgresql", transaction: true }),
-  emailAndPassword: { enabled: true },
+  user: {
+    additionalFields: {
+      role: { type: "string", defaultValue: "USER", input: false },
+      status: { type: "string", defaultValue: "ACTIVE", input: false },
+      agentStatus: { type: "string", defaultValue: "NONE", input: false },
+      avatar: { type: "string", required: false, input: false },
+    },
+  },
+  session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
+  emailAndPassword: {
+    enabled: true,
+    // Existing RumahIQ hashes are bcrypt; keep them valid after cutover.
+    password: {
+      hash: (password: string) => bcrypt.hash(password, 10),
+      verify: ({ hash, password }: { hash: string; password: string }) => bcrypt.compare(password, hash),
+    },
+  },
   socialProviders: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
     ? {
         google: {
@@ -27,11 +45,21 @@ export const betterAuthServer = betterAuth({
         },
       }
     : undefined,
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      // Legacy RumahIQ accounts predate local email verification.
+      requireLocalEmailVerified: false,
+    },
+  },
   plugins: [
     dash({
       apiUrl: optional(process.env.BETTER_AUTH_API_URL),
       kvUrl: optional(process.env.BETTER_AUTH_KV_URL),
       apiKey: optional(process.env.BETTER_AUTH_API_KEY),
     }),
+    // nextCookies must stay last so Server Actions can set Better Auth cookies.
+    nextCookies(),
   ],
 });
