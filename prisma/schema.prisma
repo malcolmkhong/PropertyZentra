@@ -1052,6 +1052,22 @@ model AiMemory {
   @@index([assistant, status, confidence])
 }
 
+model ChatArchive {
+  id           String   @id @default(cuid())
+  tenantId     String
+  role         String
+  sessionId    String
+  objectKey    String   @unique
+  checksum     String
+  byteLength   Int
+  status       String   @default("ACTIVE")
+  restoredAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, role, createdAt])
+  @@index([sessionId, status])
+}
+
 model AiChatSummary {
   id            String   @id @default(cuid())
   chatSessionId String

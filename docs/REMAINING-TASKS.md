@@ -225,7 +225,9 @@ Blocked by: R5 and owner approval per job.
 
 ## R7 — R2 archive and restore
 
-Status: not done  
+Status: done  
+Completed: 2026-12-15  
+Verification: `tests/workflow/r2-archive.workflow.test.ts` passed 2/2 on 2026-12-15 using real encrypted R2 upload, checksum verification, restore and cleanup. `PROVIDER_KEY_ENCRYPTION_SECRET` is now the canonical archive encryption secret and was added to Vercel as sensitive Production/Preview env.  
 Priority: high  
 Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
 
