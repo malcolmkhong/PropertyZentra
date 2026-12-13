@@ -9,6 +9,7 @@ Source-of-truth documents:
 - `DEPLOYMENT.md` — infrastructure, migrations, CI/CD, secrets.
 - `SECURITY.md` — auth, PDPA, and data handling rules.
 - `docs/CRON-JOB-DECISIONS.md` — dynamic cron decision protocol.
+- `docs/REMAINING-TASKS.md` — active tracker for all remaining implementation work.
 - `docs/AI-ASSISTANTS.md` — assistant behavior details.
 - `docs/AI-TOOL-COVERAGE.md` — tool coverage.
 
