@@ -37,7 +37,7 @@ export const authOptions: NextAuthOptions = {
           });
           return null;
         }
-        const ok = bcrypt.compareSync(credentials.password, user.password);
+        const ok = Boolean(user.password) && bcrypt.compareSync(credentials.password, user.password!);
         if (!ok) {
           await auditLog({
             source: "auth",
