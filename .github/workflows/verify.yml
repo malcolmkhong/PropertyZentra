@@ -42,7 +42,7 @@ jobs:
         run: bun run lint
 
       - name: Integration tests
-        run: bun test --timeout 30000
+        run: bun test --timeout 30000 --max-concurrency=1
         env:
           BUN_CONFIG_TIMEOUT: 30000
 
