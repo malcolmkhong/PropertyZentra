@@ -14,6 +14,9 @@ the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 2. **Copilots (background agents)** — 11 automated workers run on demand or by workflow
    schedule (`src/lib/automation/`: `engine.ts` runs workflows, `copilots/` holds each copilot,
    `research.ts` the sources and feeds, `scheduler.ts` the every-minute check).
+3. **Cron decision system** — every new feature must be evaluated for scheduled execution.
+   The AI decides whether cron is needed, presents a recommendation, and waits for owner approval
+   before implementation. Rules and approval format: `docs/CRON-JOB-DECISIONS.md`.
 
 ## AI assistants (chat dock)
 

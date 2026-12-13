@@ -114,7 +114,8 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 ## Operations
 
 - **Scheduler**: the automation scheduler starts automatically in the Node runtime via the app server.
-- **Retention job**: `POST /api/jobs/tick` requires `Authorization: Bearer <CRON_SECRET>`.
+- **Retention job**: `POST /api/jobs/tick` requires `Authorization: {{SECRET_xhb4sjbo}}`.
+- **Cron decisions**: new scheduled work follows `docs/CRON-JOB-DECISIONS.md`. Owner approval is required before adding a cron job.
 - **AI Gateway**: production calls use Cloudflare AI Gateway. `AI_RUNTIME_MODE=dev-direct` is ignored in production.
 - **Model catalogue**: discovery and pricing sync write to `AiModelCatalogue`. Admin manages models at `/admin/ai/models`.
 

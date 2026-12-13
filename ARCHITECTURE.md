@@ -83,6 +83,7 @@
 - `src/components/genui/blocks/source-list/` — citation chips presented only from `knowledge_search` results. It shows `[S1]` markers, title and version, and has a plain-text fallback.
 - `src/features/consent/` — PDPA consent service for AI memory, product analysis, internal processing, model training and cross-border processing. `/account/consent` lets the owner withdraw consent; `/admin/data/consent` is read-only audit. Both fail closed before migration.
 - `src/lib/automation/cloud-retention.ts` — R2 archive key/envelope contracts for investor and agent chat retention. Upload remains fail-closed until R2 credentials exist.
+- `docs/CRON-JOB-DECISIONS.md` — dynamic cron decision system. Every new feature is evaluated for scheduled execution. The AI recommends, owner approves, then code and schedules change.
 - `src/app/api/jobs/tick/route.ts` — protected Cloudflare Cron entry point. Requires Bearer `CRON_SECRET`; claims due `AiJobLedger` rows in bounded batches.
 - `src/instrumentation.ts` — starts the scheduler in the Node runtime.
 - `src/features/memory/` — centralized memory services. One engine, isolated scopes (`MEMBER`, `INVESTOR`, `AGENT`, `ADMIN`, `VISITOR`). `read-memory.ts` reads active facts with a token cap; `permissions.ts` resolves scope and denies cross-user/cross-role access. The model never calls memory writes as tools.

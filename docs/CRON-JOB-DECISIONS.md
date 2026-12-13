@@ -1,0 +1,206 @@
+# Cron Job Decision System
+
+This file is the dynamic cron decision rule for PropertyZentra.
+
+Do not treat this file as a fixed list of cron jobs. Do not assume a feature needs cron because a similar product uses cron. Decide from the actual feature requirement each time.
+
+## Owner decision
+
+The owner approved this rule:
+
+- The AI evaluates every new feature or capability.
+- The AI decides whether scheduled execution is necessary.
+- The AI presents the recommendation to the owner.
+- The AI does not implement cron before owner approval.
+- After approval, the AI implements the accepted recommendation.
+
+## When to evaluate
+
+Run this decision process when any of these changes:
+
+- a new feature is added;
+- an existing feature gains background work;
+- a service starts writing “due”, “pending”, “expired”, “scheduled”, or “retry” state;
+- a feature needs cleanup, rollup, archive, reminder, expiry, or retry;
+- an external system must be called without a user session;
+- a new schedule or recurring operation is proposed.
+
+## Decision test
+
+For each feature, answer these questions in order:
+
+1. Does the work need to happen when no user is present?
+2. Is the work recurring or delayed?
+3. Can the work be retried safely?
+4. Does the work need a user session?
+5. Can the work wait for the next user request?
+6. Would doing it on request make a page or API slow?
+7. Does the work touch PDPA data, money, quotas, archives, or deletion?
+8. What happens if the job runs twice?
+9. What happens if the job never runs?
+10. Who owns the business rule?
+
+## Decision result
+
+Use one of these results:
+
+| Result | Meaning | Action |
+|---|---|---|
+| `NO_CRON` | Work happens only from user action. | No cron. |
+| `REQUEST_TIME` | Work is small and should happen in the request. | No cron. |
+| `QUEUE_ONLY` | Work is delayed but another worker already owns it. | Use existing queue/worker. |
+| `CRON_CANDIDATE` | Work needs unattended recurring execution. | Present proposal to owner. |
+| `CRON_REQUIRED` | Work must run on schedule for correctness or compliance. | Present proposal to owner. Strongly recommend. |
+
+## Recommendation format
+
+Before implementation, present this exact block to the owner:
+
+```markdown
+## Cron Decision: <feature name>
+
+Result: <NO_CRON | REQUEST_TIME | QUEUE_ONLY | CRON_CANDIDATE | CRON_REQUIRED>
+
+Reason:
+- <short reason>
+
+What should run:
+- <operation>
+
+Why scheduling is needed:
+- <reason>
+
+Suggested schedule:
+- frequency: <hourly | daily | weekly | custom>
+- timezone: Asia/Kuala_Lumpur
+- time: <time if daily or weekly>
+
+Data and services touched:
+- tables: <tables>
+- services: <services>
+- external systems: <Cloudflare R2 | email | none>
+
+Impact:
+- benefit: <benefit>
+- risk: <risk>
+- PDPA impact: <none | low | medium | high>
+
+Safety:
+- idempotency: <how duplicate runs stay safe>
+- retry policy: <attempts and backoff>
+- failure handling: <what happens on failure>
+- rollback: <manual recovery>
+
+Implementation plan:
+- jobKey: <STABLE_UPPER_SNAKE_CASE>
+- handler: <module path>
+- ledger: AiJobLedger
+- trigger: Cloudflare Cron -> POST /api/jobs/tick
+- test: <real workflow test>
+
+Approval required before implementation: yes
+```
+
+## After owner approval
+
+Implement in this order:
+
+1. Add or update the job definition in this file.
+2. Add the handler under the owning feature module.
+3. Register the handler in the job registry.
+4. Add a real workflow test. Do not add a meaningless unit-only test.
+5. Add or update the Cloudflare Cron schedule only when the handler is live.
+6. Keep `CRON_SECRET` server-side only.
+7. Update `ARCHITECTURE.md`, `AI_AGENTS.md`, and `DEPLOYMENT.md` if the runtime contract changes.
+8. Run verification through the normal CI flow.
+
+## Job definition record
+
+Approved jobs use this record format:
+
+```markdown
+### <JOB_KEY>
+
+Status: <planned | enabled | disabled | retired>
+
+Feature:
+- <feature name>
+
+Owner:
+- <module path>
+
+Run:
+- frequency:
+- timezone: Asia/Kuala_Lumpur
+- time:
+
+Purpose:
+- <what this job does>
+
+Why cron:
+- <why this cannot wait for a user request>
+
+Payload:
+- <payload shape>
+
+Idempotency:
+- <how duplicate execution is safe>
+
+Retry:
+- <attempts and delay>
+
+Failure:
+- <what happens after repeated failure>
+
+Data:
+- <tables and services>
+
+External:
+- <external services>
+
+Privacy:
+- <PDPA impact>
+
+Approved by:
+- owner
+
+Approved on:
+- YYYY-MM-DD
+```
+
+## Runtime rule
+
+Cloudflare Cron does not call feature handlers directly.
+
+```text
+Cloudflare Cron
+  -> POST /api/jobs/tick
+  -> Authorization: Bearer CRON_SECRET
+  -> claim due AiJobLedger rows
+  -> job registry selects handler
+  -> handler runs
+  -> ledger status updates
+```
+
+Adding a new scheduled job must not require rewriting the cron trigger.
+
+## Hard rules
+
+- No cron without owner approval.
+- No cron for user-triggered work.
+- No cron where request-time work is enough.
+- No duplicate scheduler systems.
+- No secret in code.
+- No secret in GitHub.
+- No secret in logs.
+- No job that is unsafe to run twice.
+- No job that silently deletes data.
+- No job that bypasses PDPA consent or retention rules.
+
+## Current status
+
+This file defines the decision process only.
+
+Approved cron jobs are listed below when the owner approves them.
+
+No cron jobs are approved in this file yet.
