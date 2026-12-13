@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readTomTomKey } from "@/lib/map/tomtom/server";
 import { stripTomTomApiKey } from "@/lib/map/tomtom/sanitize";
+import {
+  getFreshProxyResponse,
+  getStaleProxyResponse,
+  loadProxyResponse,
+  notModified,
+  proxyCacheKey,
+  proxyCachePolicy,
+  refreshStaleResponse,
+} from "@/lib/map/tomtom/proxy-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +20,9 @@ export const dynamic = "force-dynamic";
  * route with NO key, and this route injects the server-side key. That is why the
  * key never reaches client code.
  *
- * Only read-only TomTom endpoints are allowed, and only from TomTom's own hosts.
+ * Only read-only TomTom endpoints are allowed. Responses are cached per instance
+ * with singleflight and ETag/304, so panning back to the same tiles does not
+ * create another upstream call for every user.
  */
 const ALLOWED_PREFIXES = [
   "/maps/orbis/", // vector styles, tiles, glyphs, sprites, traffic layers
@@ -19,6 +30,20 @@ const ALLOWED_PREFIXES = [
   "/routing/",
   "/search/",
 ];
+
+function proxyHeaders(entry: { contentType: string; etag: string; cacheControl: string }): HeadersInit {
+  return {
+    "content-type": entry.contentType,
+    "cache-control": entry.cacheControl,
+    etag: entry.etag,
+    "x-content-type-options": "nosniff",
+    "x-tomtom-proxy-cache": "HIT",
+  };
+}
+
+function responseFromCache(entry: { status: number; contentType: string; body: Buffer; etag: string; cacheControl: string }, status = 200): NextResponse {
+  return new NextResponse(new Uint8Array(entry.body), { status, headers: proxyHeaders(entry) });
+}
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
@@ -39,39 +64,52 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
   }
   target.searchParams.set("key", key);
 
+  const cacheKey = proxyCacheKey(suffix, req.nextUrl.searchParams);
+  const policy = proxyCachePolicy(suffix, req.headers.get("accept") ?? "application/octet-stream");
+  const ifNoneMatch = req.headers.get("if-none-match");
+
+  const fresh = getFreshProxyResponse(cacheKey);
+  if (fresh) {
+    if (notModified(fresh, ifNoneMatch)) return new NextResponse(null, { status: 304, headers: proxyHeaders(fresh) });
+    return responseFromCache(fresh);
+  }
+
+  const stale = getStaleProxyResponse(cacheKey);
+  if (stale) {
+    // Serve stale immediately to keep pan/zoom responsive; revalidate in the
+    // background under a singleflight so many users create only one call.
+    void loadProxyResponse(cacheKey, policy, async () => {
+      const upstream = await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store" });
+      if (!upstream.ok) {
+        refreshStaleResponse(cacheKey, stale, policy);
+        throw new Error(`TomTom ${upstream.status}`);
+      }
+      const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
+      const text = contentType.includes("json") ? stripTomTomApiKey(await upstream.text()) : null;
+      return {
+        status: upstream.status,
+        contentType,
+        body: text === null ? Buffer.from(await upstream.arrayBuffer()) : Buffer.from(text),
+      };
+    }).catch(() => {});
+    if (notModified(stale, ifNoneMatch)) return new NextResponse(null, { status: 304, headers: proxyHeaders(stale) });
+    return responseFromCache(stale);
+  }
+
   try {
-    const upstream = await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store" });
-    if (!upstream.ok) {
-      return NextResponse.json({ error: `TomTom ${upstream.status}` }, { status: upstream.status });
-    }
-    const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
-
-    if (contentType.includes("json")) {
-      const body = stripTomTomApiKey(await upstream.text());
-      return new NextResponse(body, {
-        status: 200,
-        headers: {
-          "content-type": contentType,
-          // styles and other JSON documents are versioned — let the browser keep them
-          "cache-control": "public, max-age=86400, stale-while-revalidate=604800",
-          "x-content-type-options": "nosniff",
-        },
-      });
-    }
-
-    const body = await upstream.arrayBuffer();
-    // Tiles carry live traffic and must stay fresh; sprites and fonts never change.
-    const immutable = /\/assets\//.test(suffix);
-    return new NextResponse(body, {
-      status: 200,
-      headers: {
-        "content-type": contentType,
-        "cache-control": immutable
-          ? "public, max-age=86400, stale-while-revalidate=604800"
-          : "public, max-age=60, stale-while-revalidate=600",
-        "x-content-type-options": "nosniff",
-      },
+    const entry = await loadProxyResponse(cacheKey, policy, async () => {
+      const upstream = await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store" });
+      if (!upstream.ok) throw new Error(`TomTom ${upstream.status}`);
+      const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
+      const text = contentType.includes("json") ? stripTomTomApiKey(await upstream.text()) : null;
+      return {
+        status: upstream.status,
+        contentType,
+        body: text === null ? Buffer.from(await upstream.arrayBuffer()) : Buffer.from(text),
+      };
     });
+    if (notModified(entry, ifNoneMatch)) return new NextResponse(null, { status: 304, headers: proxyHeaders(entry) });
+    return responseFromCache(entry);
   } catch (error) {
     console.error("GET /api/map/tomtom proxy failed:", error);
     return NextResponse.json({ error: "TomTom request failed" }, { status: 502 });

@@ -29,6 +29,12 @@ const WAIT_SLICES = 40;
 const WAIT_SLICE_MS = 250;
 const HISTORY_LIMIT = 288; // 48 hours of observations at 10-minute intervals.
 
+// In-process singleflight: hundreds of visitors on one server instance share a
+// single DB-read/refresh path before any connection pool pressure can build.
+const globalTrafficLoads = globalThis as typeof globalThis & { __rumahiqTrafficLoads?: Map<string, Promise<TrafficFeedResponse>> };
+const inflightLoads = globalTrafficLoads.__rumahiqTrafficLoads ?? new Map<string, Promise<TrafficFeedResponse>>();
+globalTrafficLoads.__rumahiqTrafficLoads = inflightLoads;
+
 type FlowLoader = (lat: number, lng: number) => Promise<TrafficFlow>;
 
 type CacheRow = {
@@ -278,8 +284,7 @@ async function historicalFeed(scope: string, bucket: Exclude<TrafficBucket, "NOW
   });
 }
 
-/** Public entry point used by `/api/map/traffic`. */
-export async function getTrafficFeed(args: {
+async function getTrafficFeedUnshared(args: {
   lat: number;
   lng: number;
   bucket: TrafficBucket;
@@ -317,6 +322,26 @@ export async function getTrafficFeed(args: {
     source: "empty",
     note: "Traffic is refreshing. Please try again in a moment.",
   });
+}
+
+/** Public entry point used by `/api/map/traffic`. Shares one refresh across a server instance. */
+export async function getTrafficFeed(args: {
+  lat: number;
+  lng: number;
+  bucket: TrafficBucket;
+}, load: FlowLoader = loadTrafficFlowTiles): Promise<TrafficFeedResponse> {
+  if (args.bucket !== "NOW") return getTrafficFeedUnshared(args, load);
+  const key = feedKey(pointScope(args.lat, args.lng));
+  const existing = inflightLoads.get(key);
+  if (existing) return existing;
+
+  const task = getTrafficFeedUnshared(args, load);
+  inflightLoads.set(key, task);
+  try {
+    return await task;
+  } finally {
+    inflightLoads.delete(key);
+  }
 }
 
 /** Remove stale shared rows; observations are intentionally kept. */

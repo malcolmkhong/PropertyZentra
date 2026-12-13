@@ -155,6 +155,10 @@ export default function MapView({
   const [poiVisible, setPoiVisible] = useState(false);
   const [poiFeed, setPoiFeed] = useState<PoiFeed | null>(null);
   const [hiddenPois, setHiddenPois] = useState<PoiGroupId[]>([]);
+  // UI toggles must not recreate the map: the init closure reads this ref instead.
+  const trafficOnRef = useRef(traffic);
+  trafficOnRef.current = traffic;
+  const poiRetryAfterRef = useRef(0);
 
   const markerList = JSON.parse(markersKey) as MapMarker[];
   const trafficPoint: [number, number] = center ?? (markerList[0] ? [markerList[0].lng, markerList[0].lat] : DEFAULT_CENTER);
@@ -222,7 +226,7 @@ export default function MapView({
         },
       };
 
-      if (traffic) {
+      if (trafficOnRef.current) {
         // TomTom owns style reloads. Reattach the feed layer after its own
         // style-change lifecycle, not only on MapLibre's style.load event.
         unsubscribeTrafficStyle = map.addStyleChangeHandler({ onStyleChanged: redrawTraffic });
@@ -330,7 +334,7 @@ export default function MapView({
       mapRef.current = null;
       if (map) map.mapLibreMap.remove();
     };
-  }, [markersKey, styleKey, compact, traffic]);
+  }, [markersKey, styleKey, compact]);
 
   // Traffic demand: initial load, bucket change, visible-tab resume, and a
   // 10-minute interval while this map is open. No map, no calls; no calls when
@@ -389,7 +393,7 @@ export default function MapView({
     void load();
     const timer = bucket === "NOW" ? window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
-    }, TRAFFIC_REFRESH_MS) : null;
+    }, TRAFFIC_REFRESH_MS + Math.floor(Math.random() * 30_000)) : null;
     const onVisible = () => {
       if (document.visibilityState === "visible") void load();
     };
@@ -408,6 +412,11 @@ export default function MapView({
       setPoiFeed(null);
       return;
     }
+    const now = Date.now();
+    if (poiRetryAfterRef.current > now) {
+      setPoiFeed({ point: { lat: trafficPoint[1], lng: trafficPoint[0] }, pois: [], fetchedAt: new Date(0).toISOString(), fromCache: false, source: "empty" });
+      return;
+    }
     let cancelled = false;
     const controller = new AbortController();
     const query = new URLSearchParams({
@@ -423,6 +432,7 @@ export default function MapView({
         if (!cancelled) setPoiFeed(next);
       })
       .catch(() => {
+        poiRetryAfterRef.current = Date.now() + 60_000;
         if (!cancelled) setPoiFeed({ point: { lat: trafficPoint[1], lng: trafficPoint[0] }, pois: [], fetchedAt: new Date(0).toISOString(), fromCache: false, source: "empty" });
       });
     return () => {
@@ -463,7 +473,11 @@ export default function MapView({
                 title={trafficVisible ? "Hide traffic" : "Show traffic"}
                 onClick={() => {
                   setTrafficVisible((current) => {
-                    if (current) drawTrafficLines(mapRef.current?.mapLibreMap ?? null, null);
+                    if (current) {
+                      drawTrafficLines(mapRef.current?.mapLibreMap ?? null, null);
+                    } else {
+                      drawTrafficLines(mapRef.current?.mapLibreMap ?? null, feedRef.current);
+                    }
                     return !current;
                   });
                 }}

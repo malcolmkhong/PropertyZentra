@@ -140,10 +140,14 @@ export type CachedTomTomResult<T> = {
   fresh: boolean;
 };
 
+const globalDedupe = globalThis as typeof globalThis & { __rumahiqTomTomLoads?: Map<string, Promise<unknown>> };
+const inflightLoads = globalDedupe.__rumahiqTomTomLoads ?? new Map<string, Promise<unknown>>();
+globalDedupe.__rumahiqTomTomLoads = inflightLoads;
+
 /**
  * Read a cached TomTom answer; when it is missing or stale, fetch it and store it.
- * A failed fetch falls back to the stale cached answer when one exists, so a
- * TomTom outage degrades to "a bit old" instead of "no map data".
+ * Concurrent callers with the same key share one load. A failed fetch falls back
+ * to the stale cached answer when one exists.
  */
 export async function cachedTomTom<T>(
   kind: TomTomCacheKind,
@@ -159,20 +163,34 @@ export async function cachedTomTom<T>(
     return { data: JSON.parse(row.payload) as T, fetchedAt: row.fetchedAt, expiresAt: row.expiresAt, fresh: true };
   }
 
-  try {
-    const data = await load();
-    const expiresAt = new Date(now.getTime() + TOMTOM_CACHE_TTL[kind] * 1000);
-    await db.mapCache.upsert({
-      where: { kind_scope_key: { kind, scope, key } },
-      create: { kind, scope, key, payload: JSON.stringify(data), fetchedAt: now, expiresAt },
-      update: { payload: JSON.stringify(data), fetchedAt: now, expiresAt },
-    });
-    return { data, fetchedAt: now, expiresAt, fresh: true };
-  } catch (error) {
-    if (row) {
-      return { data: JSON.parse(row.payload) as T, fetchedAt: row.fetchedAt, expiresAt: row.expiresAt, fresh: false };
+  const dedupeKey = `${kind}:${scope}:${key}`;
+  const inflight = inflightLoads.get(dedupeKey) as Promise<CachedTomTomResult<T>> | undefined;
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<CachedTomTomResult<T>> => {
+    try {
+      const data = await load();
+      const fetchedAt = new Date();
+      const expiresAt = new Date(fetchedAt.getTime() + TOMTOM_CACHE_TTL[kind] * 1000);
+      await db.mapCache.upsert({
+        where: { kind_scope_key: { kind, scope, key } },
+        create: { kind, scope, key, payload: JSON.stringify(data), fetchedAt, expiresAt },
+        update: { payload: JSON.stringify(data), fetchedAt, expiresAt },
+      });
+      return { data, fetchedAt, expiresAt, fresh: true };
+    } catch (error) {
+      if (row) {
+        return { data: JSON.parse(row.payload) as T, fetchedAt: row.fetchedAt, expiresAt: row.expiresAt, fresh: false };
+      }
+      throw error;
     }
-    throw error;
+  })();
+
+  inflightLoads.set(dedupeKey, task);
+  try {
+    return await task;
+  } finally {
+    inflightLoads.delete(dedupeKey);
   }
 }
 
