@@ -5,10 +5,10 @@
 import "../setup/dom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, installServerFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
-const ADMIN_EMAIL = "workflow-admin@propertyzentra.test";
+const ADMIN_EMAIL = "workflow-admin-governance@propertyzentra.test";
 
 let server: TestServer;
 let adminCookie = "";
@@ -42,6 +42,7 @@ beforeAll(async () => {
 }, 240_000);
 
 afterAll(async () => {
+  restoreServerFetch();
   await server?.stop();
   await db.$disconnect();
 });

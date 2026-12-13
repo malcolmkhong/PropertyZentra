@@ -1241,6 +1241,7 @@ model AiDatasetSnapshot {
   approvedBy     String?
   createdAt      DateTime  @default(now())
   exportedAt     DateTime?
+  expiresAt      DateTime?
   deletedAt      DateTime?
 
   @@index([status, createdAt])

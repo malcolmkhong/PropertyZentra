@@ -57,14 +57,14 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         body: JSON.stringify({ name: name.trim(), email: email.trim(), password, phone: phone.trim(), newsletter }),
       });
       if (res.status === 409) {
-        const data = await res.json().catch(() => null);
+        const data = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
         const message = data?.error || "An account with this email already exists.";
         setErrors({ email: message, form: message });
         toast.error(message);
         return;
       }
       if (res.status === 400) {
-        const data = await res.json().catch(() => null);
+        const data = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
         const field = (data?.field || "") as keyof Errors;
         const message = (data?.error || "Please check your details and try again.") as string;
         if (field === "name" || field === "email" || field === "password") {

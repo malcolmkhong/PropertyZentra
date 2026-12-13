@@ -45,6 +45,7 @@ export async function getFreshUser(): Promise<{
   role: Role;
   status: string;
   agentStatus: string;
+  agency: string | null;
   avatar: string | null;
 } | null> {
   const user = await currentRawSessionUser();
@@ -52,7 +53,7 @@ export async function getFreshUser(): Promise<{
   const email = user.email.toLowerCase();
   const dbUser = await db.user.findUnique({
     where: { email },
-    select: { id: true, name: true, email: true, role: true, status: true, agentStatus: true, avatar: true },
+    select: { id: true, name: true, email: true, role: true, status: true, agentStatus: true, agency: true, avatar: true },
   });
   if (!dbUser) return null;
   return { ...dbUser, role: (dbUser.role as Role) ?? "USER" };

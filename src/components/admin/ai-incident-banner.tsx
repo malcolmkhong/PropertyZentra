@@ -53,7 +53,7 @@ export function AiIncidentBanner() {
     const load = () =>
       fetch("/api/admin/ai-incident", { cache: "no-store" })
         .then((response) => (response.ok ? response.json() : null))
-        .then((data: { incident?: AiIncident | null } | null) => { if (isCurrent && data) setIncident(data.incident ?? null); })
+        .then((data) => { if (isCurrent && data && typeof data === "object") setIncident("incident" in data ? (data.incident as AiIncident | null | undefined) ?? null : null); })
         .catch(() => {});
     void load();
     const timer = setInterval(load, POLL_MS);

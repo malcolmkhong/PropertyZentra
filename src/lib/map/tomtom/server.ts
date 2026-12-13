@@ -33,7 +33,9 @@ export type TomTomCacheKind = keyof typeof TOMTOM_CACHE_TTL;
 /** The saved TomTom API key, or "" when the admin has not set one. */
 export async function readTomTomKey(): Promise<string> {
   const row = await db.setting.findUnique({ where: { key: TOMTOM_API_KEY_SETTING }, select: { value: true } });
-  return (row?.value ?? "").trim();
+  const saved = (row?.value ?? "").trim();
+  if (saved) return saved;
+  return (process.env.MAP_PROVIDER_API_KEY ?? "").trim();
 }
 
 export async function hasTomTomKey(): Promise<boolean> {

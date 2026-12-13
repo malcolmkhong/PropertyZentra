@@ -45,7 +45,10 @@ async function ensureTestUser(): Promise<void> {
   const { db } = await import("@/lib/core/db");
   const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
   const existing = await db.user.findUnique({ where: { email: TEST_EMAIL }, select: { id: true } });
-  if (existing) return;
+  if (existing) {
+    await db.user.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
+    return;
+  }
   await createUserAccount({ name: "Workflow Test", email: TEST_EMAIL, password: TEST_PASSWORD });
 }
 
@@ -153,11 +156,14 @@ export async function startTestServer(port = 3210): Promise<TestServer> {
  */
 export function installServerFetch(server: TestServer): void {
   const original = nodeFetch();
+  (globalThis as { __workflowOriginalFetch?: typeof fetch }).__workflowOriginalFetch = original;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
     const url = new URL(raw, "http://localhost:3000");
-    const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (!isLocal) return original(input as RequestInfo, init);
+    // Only rewrite relative app URLs. Absolute localhost URLs already name
+    // their target test server; rewriting them can send a request to another
+    // suite's stopped server when Bun runs files in parallel.
+    if (url.port !== "3000") return original(input as RequestInfo, init);
     const headers = new Headers(init?.headers ?? {});
     // a caller-provided cookie wins: tests may act as another account
     if (!headers.has("Cookie")) headers.set("Cookie", server.cookie);
@@ -168,6 +174,13 @@ export function installServerFetch(server: TestServer): void {
     }
     return response;
   }) as typeof fetch;
+}
+
+const savedFetch = (globalThis as { __workflowOriginalFetch?: typeof fetch }).__workflowOriginalFetch;
+
+/** Restore the process fetch after a workflow test suite stops its server. */
+export function restoreServerFetch(): void {
+  if (savedFetch) globalThis.fetch = savedFetch;
 }
 
 /** Fetch WITHOUT the session cookie: used to prove the guards refuse anonymous callers. */

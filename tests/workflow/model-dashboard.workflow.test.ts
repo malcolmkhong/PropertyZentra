@@ -7,7 +7,7 @@ import { db } from "@/lib/core/db";
 import { anonymousFetch, startTestServer, type TestServer } from "./server";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
-const ADMIN_EMAIL = "workflow-admin@propertyzentra.test";
+const ADMIN_EMAIL = "workflow-admin-models@propertyzentra.test";
 const PROVIDER = "workflow-model-test";
 const SUFFIX = Date.now();
 const MODEL_A = `model-a-${SUFFIX}`;

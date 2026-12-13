@@ -17,7 +17,9 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:reset": "prisma migrate reset",
-    "db:neon:check": "bun scripts/neon-readiness.ts"
+    "db:neon:check": "bun scripts/neon-readiness.ts",
+    "cron:deploy": "wrangler deploy --config workers/cron-tick/wrangler.toml",
+    "cron:secret": "wrangler secret put CRON_SECRET --config workers/cron-tick/wrangler.toml"
   },
   "trustedDependencies": [
     "prisma",

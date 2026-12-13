@@ -27,8 +27,11 @@ function useUnreadNotifications(): Unread {
     const load = () =>
       fetch("/api/notifications?unread=1")
         .then((response) => (response.ok ? response.json() : null))
-        .then((data: { notifications?: { type: string }[]; unreadCount?: number } | null) => {
-          if (isCurrent && data?.unreadCount != null) setUnread(unreadSummary(data.notifications ?? [], data.unreadCount));
+        .then((data) => {
+          if (isCurrent && data && typeof data === "object" && "unreadCount" in data && typeof data.unreadCount === "number") {
+            const notifications = "notifications" in data && Array.isArray(data.notifications) ? data.notifications as { type: string }[] : [];
+            setUnread(unreadSummary(notifications, data.unreadCount));
+          }
         })
         .catch(() => {});
     void load();

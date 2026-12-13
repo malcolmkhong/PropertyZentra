@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, installServerFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
 
 const WAIT = { timeout: 20_000, interval: 250 };
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
@@ -25,6 +25,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   cleanup();
+  restoreServerFetch();
   await server?.stop();
   await db.$disconnect();
 });

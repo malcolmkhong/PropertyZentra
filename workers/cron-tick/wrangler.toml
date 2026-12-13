@@ -1,0 +1,7 @@
+name = "propertyzentra-cron-tick"
+main = "index.ts"
+compatibility_date = "2026-12-15"
+
+# Daily at 18:00 UTC = 02:00 Malaysia time.
+[triggers]
+crons = ["0 18 * * *"]

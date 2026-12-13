@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 /** The dev server compiles a route on first hit, so waits must outlast that. */
 const WAIT = { timeout: 20_000, interval: 250 };
 import { db } from "@/lib/core/db";
-import { installServerFetch, startTestServer, type TestServer } from "./server";
+import { installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
 import { HomeSearchMemoryForm } from "@/app/(account)/account/home-search/_components/home-search-memory-form";
 import { ConsentManager } from "@/app/(account)/account/consent/_components/consent-manager";
 
@@ -31,6 +31,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   cleanup();
+  restoreServerFetch();
   await server?.stop();
   await db.$disconnect();
 });

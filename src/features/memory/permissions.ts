@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on memory types from ./types; reads no runtime services
  * [OUTPUT]: exports namespace constants, normalizeScope(), canAccessScope(), and member scope resolution
- * [POS]: permission boundary for src/features/memory; every read/write resolves scope here
+ * [POS]: permission boundary for src/features/memory; every read/write resolves scope here. Agency scope comes from the server user's agency or agencyId only, never from the browser.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { MemoryAccessLevel, MemoryScope, NormalizedMemoryScope } from "./types";
@@ -25,11 +25,12 @@ const ACCESS_BY_NAMESPACE: Record<string, MemoryAccessLevel> = {
 };
 
 /** Namespaces a signed-in member may manage from the account area. */
-export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO, AGENT_WORK] as const;
+export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO, AGENT_WORK, AGENCY_WORK] as const;
 
 export type MemberMemoryCaller = {
   id: string;
-  role: "USER" | "AGENT" | "ADMIN";
+  role: "USER" | "AGENT" | "ADMIN" | "INVESTOR";
+  agency?: string | null;
   agencyId?: string | null;
 };
 
@@ -44,8 +45,9 @@ export function memberMemoryScopes(caller: MemberMemoryCaller): MemoryScope[] {
   if (caller.role === "AGENT" || caller.role === "ADMIN") {
     scopes.push({ scopeType: "AGENT", scopeId: caller.id, assistant: "AGENT", namespace: AGENT_WORK, accessLevel: "private" });
   }
-  if (caller.agencyId) {
-    scopes.push({ scopeType: "AGENCY", scopeId: caller.agencyId, assistant: "AGENT", namespace: AGENCY_WORK, accessLevel: "agency" });
+  const agency = (caller.agencyId ?? caller.agency ?? "").trim();
+  if (agency) {
+    scopes.push({ scopeType: "AGENCY", scopeId: agency, assistant: "AGENT", namespace: AGENCY_WORK, accessLevel: "agency" });
   }
   if (caller.role === "ADMIN") {
     scopes.push({ scopeType: "ADMIN_PERSONAL", scopeId: caller.id, assistant: "ADMIN", namespace: ADMIN_PERSONAL, accessLevel: "admin" });
@@ -74,11 +76,12 @@ export function normalizeScope(scope: MemoryScope): NormalizedMemoryScope {
 }
 
 /** Deny-by-default check: caller must match the resolved scope before any lookup. */
-export function canAccessScope(caller: { id: string; role: string; agencyId?: string | null }, scope: NormalizedMemoryScope): boolean {
+export function canAccessScope(caller: { id: string; role: string; agency?: string | null; agencyId?: string | null }, scope: NormalizedMemoryScope): boolean {
+  const agency = (caller.agencyId ?? caller.agency ?? "").trim();
   if (scope.accessLevel === "platform") return caller.role === "ADMIN";
   if (scope.scopeType === "VISITOR") return false;
   if (scope.scopeType === "ADMIN_PERSONAL") return caller.role === "ADMIN" && caller.id === scope.scopeId;
-  if (scope.scopeType === "AGENCY") return Boolean(caller.agencyId && caller.agencyId === scope.scopeId);
+  if (scope.scopeType === "AGENCY") return caller.role === "AGENT" && Boolean(agency && agency === scope.scopeId);
   if (scope.scopeType === "AGENT") return caller.role === "AGENT" && caller.id === scope.scopeId;
   if (scope.scopeType === "INVESTOR") return (caller.role as string) === "INVESTOR" && caller.id === scope.scopeId;
   return caller.id === scope.scopeId && caller.role !== "AGENT";

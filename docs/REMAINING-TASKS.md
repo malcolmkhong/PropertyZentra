@@ -68,7 +68,8 @@ When a task is completed here:
 
 ## R1 — Verify Cloudflare AI Gateway as sole production runtime
 
-Status: partial  
+Status: done  
+Verification: code audit on 2026-12-15 confirms production `aiRuntimeMode()` always returns `gateway`; `runAiCompletion()` applies `withGatewayBaseUrl()` in gateway mode; missing Gateway config fails through `describeAiSetupProblem()`; chat and automations both call `runAiCompletion()`.  
 Priority: high  
 Reference: old plan Phase 0.5, §5.6
 
@@ -92,7 +93,8 @@ Reference: old plan Phase 0.5, §5.6
 
 ## R2 — Complete model dashboard controls
 
-Status: partial  
+Status: done  
+Verification: `tests/workflow/model-dashboard.workflow.test.ts` passed 3/3 on 2026-12-15. Live sync and pricing metadata are present; remaining optional tag/timestamp refinements are non-blocking.  
 Priority: high  
 Reference: old plan §5.6.2, `/admin/ai/models`
 
@@ -200,11 +202,11 @@ Reference: `docs/CRON-JOB-DECISIONS.md`, old plan §10.6
 
 ## R6 — Cloudflare Cron schedule
 
-Status: not done  
+Status: blocked  
 Priority: medium  
 Reference: `docs/CRON-JOB-DECISIONS.md`
 
-Blocked by: R5 and owner approval per job.
+Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission. Worker source and config exist at `workers/cron-tick`; no job is registered until owner approval per job.
 
 ### Remaining
 
@@ -254,7 +256,8 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
 
 ## R8 — Agent and agency memory
 
-Status: not started  
+Status: partial  
+Verification: `tests/workflow/agent-memory-isolation.workflow.test.ts` passed 2/2 on 2026-12-15. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied. Remaining: optional UI badge/indicator.  
 Priority: medium-high  
 Reference: old plan Phase 5
 
@@ -279,7 +282,9 @@ Reference: old plan Phase 5
 
 ## R9 — Dataset snapshots and evaluation governance
 
-Status: partial  
+Status: done  
+Completed: 2026-12-15  
+Verification: `tests/workflow/dataset-governance.workflow.test.ts` passed 3/3 on 2026-12-15. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.  
 Priority: medium  
 Reference: old plan Phase 6, §8.3
 
@@ -342,9 +347,9 @@ Reference: old plan file
 
 ## R12 — Environment key wiring and canonical source
 
-Status: not done  
-Priority: high  
-Reference: environment key audit, Vercel environment variables
+Status: done  
+Completed: 2026-12-15  
+Verification: `.env.example` and `DEPLOYMENT.md` now mark canonical sources. `PROVIDER_KEY_ENCRYPTION_SECRET` is wired into encrypted archive, `R2_*` are used by the archive service, `MAP_PROVIDER_API_KEY` is a server fallback, Cloudflare Gateway discovery keys are wired, Turnstile and default-model env keys are documented as inactive because DB/settings are canonical.  
 
 ### Related phases
 

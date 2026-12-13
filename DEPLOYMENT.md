@@ -14,13 +14,16 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `AUTH_MODE` | no | Legacy selector kept for rollback history. Current code uses Better Auth. |
 | `GOOGLE_CLIENT_ID` | yes | Google sign-in OAuth client ID. Google is the primary sign-in path; email/password remains a development and recovery fallback. |
 | `GOOGLE_CLIENT_SECRET` | yes | Google sign-in OAuth client secret. |
-| `MAP_PROVIDER_API_KEY` | no | TomTom Maps API key. Saved in Admin → Settings → Maps (`mapProviderApiKey`); the browser never receives it. |
+| `MAP_PROVIDER_API_KEY` | no | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
+| `CLOUDFLARE_ACCOUNT_ID` | no | Cloudflare Workers AI model discovery. |
+| `CLOUDFLARE_API_TOKEN` | no | Cloudflare Workers AI model discovery. |
 | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. |
 | `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Gateway token. |
 | `AI_RUNTIME_MODE` | no | Local override only. Production always uses Gateway. Set `dev-direct` for MiniMax dev fallback. |
-| `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. |
-| `R2_*` | no | Cloudflare R2 archive credentials. Required before archive jobs can run. |
-| `TURNSTILE_*` | no | Cloudflare Turnstile keys. |
+| `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
+| `R2_*` | no | Cloudflare R2 archive credentials. Required for encrypted chat archive upload and restore. |
+| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives and custom provider keys. Server-only. |
+| `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
 
 ## Database migrations
 

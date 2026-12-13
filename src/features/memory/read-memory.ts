@@ -126,8 +126,9 @@ export async function readMemory(scope: MemoryScope, tokenCap = MEMORY_TOKEN_CAP
 }
 
 /** List every non-deleted fact in a caller-approved scope, including drafts and stale facts. */
-export async function listMemory(scope: MemoryScope, caller: { id: string; role: string; agencyId?: string | null }): Promise<MemoryServiceView[]> {
+export async function listMemory(scope: MemoryScope, caller: { id: string; role: string; agencyId?: string | null; agency?: string | null }): Promise<MemoryServiceView[]> {
   const normalized = normalizeScope(scope);
+  const callerAgency = caller.agencyId ?? caller.agency ?? null;
   if (!canAccessScope(caller, normalized)) return [];
   if (!store().aiMemory) return [];
   const rows = await memoryStore().findMany({
