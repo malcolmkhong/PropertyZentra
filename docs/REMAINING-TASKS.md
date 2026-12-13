@@ -119,6 +119,7 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 
 Status: done  
 Completed: 2026-12-14  
+Verification: `tests/workflow/admin-governance.workflow.test.ts` covers admin/anonymous/member access and the cost payload used by the page.  
 Priority: high  
 Reference: old plan §7.8
 
@@ -143,6 +144,7 @@ Reference: old plan §7.8
 
 Status: done  
 Completed: 2026-12-14  
+Verification: `tests/workflow/admin-governance.workflow.test.ts` covers admin/anonymous/member access, merged audit sources and a real `AiMemoryEvent` row.  
 Priority: high  
 Reference: old plan §7.6
 
