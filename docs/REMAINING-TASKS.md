@@ -141,7 +141,8 @@ Reference: old plan §7.8
 
 ## R4 — Admin access audit page
 
-Status: not done  
+Status: done  
+Completed: 2026-12-14  
 Priority: high  
 Reference: old plan §7.6
 
