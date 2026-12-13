@@ -17,9 +17,15 @@ const optional = (value: string | undefined): string | undefined => {
 };
 
 export const betterAuthServer = betterAuth({
+  appName: "RumahIQ",
   baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
   secret: process.env.BETTER_AUTH_SECRET || process.env.NEXTAUTH_SECRET || "rumahiq-dev-better-auth-secret-change-me",
   database: prismaAdapter(db as never, { provider: "postgresql", transaction: true }),
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["x-forwarded-for"],
+    },
+  },
   user: {
     additionalFields: {
       role: { type: "string", defaultValue: "USER", input: false },
@@ -28,7 +34,13 @@ export const betterAuthServer = betterAuth({
       avatar: { type: "string", required: false, input: false },
     },
   },
-  session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
+  session: {
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+      strategy: "jwe",
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // Existing RumahIQ hashes are bcrypt; keep them valid after cutover.
@@ -45,6 +57,9 @@ export const betterAuthServer = betterAuth({
         },
       }
     : undefined,
+  onAPIError: {
+    errorURL: "/auth/error",
+  },
   account: {
     accountLinking: {
       enabled: true,

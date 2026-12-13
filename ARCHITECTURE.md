@@ -55,7 +55,8 @@
 
 ## Key modules
 
-- `src/lib/auth/better.ts` / `server/session.ts` — canonical Better Auth runtime, Google OAuth, Prisma adapter and all server guards (`requireAdmin`, `requireAgent`, `requireActiveUser`). `client.ts` and `client/use-session.ts` — browser auth client plus the compatibility hook used by existing UI. `user-accounts.ts` — account creation, credential account rows and sign-in eligibility shared by registration and OAuth. `auth-mode.ts` — rollback flag: `better-auth` live by default; `nextauth` reserved for emergency rollback only.
+- `src/lib/auth/better.ts` / `server/session.ts` — canonical Better Auth runtime, Google OAuth, Prisma adapter and all server guards (`requireAdmin`, `requireAgent`, `requireActiveUser`). Runtime uses trusted proxy IP header, encrypted JWE session cookie cache and `/auth/error` for OAuth failures. `client.ts` and `client/use-session.ts` — browser auth client plus the compatibility hook used by existing UI. `user-accounts.ts` — account creation, credential account rows and sign-in eligibility shared by registration and OAuth. `auth-mode.ts` — rollback flag: `better-auth` live by default; `nextauth` reserved for emergency rollback only.
+- `src/app/(auth)/` — login, registration and the OAuth failure page at `/auth/error`. The failure page turns Better Auth `error` / `error_description` query values into user-facing text and links back to `/login`.
 - `src/lib/format.ts` — RM/psf/date formatting, AI credits / tokens / USD (`formatCredits`,
   `formatTokens`, `formatTokenCount`, `formatUsd`) + JSON parsers + label maps (shared everywhere).
   `src/lib/status-badges.ts` — badge classes per domain status (incl. `AI_ACTION_STATUS_BADGE`, the
