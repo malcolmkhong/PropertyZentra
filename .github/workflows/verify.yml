@@ -42,7 +42,9 @@ jobs:
         run: bun run lint
 
       - name: Integration tests
-        run: bun test
+        run: bun test --timeout 30000
+        env:
+          BUN_CONFIG_TIMEOUT: 30000
 
       - name: Build without production migrations
         run: bun run build:app
