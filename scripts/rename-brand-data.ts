@@ -63,7 +63,7 @@ for (const column of columns) {
     pattern,
   );
   if (updated > 0) updates.push(`${column.table_name}.${column.column_name}: ${updated}`);
-  if (remaining[0]?.count > 0n) skipped.push(`${column.table_name}.${column.column_name}: ${remaining[0].count}`);
+  if (remaining[0]?.count > BigInt(0)) skipped.push(`${column.table_name}.${column.column_name}: ${remaining[0].count}`);
 }
 
 console.log(updates.length ? `Updated:\n${updates.join("\n")}` : "No old-brand values updated");
