@@ -1,11 +1,8 @@
 /** POI load-once cache and database snapshot behaviour. */
 import { describe, expect, test } from "bun:test";
-import { PrismaClient } from "@prisma/client";
+import { db } from "@/lib/core/db";
 import { getPropertyPois } from "@/lib/map/tomtom/poi-feed";
 
-const db = new PrismaClient({
-  datasources: { db: { url: process.env.DATABASE_URL ?? "file:A:/rq-chat-test/chat-test.db" } },
-});
 const NEAR = { lat: 5.5, lng: 100.5 };
 const SCOPE = "poi:5.500,100.500";
 

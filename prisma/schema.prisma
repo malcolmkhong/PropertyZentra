@@ -1,8 +1,9 @@
 // PropertyZentra - Malaysian Subsale Property Intelligence Platform
-// Prisma schema (SQLite)
+// Prisma schema (PostgreSQL)
 
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {

@@ -1,49 +1,26 @@
-import path from "path";
-import { existsSync } from "fs";
-import { PrismaClient } from '@prisma/client'
-
 /**
- * Resolve the SQLite datasource location in a machine-independent way.
- *
- * Deployment builders and runtime containers do not always share the same
- * working directory — and may not ship a .env file at all. This helper:
- *   1. discovers the project root (the directory holding prisma/schema.prisma),
- *   2. rewrites RELATIVE `file:` URLs to absolute paths anchored at the
- *      schema directory (<root>/prisma), matching Prisma's own CLI semantics,
- *   3. falls back to `file:../db/custom.db` when DATABASE_URL is unset.
+ * [INPUT]: depends on Prisma Client, the Postgres driver adapter and DATABASE_URL
+ * [OUTPUT]: provides the shared Prisma database client for all application code
+ * [POS]: core database module; uses the pooled Neon URL and avoids shipping Prisma's native query engine
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-function findProjectRoot(): string {
-  let dir = process.cwd();
-  for (let i = 0; i < 6 && dir !== path.dirname(dir); i++) {
-    if (existsSync(path.join(dir, "prisma", "schema.prisma"))) return dir;
-    dir = path.dirname(dir);
-  }
-  return process.cwd();
-}
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
 
-function normalizeDatabaseUrl(raw: string | undefined): string | undefined {
-  if (!raw) return undefined;
-  if (!raw.startsWith("file:")) return raw; // non-sqlite URLs are handled by Prisma itself
-  const target = raw.slice("file:".length);
-  if (path.isAbsolute(target)) return raw;
-  const schemaDir = path.join(findProjectRoot(), "prisma");
-  return `file:${path.resolve(schemaDir, target)}`;
-}
+const connectionString = (process.env.DATABASE_URL ?? "").trim();
+if (!connectionString) throw new Error("DATABASE_URL is required");
 
-process.env.DATABASE_URL =
-  normalizeDatabaseUrl(process.env.DATABASE_URL) ??
-  normalizeDatabaseUrl("file:../db/custom.db") ??
-  "file:../db/custom.db";
+const adapter = new PrismaPg({ connectionString });
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
-}
+  prisma: PrismaClient | undefined;
+};
 
 export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
-    log: ['error'],
-    ...(process.env.DIRECT_URL ? { datasources: { db: { url: process.env.DIRECT_URL } } } : {}),
-  })
+    adapter,
+    log: ["error"],
+  });
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;

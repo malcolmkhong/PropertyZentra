@@ -3,14 +3,10 @@
  * No TomTom network calls are made here; browser/API smoke covers real provider.
  */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { PrismaClient } from "@prisma/client";
+import { db } from "@/lib/core/db";
 import { getTrafficFeed } from "@/lib/map/traffic-feed";
 import type { TrafficBucket } from "@/lib/map/traffic-buckets";
 import type { TrafficFlow } from "@/lib/map/tomtom/services";
-
-const db = new PrismaClient({
-  datasources: { db: { url: process.env.DATABASE_URL ?? "file:A:/rq-chat-test/chat-test.db" } },
-});
 
 const LAT = 4.9;
 const LNG = 114.9;

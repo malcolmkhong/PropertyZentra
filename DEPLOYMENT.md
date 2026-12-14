@@ -42,6 +42,8 @@ Production deploy:
 - `scripts/build-with-migrations.ts` runs `prisma migrate deploy` only when
   `VERCEL_ENV=production`.
 - Prisma uses `DIRECT_URL` from the schema `directUrl` for migrations.
+- Runtime code uses `DATABASE_URL` through the engine-less Prisma Postgres
+  driver adapter. `DIRECT_URL` is never used by application queries.
 - Prisma migration history prevents duplicate conflicting migrations.
 - Never run `prisma migrate reset` against production.
 

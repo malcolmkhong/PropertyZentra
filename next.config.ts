@@ -13,6 +13,18 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "**" },
     ],
   },
+  outputFileTracingExcludes: {
+    "/*": [
+      "node_modules/.prisma/client/query_engine*.node*",
+      "node_modules/@prisma/engines/**/*",
+      "node_modules/prisma/**/*",
+    ],
+    "next-server": [
+      "node_modules/.prisma/client/query_engine*.node*",
+      "node_modules/@prisma/engines/**/*",
+      "node_modules/prisma/**/*",
+    ],
+  },
 };
 
 export default nextConfig;

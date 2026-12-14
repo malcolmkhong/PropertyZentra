@@ -106,27 +106,27 @@ Deleted Vercel deployments do not release storage immediately.
 So 10.43 GB after deleting six deployments is expected short-term behaviour.
 It is not proof that deletion failed.
 
-## Remaining recommendation
+## Applied fix — 2026-12-15
 
-Safe order:
+Prisma Client now uses `engineType = "client"` with `@prisma/adapter-pg` and the
+pooled `DATABASE_URL`. The shared database module no longer uses `DIRECT_URL` at
+runtime. Direct Prisma CLI migrations still use `DIRECT_URL`.
 
-1. Wait for Vercel Usage to refresh after the 2026-12-15 deletions. Recheck after
-   24–48 hours, then after the next 30-day period.
-2. Set project retention to the shortest period that still keeps a rollback and
-   audit window. Use Vercel Settings → Build and Deployment → Deployment
-   Retention Policy.
-3. Reduce each function bundle before reducing routes:
-   - migrate Prisma Client to `engineType = "client"` with a supported Postgres
-     driver adapter;
-   - verify auth, migrations, and all DB workflows with local integration tests;
-   - compare one Preview deployment's Resources view before and after;
-   - only then keep the change.
-4. Inspect unused traced packages and source maps with
-   `outputFileTracingExcludes` if bundle size is still high. Test every changed
-   function because excluding a required file breaks runtime code.
-5. Do not delete the current production deployment.
-6. If usage remains above limit after refresh and retention, ask Vercel support
-   to check orphaned Functions Storage for the project.
+Next.js also excludes native Prisma engine files and Prisma CLI files from
+server traces.
+
+Verification after clean Prisma generation:
+
+- generated client has no native `*.node` query engine;
+- Next trace files have no Prisma engine or Prisma CLI references;
+- local flow tests pass;
+- local integration tests pass;
+- component and contract tests pass;
+- typecheck, lint, and production build pass.
+
+Deployed Function bundle size must be compared on the next Vercel deployment.
+The dashboard total will fall only after new deployments replace old stored
+function history.
 
 Sources consulted:
 - https://vercel.com/docs/deployment-storage

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-import { PrismaClient } from "@prisma/client";
+import { db } from "@/lib/core/db";
 import {
   DEFAULT_MAP_PROVIDER,
   MAP_PROVIDERS,
@@ -15,10 +15,6 @@ import { FEATURE_SETTING_KEYS } from "@/lib/settings/default-settings";
 import { validateSettingValue } from "@/lib/settings/settings-validation";
 import { pruneTomTomCache } from "@/lib/map/tomtom/server";
 import { pruneTrafficFeedCache } from "@/lib/map/traffic-feed";
-
-const db = new PrismaClient({
-  datasources: { db: { url: process.env.DATABASE_URL ?? "file:A:/rq-chat-test/chat-test.db" } },
-});
 
 describe("map admin configuration", () => {
   test("provider selection resolves only configured TomTom styles", () => {
