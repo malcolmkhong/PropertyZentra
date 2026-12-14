@@ -57,17 +57,21 @@ GitHub is the source of truth.
 - `.github/workflows/verify.yml` runs on pushes and pull requests:
   - `bun install --frozen-lockfile`
   - `prisma validate`
-  - `prisma migrate status`
   - TypeScript check
   - ESLint
-  - integration tests outside `tests/workflow` via `bun run test:ci`
   - app build
-- `tests/workflow` needs local-only runtime secrets and live R2 credentials.
-  Run those suites with `bun run test:workflow` in the configured local
-  environment. They are not part of shared CI.
-- E2E remains the primary pass gate. A change is not complete until its real
-  user workflow passes locally and any failure is fixed and rerun.
-- The `verify-production` job checks `/api/auth/ok` after a `main` push.
+- GitHub CI does not run database, auth, storage, or browser workflow tests.
+  Those tests run locally against real services. CI has no production secrets.
+- Local verification runs real integration and E2E-like user workflows through
+  actual UI entry points, API routes, services, database, auth, storage, and
+  error states. E2E-like flows are the primary pass gate. A change is not
+  complete until its real user workflow passes locally and any failure is
+  fixed and rerun.
+- Local commands:
+  - `bun run test:flow` — one real app server, real user-flow tests.
+  - `bun run test:integration` — job and encrypted-storage integration tests.
+    Authenticated cron cases skip visibly when `CRON_SECRET` is absent.
+  - `bun run test:components` — retained component and critical contract tests.
 
 No duplicate Vercel deployment is created by GitHub Actions because no
 `VERCEL_TOKEN` can be created for this account. Vercel's native GitHub

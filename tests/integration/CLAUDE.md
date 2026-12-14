@@ -1,0 +1,12 @@
+# tests/integration/
+
+> L2 | Parent: ../CLAUDE.md
+
+Critical local integration tests that do not have a user-facing UI entry point.
+
+- `jobs/`: cron boundary authentication and job-runner state transitions.
+- `storage/`: encrypted R2 archive upload and checksum-verified restore.
+
+Run with `bun run test:integration`. Storage tests require local R2 credentials and never run in GitHub CI.
+
+[PROTOCOL]: Update this header on change, then check CLAUDE.md

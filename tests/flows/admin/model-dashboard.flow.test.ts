@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
 const ADMIN_EMAIL = "workflow-admin-models@propertyzentra.test";
@@ -13,13 +13,13 @@ const SUFFIX = Date.now();
 const MODEL_A = `model-a-${SUFFIX}`;
 const MODEL_B = `model-b-${SUFFIX}`;
 
-let server: TestServer;
+let server: LocalApp;
 let adminCookie = "";
 let modelAId = "";
 let modelBId = "";
 
 beforeAll(async () => {
-  server = await startTestServer(3215);
+  server = await connectLocalApp();
 
   const existing = await db.user.findUnique({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   if (existing) {
@@ -52,7 +52,6 @@ beforeAll(async () => {
 afterAll(async () => {
   if (modelAId) await db.aiModelCatalogue.delete({ where: { id: modelAId } }).catch(() => undefined);
   if (modelBId) await db.aiModelCatalogue.delete({ where: { id: modelBId } }).catch(() => undefined);
-  await server?.stop();
   await db.$disconnect();
 });
 

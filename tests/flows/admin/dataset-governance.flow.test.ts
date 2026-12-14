@@ -4,18 +4,18 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
 const ADMIN_EMAIL = "workflow-admin-datasets@propertyzentra.test";
 const DATASET_NAME = `Workflow Dataset ${Date.now()}`;
 
-let server: TestServer;
+let server: LocalApp;
 let adminCookie = "";
 let datasetId = "";
 
 beforeAll(async () => {
-  server = await startTestServer(3216);
+  server = await connectLocalApp();
   const existing = await db.user.findUnique({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   if (existing) {
     await db.session.deleteMany({ where: { userId: existing.id } });
@@ -41,7 +41,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (datasetId) await db.aiDatasetSnapshot.delete({ where: { id: datasetId } }).catch(() => undefined);
-  await server?.stop();
   await db.$disconnect();
 });
 

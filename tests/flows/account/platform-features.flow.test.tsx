@@ -2,22 +2,22 @@
  * Workflow integration tests for the AI limits, data rights, chat summary and
  * owner analytics features. Real components, real HTTP, real Neon.
  */
-import "../setup/dom";
+import "../../setup/dom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, installAppFetch, restoreAppFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const WAIT = { timeout: 20_000, interval: 250 };
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
 
-let server: TestServer;
+let server: LocalApp;
 let userId = "";
 
 beforeAll(async () => {
-  server = await startTestServer(3210);
-  installServerFetch(server);
+  server = await connectLocalApp();
+  installAppFetch(server);
   const { db: dbClient } = await import("@/lib/core/db");
   const user = await dbClient.user.findUnique({ where: { email: "workflow-test@propertyzentra.test" }, select: { id: true } });
   userId = user?.id ?? "";
@@ -25,8 +25,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   cleanup();
-  restoreServerFetch();
-  await server?.stop();
+  restoreAppFetch();
   await db.$disconnect();
 });
 

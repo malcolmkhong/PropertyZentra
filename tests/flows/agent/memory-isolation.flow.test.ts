@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { startTestServer, type TestServer } from "./server";
+import { connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const PASSWORD = "workflow-admin-pass-2026";
 const STAMP = Date.now();
@@ -16,7 +16,7 @@ const EMAILS = {
   b1: `agent-b1-${STAMP}@propertyzentra.test`,
 };
 
-let server: TestServer;
+let server: LocalApp;
 const cookies: Record<keyof typeof EMAILS, string> = { a1: "", a2: "", b1: "" };
 const userIds: Record<keyof typeof EMAILS, string> = { a1: "", a2: "", b1: "" };
 const agencyKey = `shared agency note ${STAMP}`;
@@ -47,7 +47,7 @@ async function createAgent(key: keyof typeof EMAILS, agency: string) {
 }
 
 beforeAll(async () => {
-  server = await startTestServer(3217);
+  server = await connectLocalApp();
   await createAgent("a1", AGENCY_A);
   await createAgent("a2", AGENCY_A);
   await createAgent("b1", AGENCY_B);
@@ -63,8 +63,7 @@ afterAll(async () => {
     await db.aiDataConsent.deleteMany({ where: { userId: { in: ids } } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
   }
-  await server?.stop();
-  await db.$disconnect();
+    await db.$disconnect();
 });
 
 async function writeMemory(key: keyof typeof EMAILS, namespace: string, memoryKey: string, value: string) {

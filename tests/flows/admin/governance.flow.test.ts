@@ -2,20 +2,20 @@
  * Workflow integration tests for admin cost and access-audit endpoints.
  * Real Next.js server, real Better Auth cookies, real Neon database.
  */
-import "../setup/dom";
+import "../../setup/dom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
+import { anonymousFetch, installAppFetch, restoreAppFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
 const ADMIN_EMAIL = "workflow-admin-governance@propertyzentra.test";
 
-let server: TestServer;
+let server: LocalApp;
 let adminCookie = "";
 
 beforeAll(async () => {
-  server = await startTestServer(3213);
-  installServerFetch(server);
+  server = await connectLocalApp();
+  installAppFetch(server);
 
   const existing = await db.user.findUnique({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   if (existing) {
@@ -42,8 +42,7 @@ beforeAll(async () => {
 }, 240_000);
 
 afterAll(async () => {
-  restoreServerFetch();
-  await server?.stop();
+  restoreAppFetch();
   await db.$disconnect();
 });
 

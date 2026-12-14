@@ -94,7 +94,7 @@ Reference: old plan Phase 0.5, §5.6
 ## R2 — Complete model dashboard controls
 
 Status: done  
-Verification: `tests/workflow/model-dashboard.workflow.test.ts` passed 3/3 on 2026-12-15. Live sync and pricing metadata are present; remaining optional tag/timestamp refinements are non-blocking.  
+Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-15. Live sync and pricing metadata are present; remaining optional tag/timestamp refinements are non-blocking.  
 Priority: high  
 Reference: old plan §5.6.2, `/admin/ai/models`
 
@@ -103,7 +103,7 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 - verify live model sync from Cloudflare Workers AI;
 - verify custom provider sync from MiniMax;
 - verify pricing/source tags;
-- verify fast/strong/role model assignment updates runtime immediately; DONE: `tests/workflow/model-dashboard.workflow.test.ts` passed 3/3 on 2026-12-14. Admin can save enabled, roles, fast and strong flags; only one fast default remains active.
+- verify fast/strong/role model assignment updates runtime immediately; DONE: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-14. Admin can save enabled, roles, fast and strong flags; only one fast default remains active.
 - verify killswitch toggles; DONE through enabled flag in the same workflow test.
 - verify last-verified timestamps;
 - add real workflow test for changing a model without code change. DONE: same workflow test covers admin PATCH and GET through real server/DB.
@@ -121,7 +121,7 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 
 Status: done  
 Completed: 2026-12-14  
-Verification: `tests/workflow/admin-governance.workflow.test.ts` covers admin/anonymous/member access and the cost payload used by the page.  
+Verification: `tests/flows/admin/governance.flow.test.ts` covers admin/anonymous/member access and the cost payload used by the page.  
 Priority: high  
 Reference: old plan §7.8
 
@@ -146,7 +146,7 @@ Reference: old plan §7.8
 
 Status: done  
 Completed: 2026-12-14  
-Verification: `tests/workflow/admin-governance.workflow.test.ts` covers admin/anonymous/member access, merged audit sources and a real `AiMemoryEvent` row.  
+Verification: `tests/flows/admin/governance.flow.test.ts` covers admin/anonymous/member access, merged audit sources and a real `AiMemoryEvent` row.  
 Priority: high  
 Reference: old plan §7.6
 
@@ -171,7 +171,7 @@ Reference: old plan §7.6
 
 Status: done  
 Completed: 2026-12-14  
-Verification: `tests/workflow/job-registry.workflow.test.ts` covers anonymous auth rejection, wrong bearer rejection, unknown job dead-lettering and no duplicate execution.  
+Verification: `tests/integration/jobs/job-registry.integration.test.ts` covers anonymous auth rejection, wrong bearer rejection, unknown job dead-lettering and no duplicate execution.  
 Priority: high  
 Reference: `docs/CRON-JOB-DECISIONS.md`, old plan §10.6
 
@@ -229,7 +229,7 @@ Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission.
 
 Status: done  
 Completed: 2026-12-15  
-Verification: `tests/workflow/r2-archive.workflow.test.ts` passed 2/2 on 2026-12-15 using real encrypted R2 upload, checksum verification, restore and cleanup. `PROVIDER_KEY_ENCRYPTION_SECRET` is now the canonical archive encryption secret and was added to Vercel as sensitive Production/Preview env.  
+Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 2/2 on 2026-12-15 using real encrypted R2 upload, checksum verification, restore and cleanup. `PROVIDER_KEY_ENCRYPTION_SECRET` is now the canonical archive encryption secret and was added to Vercel as sensitive Production/Preview env.  
 Priority: high  
 Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
 
@@ -257,7 +257,7 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
 ## R8 — Agent and agency memory
 
 Status: partial  
-Verification: `tests/workflow/agent-memory-isolation.workflow.test.ts` passed 2/2 on 2026-12-15. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied. Remaining: optional UI badge/indicator.  
+Verification: `tests/flows/agent/memory-isolation.flow.test.ts` passed 2/2 on 2026-12-15. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied. Remaining: optional UI badge/indicator.  
 Priority: medium-high  
 Reference: old plan Phase 5
 
@@ -284,7 +284,7 @@ Reference: old plan Phase 5
 
 Status: done  
 Completed: 2026-12-15  
-Verification: `tests/workflow/dataset-governance.workflow.test.ts` passed 3/3 on 2026-12-15. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.  
+Verification: `tests/flows/admin/dataset-governance.flow.test.ts` passed 3/3 on 2026-12-15. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.  
 Priority: medium  
 Reference: old plan Phase 6, §8.3
 

@@ -6,7 +6,7 @@
  * the app runs the REAL route handlers against the REAL Neon database.
  * Nothing in the application path is mocked.
  */
-import "../setup/dom";
+import "../../setup/dom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,16 +14,16 @@ import userEvent from "@testing-library/user-event";
 /** The dev server compiles a route on first hit, so waits must outlast that. */
 const WAIT = { timeout: 20_000, interval: 250 };
 import { db } from "@/lib/core/db";
-import { installServerFetch, restoreServerFetch, startTestServer, type TestServer } from "./server";
+import { installAppFetch, restoreAppFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 import { HomeSearchMemoryForm } from "@/app/(account)/account/home-search/_components/home-search-memory-form";
 import { ConsentManager } from "@/app/(account)/account/consent/_components/consent-manager";
 
-let server: TestServer;
+let server: LocalApp;
 let userId = "";
 
 beforeAll(async () => {
-  server = await startTestServer(3210);
-  installServerFetch(server);
+  server = await connectLocalApp();
+  installAppFetch(server);
   const { db: dbClient } = await import("@/lib/core/db");
   const user = await dbClient.user.findUnique({ where: { email: "workflow-test@propertyzentra.test" }, select: { id: true } });
   userId = user?.id ?? "";
@@ -31,8 +31,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   cleanup();
-  restoreServerFetch();
-  await server?.stop();
+  restoreAppFetch();
   await db.$disconnect();
 });
 
