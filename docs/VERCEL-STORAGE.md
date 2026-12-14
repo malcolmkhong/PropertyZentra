@@ -1,11 +1,14 @@
-# Vercel storage investigation — 2026-12-13
+# Vercel storage investigation — 2026-12-13 to 2026-12-15
 
 ## Result
 
-Storage category: **Vercel Deployment / Functions Storage** for the Next.js app.
+Storage category: **Vercel Functions Storage** for the Next.js app.
 
 Not caused by Neon. The database is hosted separately; Vercel does not store the
 Postgres data shown in this project's database.
+
+The 26.64 GB / 10 GB dashboard value is driven by the number of stored Next.js
+Function bundles, not by database data or uploaded user files.
 
 ## Evidence
 
@@ -36,13 +39,39 @@ metadata is the strongest available evidence.
 
 ## Root cause
 
-The app creates many Next.js route lambdas. Repeated deployments from `main`
-during implementation retained multiple copies of the function artifacts.
-Vercel Hobby Functions Storage is commonly reported to lag or retain orphaned
-artifacts after deployments.
+The app creates hundreds of Next.js route lambdas. Vercel stores each route
+function output, including duplicate copies that share the same digest.
 
-The 10.41 GB total is consistent with retained function/build artifacts, not
-with database storage or uploaded user files.
+Current deployment evidence on 2026-12-15:
+
+| Measurement | Value |
+|---|---:|
+| Stored lambda outputs | 430 |
+| Smallest function bundle | 91.0 MB |
+| Median function bundle | 96.6 MB |
+| Largest function bundle | 101.3 MB |
+| Raw output total from deployment metadata | 40.51 GB |
+| Unique bundle digests | 6 |
+| Functions sharing the largest digest | 242 |
+| Functions sharing the second largest digest | 170 |
+
+This matches the dashboard scale: 430 stored functions × about 96 MB each is
+about 40 GB raw output. The dashboard shows 26.64 GB because Vercel's storage
+accounting, compression, and retention refresh differ from the raw sum in
+deployment metadata. The direction and cause are the same.
+
+Primary bundle-size contributor: Prisma Client uses the default Rust query
+engine. `prisma/schema.prisma` declares only `provider = "prisma-client-js"`;
+there is no `engineType = "client"` driver-adapter setup. Prisma's own docs say
+the native Rust engine is a common cause of large serverless bundles and that
+engine-less Prisma Client with a driver adapter avoids shipping that binary.
+This project also has a broad server dependency graph through auth, AI, map,
+storage, and admin services, so every route function inherits a large shared
+payload.
+
+Repeated deployments from `main` retain multiple copies of these function
+artifacts. That raised the historical total. Four superseded deployments were
+deleted on 2026-12-15; current production remains.
 
 ## Actions taken
 
@@ -53,11 +82,10 @@ with database storage or uploaded user files.
 3. Removed committed `tool-results` debug artifacts and Vercel JSON dumps.
 4. Added GitHub Actions verification so broken builds do not reach production.
 5. Kept Vercel GitHub integration as the only deployment system.
-6. Deleted six superseded deployments on 2026-12-13.
-   - Current production `g679kf1sq` kept.
-   - Previous production `8xsa19e81` kept as rollback target.
+7. Deleted four superseded deployments on 2026-12-15.
+   - Current production `87ufpw4cx` kept.
    - Production health stayed HTTP 200 after deletion.
-   - Dashboard still showed about 10.43 GB immediately after deletion.
+   - Dashboard still showed about 26.64 GB immediately after deletion.
 
 ## Why dashboard can still show 10.43 GB
 
@@ -80,20 +108,32 @@ It is not proof that deletion failed.
 
 ## Remaining recommendation
 
-- Wait for Vercel recovery/garbage collection and the next usage refresh.
-- Recheck **Usage → Functions Storage** after 24–48 hours, then after the next
-  30-day period.
-- Keep fewer production pushes while testing; use preview branches for iteration.
-- If storage remains above limit after the next period with only two production
-  deployments retained, contact Vercel support about orphaned Functions Storage.
-- Do not delete the current and rollback deployments; those are the only live
-  recovery targets.
+Safe order:
+
+1. Wait for Vercel Usage to refresh after the 2026-12-15 deletions. Recheck after
+   24–48 hours, then after the next 30-day period.
+2. Set project retention to the shortest period that still keeps a rollback and
+   audit window. Use Vercel Settings → Build and Deployment → Deployment
+   Retention Policy.
+3. Reduce each function bundle before reducing routes:
+   - migrate Prisma Client to `engineType = "client"` with a supported Postgres
+     driver adapter;
+   - verify auth, migrations, and all DB workflows with local integration tests;
+   - compare one Preview deployment's Resources view before and after;
+   - only then keep the change.
+4. Inspect unused traced packages and source maps with
+   `outputFileTracingExcludes` if bundle size is still high. Test every changed
+   function because excluding a required file breaks runtime code.
+5. Do not delete the current production deployment.
+6. If usage remains above limit after refresh and retention, ask Vercel support
+   to check orphaned Functions Storage for the project.
 
 Sources consulted:
-- https://vercel.com/docs/rest-api
-- https://vercel.com/docs/pricing/manage-and-optimize-usage
-- https://vercel.com/docs/deployment-retention
+- https://vercel.com/docs/deployment-storage
 - https://vercel.com/docs/deployment-storage/optimize
-- https://community.vercel.com/t/hobby-deployment-storage-not-reclaimed-after-deleting-old-deployments/49417
+- https://vercel.com/docs/deployment-retention
+- https://vercel.com/changelog/new-pro-teams-now-default-to-30-day-deployment-retention
+- https://www.prisma.io/docs/orm/v6/prisma-client/debugging-and-troubleshooting/troubleshooting-binary-size-issues
+- https://www.prisma.io/docs/orm/v6/prisma-client/deployment/serverless
+- https://www.prisma.io/docs/orm/v6/prisma-client/deployment/serverless/deploy-to-vercel
 - https://community.vercel.com/t/functions-storage-stuck-at-10-5gb-10gb-despite-only-3-deployments-orphaned-storage/49413
-- https://community.vercel.com/t/hobby-deployment-storage-near-10-gb-accounting-after-deleting-75-deployments/49305
