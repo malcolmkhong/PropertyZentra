@@ -3,6 +3,7 @@ import { db } from "@/lib/core/db";
 import { EnquiriesManager } from "./_components/enquiries-manager";
 
 export const metadata: Metadata = { title: "Enquiries & Complaints" };
+export const dynamic = "force-dynamic";
 
 export default async function AdminEnquiriesPage() {
   const enquiries = await db.inquiry.findMany({

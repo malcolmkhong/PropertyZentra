@@ -56,7 +56,6 @@ GitHub is the source of truth.
 - Push to another branch → Vercel preview deployment when enabled.
 - `.github/workflows/verify.yml` runs on pushes and pull requests:
   - `bun install --frozen-lockfile`
-  - `prisma validate`
   - TypeScript check
   - ESLint
   - app build

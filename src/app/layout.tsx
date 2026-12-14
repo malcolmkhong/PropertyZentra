@@ -1,3 +1,11 @@
+/**
+ * [INPUT]: depends on Next.js fonts, global styles, auth provider and AI dock
+ * [OUTPUT]: provides the root application layout for every route
+ * [POS]: app root shell; forces dynamic rendering so builds never query runtime data
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+export const dynamic = "force-dynamic";
+
 import type { Metadata } from "next";
 import { Geist, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
