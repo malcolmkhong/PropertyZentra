@@ -2,6 +2,9 @@ import { headers } from "next/headers";
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/core/db";
 
+// Sitemap is generated per request so database queries never run during image build.
+export const dynamic = "force-dynamic";
+
 /**
  * Base URL for generated links. NEXT_PUBLIC_APP_URL wins when set (recommended
  * in production); otherwise the request origin is used, so the deployment
