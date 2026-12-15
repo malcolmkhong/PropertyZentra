@@ -149,12 +149,21 @@ Local verification:
 - `GET /` returned HTTP 200;
 - `public` and `.next/static` were present in the standalone output.
 
-Next Vercel deployment must select the Container preset (`Dockerfile.vercel`)
-and prove this in deployment metadata: one container image instead of 430
-Function outputs. Vercel Container Runtime is Beta on all plans, so verify the
-first deployment in Preview before promoting to production. Existing historical
-Function storage remains subject to the retention and usage refresh described
-above.
+Production verification — 2026-12-16:
+
+- Vercel project Framework Preset is `Container` (`vercel project inspect propertyzentra`);
+- latest production deployment `kvyd17kz4` is Ready with one Container output
+  (about 205 MB displayed, 214.7 MB metadata), not 430 lambdas;
+- rollback deployment `hgcd5wex4` and preview `qxr6a3onq` also use Container;
+- `GET /api/auth/ok` returned `{"ok":true}`;
+- auto-promotion now lets Vercel Preview build the container instead of
+  building a duplicate Docker image in GitHub Actions; run `49588107781`
+  passed in 2m41s;
+- removed six superseded 430-lambda deployments; current production, one
+  container rollback, and one container preview remain.
+
+Vercel Container Runtime is Beta on all plans. Existing historical Function
+storage remains subject to the retention and usage refresh described above.
 
 Sources consulted:
 - https://vercel.com/docs/deployment-storage
