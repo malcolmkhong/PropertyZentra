@@ -38,9 +38,9 @@ bunx prisma generate
 
 Production deploy:
 
-- Vercel runs `npm run build`.
-- `scripts/build-with-migrations.ts` runs `prisma migrate deploy` only when
-  `VERCEL_ENV=production`.
+- Vercel runs `Dockerfile.vercel` through Container Runtime.
+- The image runs `scripts/build-with-migrations.ts`, which runs
+  `prisma migrate deploy` only when `VERCEL_ENV=production`.
 - Prisma uses `DIRECT_URL` from the schema `directUrl` for migrations.
 - Runtime code uses `DATABASE_URL` through the engine-less Prisma Postgres
   driver adapter. `DIRECT_URL` is never used by application queries.
@@ -63,6 +63,7 @@ GitHub is the source of truth.
   - app build
 - GitHub CI does not run database, auth, storage, or browser workflow tests.
   Those tests run locally against real services. CI has no production secrets.
+- CI builds must not require `DATABASE_URL`: `src/lib/core/db.ts` initializes lazily and uses a non-connecting placeholder only during `next build`.
 - Local verification runs real integration and E2E-like user workflows through
   actual UI entry points, API routes, services, database, auth, storage, and
   error states. E2E-like flows are the primary pass gate. A change is not
@@ -120,7 +121,7 @@ bun run build
 bun run start
 ```
 
-The build output is a standalone server (`next.config.ts`: `output: "standalone"`). The packaged build script copies `public/` and `.next/static` into `.next/standalone`.
+The build output is a standalone server (`next.config.ts`: `output: "standalone"` when `BUILD_STANDALONE=1`). The packaged build script copies `public/` and `.next/static` into `.next/standalone`. `Dockerfile.vercel` uses this path to serve every route from one container image on port 80.
 
 Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
@@ -134,7 +135,18 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
 ## Deployment
 
-Production deploys through the Vercel GitHub integration. Keep `main` deployable. Environment variable changes require a new deployment.
+Production deploys through the Vercel GitHub integration using `Dockerfile.vercel` (Container Runtime). One image serves all Next.js routes; do not restore native Next.js per-route Function deployment, because it stores hundreds of duplicate function outputs. Keep `main` deployable. Environment variable changes require a new deployment.
+
+### Auto-promote flow
+
+- Push a branch named `fix/**`, `feat/**`, or `auto/**`.
+- `.github/workflows/auto-promote.yml` runs typecheck, lint, Docker image build, and a container health smoke test.
+- On success it creates or updates a pull request to `main`.
+- It waits for the Vercel Preview commit status (`Vercel`) to become `success`.
+- It merges the pull request with `--match-head-commit` and deletes the branch.
+- The merge to `main` triggers the Vercel production deployment.
+- The workflow uses only the built-in `GITHUB_TOKEN`; no deployment secrets are added to GitHub Actions. The repository must allow GitHub Actions to create and approve pull requests.
+- Other branch names stay manual.
 
 Post-deploy checks:
 

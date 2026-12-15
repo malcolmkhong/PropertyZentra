@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Prisma CLI, Next.js CLI and Node filesystem APIs
  * [OUTPUT]: runs production migrations when deployed, then builds the standalone app
- * [POS]: Vercel/GitHub build entry point; keeps migrations tied to the app deploy
+ * [POS]: Vercel container and GitHub build entry point; keeps migrations tied to the app deploy
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { spawnSync } from "node:child_process";

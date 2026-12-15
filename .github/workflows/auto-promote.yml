@@ -1,0 +1,120 @@
+name: Auto promote
+
+on:
+  push:
+    branches:
+      - "fix/**"
+      - "feat/**"
+      - "auto/**"
+
+concurrency:
+  group: auto-promote-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: read
+
+jobs:
+  promote:
+    name: Verify, preview, merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bunx tsc --noEmit --pretty false
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Build container image
+        run: docker build -f Dockerfile.vercel -t "propertyzentra-auto:${GITHUB_SHA}" .
+
+      - name: Smoke-test container
+        env:
+          IMAGE: propertyzentra-auto:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f propertyzentra-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name propertyzentra-smoke -p 3100:80 \
+            -e DATABASE_URL='postgresql://smoke:smoke@127.0.0.1:5432/smoke?sslmode=require' \
+            "$IMAGE"
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3100/api/auth/ok | grep -q '"ok":true'; then
+              echo "Container health check passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs propertyzentra-smoke
+          exit 1
+
+      - name: Create or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          OPEN_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          CLOSED_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state closed --json number,mergedAt --jq '.[0] | select(.mergedAt == null) | .number // empty')
+          if [ -n "$CLOSED_PR" ]; then
+            gh pr reopen "$CLOSED_PR" --repo "$REPO"
+          fi
+          if [ -z "$OPEN_PR" ] && [ -z "$CLOSED_PR" ]; then
+            gh pr create --repo "$REPO" --base main --head "$BRANCH" \
+              --title "Auto promote: $BRANCH" \
+              --body "Automated promotion from $BRANCH. Lint, typecheck, Docker image build, container smoke test, and Vercel Preview passed before merge."
+          fi
+
+      - name: Wait for Vercel Preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 90); do
+            STATE=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "Vercel")][0].state // empty')
+            echo "Vercel status: ${STATE:-pending}"
+            case "$STATE" in
+              success)
+                exit 0
+                ;;
+              failure|error)
+                echo "Vercel Preview failed"
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "Timed out waiting for Vercel Preview"
+          exit 1
+
+      - name: Merge pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if gh pr merge "$BRANCH" --repo "$REPO" --merge --delete-branch --match-head-commit "$HEAD_SHA"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
