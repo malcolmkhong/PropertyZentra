@@ -34,7 +34,13 @@ function runPrisma(args: string[], capture: boolean): { status: number; output: 
   const result = spawnSync("bunx", ["prisma", ...args], {
     stdio: capture ? "pipe" : "inherit",
     encoding: "utf8",
-    env: { ...process.env, DIRECT_URL: directUrl },
+    // Prisma validates env("DATABASE_URL") even when migrate uses directUrl;
+    // supply DIRECT_URL as the validation value when only the direct URL is present.
+    env: {
+      ...process.env,
+      DATABASE_URL: (process.env.DATABASE_URL ?? "").trim() || directUrl,
+      DIRECT_URL: directUrl,
+    },
     shell: process.platform === "win32",
     maxBuffer: 10 * 1024 * 1024,
   });
