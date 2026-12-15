@@ -136,6 +136,17 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
 Production deploys through the Vercel GitHub integration using `Dockerfile.vercel` (Container Runtime). One image serves all Next.js routes; do not restore native Next.js per-route Function deployment, because it stores hundreds of duplicate function outputs. Keep `main` deployable. Environment variable changes require a new deployment.
 
+### Auto-promote flow
+
+- Push a branch named `fix/**`, `feat/**`, or `auto/**`.
+- `.github/workflows/auto-promote.yml` runs typecheck, lint, Docker image build, and a container health smoke test.
+- On success it creates or updates a pull request to `main`.
+- It waits for the Vercel Preview commit status (`Vercel`) to become `success`.
+- It merges the pull request with `--match-head-commit` and deletes the branch.
+- The merge to `main` triggers the Vercel production deployment.
+- The workflow uses only the built-in `GITHUB_TOKEN`; no deployment secrets are added to GitHub Actions. The repository must allow GitHub Actions to create and approve pull requests.
+- Other branch names stay manual.
+
 Post-deploy checks:
 
 ```bash

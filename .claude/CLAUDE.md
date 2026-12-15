@@ -26,6 +26,7 @@ Verification rule:
 - Do not verify tracked files after changes.
 - Do not check push results, CI runs, or deployment status after pushing unless the owner explicitly asks for final verification.
 - A human handles post-deploy verification and reports issues back to the AI.
+- Auto-promotion: pushes to `fix/**`, `feat/**`, or `auto/**` run `.github/workflows/auto-promote.yml`; it merges to `main` only after lint, typecheck, Docker container smoke test, and Vercel Preview status `success`.
 
 Testing standards:
 - Integration tests verify connected components, APIs, services, and database operations.
