@@ -28,7 +28,7 @@ When a task is completed here:
 | Phase | Status | Basis |
 |---|---|---|
 | Phase 0 — Contracts, consent, schema | mostly done | Models, services, scope guards and consent rows exist; memory/feature-flag settings keys and non-mutating default-inactive test coverage are missing. |
-| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial | R1/R2 gaps found on 2026-12-16: production fail-open path with model overrides, catalogue does not drive runtime/killswitch, no custom-provider discovery or AES-256 key storage, dashboard lacks usage metrics. |
+| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial | R1 production fail-open with model overrides fixed 2026-12-16; R2 gaps remain: catalogue does not drive runtime/killswitch, no custom-provider discovery or AES-256 key storage, dashboard lacks usage metrics. |
 | Phase 1 — Member home-search memory | partial | Backend memory lifecycle and account UI work; chat badge/save-notice/Undo/context memory tab/chat forget missing; automatic useful-turn proposal is only explicit "remember that" regex. |
 | Phase 2 — Knowledge base and citations | partial | KB search tool, role filter, source-list block and fail-soft exist; no FTS5, no seed doc imports, admin archive/rollback/stale review missing, citation date and KB-unavailable/context-tab UI missing. |
 | Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; summaries never replay into chat history, no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
@@ -39,7 +39,7 @@ When a task is completed here:
 
 ## Priority order
 
-1. Fix production Gateway fail-closed defect and finish model dashboard runtime wiring (R1, R2).
+1. Finish model dashboard runtime wiring and verify production Gateway calls (R1, R2).
 2. Complete chat memory, KB and summary controls required by Phases 1–3.
 3. Close admin governance gaps: deletion fulfilment, consent propagation, retention jobs, cost metrics (R3, R4).
 4. Finish agent/agency memory sharing and UI indicators (R8).
@@ -50,7 +50,7 @@ When a task is completed here:
 ## Phase audit findings (2026-12-16)
 
 - **Phase 0:** schema models, feature services, scope guards and admin guards exist. Gaps: no memory/feature-flag settings keys; default-inactive test coverage is not isolated from live DB rows.
-- **Phase 0.5:** Gateway helpers and dashboard exist, but production can fail open when a model override resets readiness; model catalogue does not drive runtime or killswitch; custom-provider discovery and AES-256 provider-key storage missing; dashboard lacks usage metrics. See R1/R2.
+- **Phase 0.5:** Gateway readiness defect fixed 2026-12-16 (`runtimeReady()` used for reads and model overrides; foundation tests 24 pass). Remaining: model catalogue does not drive runtime/killswitch; custom-provider discovery and AES-256 provider-key storage missing; dashboard lacks usage metrics. See R1/R2.
 - **Phase 1:** backend memory lifecycle, audit rows, consent gating and account page work (`home-search-memory` flow 6/6 on 2026-12-16). Gaps: chat memory badge, save/update notice with Undo, context-panel memory tab and chat forget control missing; useful-turn proposal only handles explicit "remember that" text; one flow assertion is weak.
 - **Phase 2:** KB tables, `knowledge_search` (`KB1`, not plan `K1`), role filter, source-list block and fail-soft exist. Gaps: no FTS5 (in-memory scoring), no BUSINESS-PLAN/AI_AGENTS/help imports, admin archive/rollback/stale review missing, citation date missing, no knowledge unavailable/context-tab UI.
 - **Phase 3:** summary storage/API/panel exist. Gaps: summaries are never replayed into chat history; admin summary inspection/audit missing; no context usage tab/token split/retrieval failure state; no context metadata in reply meta.
@@ -94,17 +94,16 @@ When a task is completed here:
 
 ## R1 — Verify Cloudflare AI Gateway as sole production runtime
 
-Status: partial (production fail-closed defect found on 2026-12-16)  
-Verification: code audit 2026-12-16 confirms `aiRuntimeMode()` returns `gateway` in production, `withGatewayBaseUrl()` applies the Gateway URL, and dev-direct is limited to non-production. Defect: `runAiCompletion()` resets `config.ready = config.missing.length === 0` when `opts.model` is supplied, overriding the Gateway-config readiness check from `readAiConfig()`. Chat always passes a model override, so production can call a provider's own `baseUrl` when Gateway config is absent.  
+Status: partial (production fail-closed defect fixed 2026-12-16; production-path verification remains)  
+Verification: code audit 2026-12-16 confirms `aiRuntimeMode()` returns `gateway` in production, `withGatewayBaseUrl()` applies the Gateway URL, and dev-direct is limited to non-production. Fixed defect: `runAiCompletion()` now re-evaluates readiness through `runtimeReady()`, so a model override cannot bypass a missing production Gateway base URL. `tests/phase0/foundation.test.ts` covers the production Gateway + model-override fail-closed case and dev-direct split (24 pass on 2026-12-16).  
 Priority: high  
 Reference: old plan Phase 0.5, §5.6
 
 ### Remaining
 
-- fix `runAiCompletion()` model-override readiness so production requires a configured Gateway base URL;
 - prove every production completion path uses Cloudflare AI Gateway (assistants, copilots, custom providers);
-- add a production-mode test for missing Gateway config + model override fails closed;
-- verify server-side provider keys never reach browser bundles.
+- verify server-side provider keys never reach browser bundles;
+- run production-mode end-to-end AI call check with Gateway config and logs.
 
 ### Acceptance
 
