@@ -2,9 +2,15 @@
 
 > L2 | Parent: ../.claude/CLAUDE.md
 
-Build and infrastructure entry points. These files run outside Next.js request handling.
+Build and release-infrastructure entry points. These files run outside Next.js request handling.
 
-- `build-with-migrations.ts`: applies Prisma migrations only on Vercel production build, then builds Next.js standalone output for the container image and self-hosted runtime.
+- `build-production.ts`: builds standalone Next.js output and copies static/public assets; strips `DATABASE_URL`/`DIRECT_URL` from the build environment, sets `NEXT_DEPLOYMENT_ID` for non-Vercel builds, never runs migrations.
+- `migrate-production.ts`: `deploy` acquires the Postgres advisory lock, runs `prisma migrate deploy` once with `DIRECT_URL`, verifies `_prisma_migrations`; `verify` repeats status and integrity checks; writes migration metadata JSON.
+- `deployment-compat.ts`: validates Dockerfile build-only boundary, `.dockerignore` env exclusions, `vercel.json` main deployment disable, package scripts, Next standalone/deploymentId config, and destructive-SQL migration policy.
+- `security-audit.ts`: runs `bun audit --production --json`, compares high/critical advisories against `security-audit-baseline.json`, and fails on new findings; `--write-baseline` is an owner-approved baseline refresh.
+- `release-vercel.ts`: `stage` enforces Container/staging mode and creates or reuses a production-target Vercel deployment, resolves VCR image digest, writes `predeploy.json`; `promote` promotes the staged deployment without rebuild; `summary` writes `release.json` and job summary.
+- `verify-production.ts`: post-promotion checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets, deployment version, and runtime error log stream; writes `postdeploy.json`.
+- `security-audit-baseline.json`: accepted high/critical production advisory baseline (45 entries on 2026-12-16).
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

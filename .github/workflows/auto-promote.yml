@@ -20,7 +20,7 @@ jobs:
   promote:
     name: Verify, preview, merge
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.4.4"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -39,6 +39,15 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Production build validation
+        run: env -u DATABASE_URL -u DIRECT_URL bun scripts/build-production.ts
+
+      - name: Dependency security check
+        run: bun scripts/security-audit.ts
+
+      - name: Deployment compatibility validation
+        run: bun scripts/deployment-compat.ts
+
       - name: Create or update pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,13 +57,14 @@ jobs:
           set -euo pipefail
           OPEN_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           CLOSED_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state closed --json number,mergedAt --jq '.[0] | select(.mergedAt == null) | .number // empty')
-          if [ -n "$CLOSED_PR" ]; then
+          if [ -n "$OPEN_PR" ]; then
+            echo "Pull request #$OPEN_PR is already open"
+          elif [ -n "$CLOSED_PR" ]; then
             gh pr reopen "$CLOSED_PR" --repo "$REPO"
-          fi
-          if [ -z "$OPEN_PR" ] && [ -z "$CLOSED_PR" ]; then
+          else
             gh pr create --repo "$REPO" --base main --head "$BRANCH" \
               --title "Auto promote: $BRANCH" \
-              --body "Automated promotion from $BRANCH. Lint, typecheck, and Vercel Preview passed before merge."
+              --body "Automated promotion from $BRANCH. Frozen install, typecheck, lint, production build, dependency security, deployment compatibility, and Vercel Preview passed before merge."
           fi
 
       - name: Wait for Vercel Preview

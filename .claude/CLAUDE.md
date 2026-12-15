@@ -17,8 +17,8 @@ When a rule changes, update this file and the linked source-of-truth document in
 
 Verification rule:
 - Local verification runs real integration and E2E-like user workflows against actual flows. These cover database, storage, authentication, UI interactions, success results, and error handling.
-- GitHub CI runs lightweight checks only: lint, typecheck, and build. CI does not run heavy workflow tests already passed locally.
-- CI uses no production database, R2, or authentication credentials. `next build` must pass without `DATABASE_URL`/`DIRECT_URL`.
+- GitHub CI runs lightweight checks only: frozen Bun install, lint, typecheck, build-only standalone validation, dependency security audit gate, and deployment compatibility validation. CI does not run heavy workflow tests already passed locally.
+- CI uses no production database, R2, or authentication credentials. `next build` must pass without `DATABASE_URL`/`DIRECT_URL`, and `scripts/build-production.ts` removes database credentials from the build environment.
 - Every new endpoint, admin page, workflow, migration behavior, or auth change must include a real integration or user-flow test before it is marked done.
 - Run the targeted local test suite before pushing. Fix failures before pushing.
 - Do not write meaningless unit-only tests or isolated function tests when a real user workflow test is possible.
@@ -26,8 +26,9 @@ Verification rule:
 - Do not verify tracked files after changes.
 - Do not check push results, CI runs, or deployment status after pushing unless the owner explicitly asks for final verification.
 - A human handles post-deploy verification and reports issues back to the AI.
-- Auto-promotion: pushes to `fix/**`, `feat/**`, or `auto/**` run `.github/workflows/auto-promote.yml`; it merges to `main` only after lint, typecheck, and Vercel Preview status `success`.
-- Vercel production must use the `Container` framework preset and `Dockerfile.vercel`. Never leave the project preset as `Next.js`: that creates 430 per-route lambdas and recreates Functions Storage overage. Verify a deployment shows a container image, not 430 Function outputs.
+- Auto-promotion: pushes to `fix/**`, `feat/**`, or `auto/**` run `.github/workflows/auto-promote.yml`; it runs frozen install, typecheck, lint, production build validation, dependency security, and deployment compatibility, then merges to `main` only after Vercel Preview status `success` and exact head SHA match.
+- Production releases: `Verify` success on `main` triggers `.github/workflows/release-production.yml`. The release job confirms mandatory checks and current `main` SHA, stages a production-target Vercel container deployment with `autoAssignCustomDomains=false`, records the VCR image digest/deployment/build metadata, runs controlled `prisma migrate deploy` with an advisory lock, verifies migration state, promotes the exact staged deployment without rebuild, runs post-deploy verification, and marks status/alert on failure. Never run migrations during Docker image construction.
+- Vercel production must use the `Container` framework preset and `Dockerfile.vercel`. Never leave the project preset as `Next.js`: that creates 430 per-route lambdas and recreates Functions Storage overage. Verify a deployment shows a container image, not 430 Function outputs. Keep `autoAssignCustomDomains=false` and `vercel.json` `git.deploymentEnabled.main=false`; the release workflow owns production promotion. Vercel Skew Protection is unavailable on Hobby and not guaranteed for Container Runtime; do not claim `deploymentId` equals Skew Protection.
 
 Testing standards:
 - Integration tests verify connected components, APIs, services, and database operations.
