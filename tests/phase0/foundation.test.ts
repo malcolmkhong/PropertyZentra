@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
 import { gatewayBaseUrl, gatewayHeaders } from "@/lib/ai/gateway";
+import { runtimeReady } from "@/lib/ai/runtime";
 import { rankChunks } from "@/features/knowledge-base";
 import type { KnowledgeSource } from "@/features/knowledge-base";
 import { normalizeScope, canAccessScope, MEMBER_HOME_SEARCH, AGENT_WORK } from "@/features/memory";
@@ -28,6 +29,20 @@ describe("Cloudflare AI Gateway config", () => {
   test("adds gateway auth header only when token exists", () => {
     expect(gatewayHeaders("openai", { CLOUDFLARE_AI_GATEWAY_TOKEN: "abc" })).toEqual({ "cf-aig-authorization": "Bearer abc" });
     expect(gatewayHeaders("openai", {})).toEqual({});
+  });
+});
+
+describe("AI runtime readiness", () => {
+  test("production Gateway remains required when a model override satisfies the model check", () => {
+    const missingAfterOverride = { missing: [], flavor: "openai" as const };
+    expect(runtimeReady(missingAfterOverride, "gateway", {})).toBe(false);
+    expect(runtimeReady(missingAfterOverride, "gateway", { CLOUDFLARE_AI_GATEWAY_BASE_URL: "https://gateway.ai.cloudflare.com/v1/acc/gw" })).toBe(true);
+    expect(runtimeReady({ missing: ["API key"], flavor: "openai" }, "gateway", { CLOUDFLARE_AI_GATEWAY_BASE_URL: "https://gateway.ai.cloudflare.com/v1/acc/gw" })).toBe(false);
+  });
+
+  test("dev-direct readiness only requires provider fields", () => {
+    expect(runtimeReady({ missing: [], flavor: "openai" }, "dev-direct", {})).toBe(true);
+    expect(runtimeReady({ missing: ["API key"], flavor: "openai" }, "dev-direct", {})).toBe(false);
   });
 });
 

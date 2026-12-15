@@ -70,6 +70,21 @@ export type AiRuntimeConfig = {
 };
 
 /**
+ * Single readiness rule for reads and model overrides. In Gateway mode a
+ * missing Gateway base URL always blocks the call, even when an explicit
+ * model override satisfies the provider's "Model" requirement.
+ */
+export function runtimeReady(
+  config: Pick<AiRuntimeConfig, "missing" | "flavor">,
+  mode: AiRuntimeMode = aiRuntimeMode(),
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (config.missing.length > 0) return false;
+  if (mode !== "gateway") return true;
+  return Boolean(gatewayBaseUrl(config.flavor, env));
+}
+
+/**
  * The runtime configuration of the selected provider, or of `providerId` (an assistant may use a
  * model of any provider with a saved key: that provider's own key, base URL and model cache).
  */
@@ -98,7 +113,7 @@ export async function readAiConfig(providerId?: string): Promise<AiRuntimeConfig
     model,
     network: (await getSetting("aiNetworkAccess")) === "true" && preset.capabilities.network,
     modelsCache: runtime.modelsCache,
-    ready: missing.length === 0 && (isGatewayRuntime() ? Boolean(gatewayBaseUrl(flavor)) : true),
+    ready: runtimeReady({ missing, flavor }, aiRuntimeMode()),
     missing,
     runtimeMode: aiRuntimeMode(),
   };
@@ -303,11 +318,13 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   const config = await readAiConfig(opts.provider?.trim() || undefined);
   const modelOverride = (opts.model ?? "").trim();
   if (modelOverride) {
-    // The adapters send config.model — an explicit override satisfies the "Model" requirement
+    // The adapters send config.model — an explicit override satisfies the "Model" requirement.
     config.model = modelOverride;
     config.missing = config.missing.filter((m) => m !== "Model");
-    config.ready = config.missing.length === 0;
   }
+  // Re-evaluate with the same rule readAiConfig uses: an override must never
+  // bypass the production Gateway requirement.
+  config.ready = runtimeReady(config, config.runtimeMode);
   const model = config.model || "(unconfigured)";
   const started = Date.now();
   try {
