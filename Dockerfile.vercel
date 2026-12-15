@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# [INPUT]: depends on the Bun lockfile, Prisma schema, Next.js source, public assets, and production env vars during build
+# [INPUT]: depends on the Bun lockfile, Prisma schema, Next.js source, and public assets; build uses no database credentials
 # [OUTPUT]: produces one Next.js standalone server image on port 80 for Vercel Container Runtime
-# [POS]: root Vercel container deployment entry point; replaces per-route Function output storage with one image
+# [POS]: root Vercel container build entry point; uses scripts/build-production.ts and never runs migrations
 # [PROTOCOL]: Update this header on change, then check CLAUDE.md
 
 FROM oven/bun:1.4.4 AS builder
@@ -16,7 +16,7 @@ COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 
 COPY . .
-RUN bun scripts/build-with-migrations.ts
+RUN bun scripts/build-production.ts
 
 FROM node:26-bookworm-slim AS runner
 WORKDIR /app

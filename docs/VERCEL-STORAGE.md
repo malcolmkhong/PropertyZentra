@@ -135,13 +135,15 @@ one image that runs the Next.js standalone server on port 80. Every page and API
 route is served by that one process, so native Vercel no longer creates and
 stores hundreds of separate route Function outputs.
 
-The image reuses `scripts/build-with-migrations.ts`, so production migrations
-still run with `DIRECT_URL` during the Vercel production build. Runtime queries
+The image uses `scripts/build-production.ts` and never runs database migrations
+during image construction. Production migrations run after the staged container
+image is built and before promotion, through `.github/workflows/release-production.yml`
+and `scripts/migrate-production.ts` with an advisory lock. Runtime queries
 continue to use `DATABASE_URL` through the engine-less Prisma adapter.
 
 Local verification:
 
-- `BUILD_STANDALONE=1 bun scripts/build-with-migrations.ts` passed;
+- `env -u DATABASE_URL -u DIRECT_URL bun scripts/build-production.ts` passed;
 - CI-style build passed with `.env` and `.env.local` hidden and `DATABASE_URL` unset;
 - standalone payload: about 214 MB total;
 - standalone server started in about 550 ms;

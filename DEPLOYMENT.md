@@ -7,7 +7,7 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
-| `DIRECT_URL` | yes | Neon direct Postgres URL for Prisma schema operations. |
+| `DIRECT_URL` | yes | Neon direct Postgres URL for Prisma schema operations and release migrations. |
 | `NEXT_PUBLIC_APP_URL` | yes | Canonical public origin used by sitemap, robots and the browser auth client. |
 | `BETTER_AUTH_URL` | yes | Canonical origin for Better Auth callbacks. |
 | `BETTER_AUTH_SECRET` | yes | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
@@ -25,6 +25,65 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives and custom provider keys. Server-only. |
 | `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
 
+## Production release architecture
+
+Production is one Vercel Container Runtime image built from `Dockerfile.vercel`. The release pipeline is split into separate, ordered stages so schema changes never happen during image construction or before a verified artifact exists.
+
+1. **Pre-merge gate** — `.github/workflows/verify.yml` (required job `Mandatory checks`) and `.github/workflows/auto-promote.yml` run:
+   - `bun install --frozen-lockfile` with Bun `1.4.4`;
+   - TypeScript check;
+   - ESLint;
+   - build-only standalone production validation via `scripts/build-production.ts` with `DATABASE_URL` and `DIRECT_URL` removed from the build environment;
+   - dependency security gate via `scripts/security-audit.ts`;
+   - deployment compatibility validation via `scripts/deployment-compat.ts`.
+2. **Branch promotion** — pushes to `fix/**`, `feat/**`, or `auto/**` create or reopen a PR to `main`, wait for Vercel Preview commit status `Vercel` = `success`, then merge with `--match-head-commit` so the merged commit is the exact tested SHA. Other branch names stay manual.
+3. **Main release trigger** — `.github/workflows/release-production.yml` runs after a successful `Verify` workflow on a push to `main`. It re-checks that the verified commit is still current `main` HEAD and that the `Mandatory checks` check run succeeded for that exact commit. A superseded commit is skipped.
+4. **Container build and publish (staged)** — `scripts/release-vercel.ts stage` calls the Vercel REST API. It verifies the project framework is `container`, disables `autoAssignCustomDomains`, reuses an existing `STAGED` production-target deployment for the same SHA when present, or creates one with `POST /v13/deployments` (`target: production`, exact GitHub `gitSource` SHA). Vercel builds `Dockerfile.vercel` without database credentials and pushes the image to Vercel Container Registry (VCR). The script waits for `readySubstate: STAGED`, resolves the VCR image tagged with the first 12 characters of the commit SHA, and writes `release-metadata/predeploy.json`. No production traffic is assigned yet.
+5. **Controlled migration** — `scripts/migrate-production.ts deploy` runs `prisma migrate deploy` once with `DIRECT_URL` after the staged image exists and before promotion. It holds a PostgreSQL session advisory lock (`pg_try_advisory_lock`) so two releases cannot migrate concurrently. A failed migration stops the release before promotion.
+6. **Migration verification** — `scripts/migrate-production.ts verify` runs `prisma migrate status` and checks `_prisma_migrations` for unfinished or rolled-back rows. It writes migration metadata including the latest applied migration version.
+7. **Promotion without rebuild** — `scripts/release-vercel.ts promote` calls `POST /v10/projects/{projectId}/promote/{deploymentId}` for the exact staged production-target deployment and waits for `readySubstate: PROMOTED`. Vercel assigns production domains without rebuilding the image.
+8. **Post-deploy verification** — `scripts/verify-production.ts` checks `/api/health` (HTTP + database connectivity + commit SHA + deployment ID), `/api/auth/ok`, `/api/auth/get-session`, public API smoke endpoints (`/api/properties`, `/api/blog`, `/api/news`, `/api/market-data`), static `/_next/static/...` assets referenced by `/`, and Vercel runtime logs. It writes `release-metadata/postdeploy.json`.
+9. **Metadata and failure handling** — the workflow uploads `release-metadata/` as an artifact named `release-metadata-<sha>` and writes the final `release.json` to the job summary. Critical post-deploy failure sets the commit status `production-release` to `failure` and fails the workflow. If the optional `ALERT_WEBHOOK_URL` secret is set, the failure step POSTs a JSON alert to it. On success the commit status is `production-release` = `success`.
+
+Recorded release metadata fields: Git commit SHA, container image manifest digest and image ID/size/tags, Next.js deployment ID (`dpl_...`) and build ID (`bld_...`), Prisma migration version, build timestamp, promotion time, and post-deploy verification result.
+
+### Docker build separation
+
+`Dockerfile.vercel` runs only `bun scripts/build-production.ts`:
+
+- it builds Next.js standalone output and copies `.next/static` and `public`;
+- it deletes `DATABASE_URL` and `DIRECT_URL` from the build child environment;
+- it never invokes Prisma migrations;
+- `.dockerignore` excludes `.env` and `.env.*`;
+- the container starts `node server.js` on port `80`.
+
+`scripts/deployment-compat.ts` fails CI if any of these invariants regress, including if a Dockerfile step invokes migrations or embeds database credentials.
+
+### Promotion and Vercel rebuild limitations
+
+- Vercel Container Runtime builds the image remotely on Vercel from the exact Git commit. GitHub Actions does not upload a locally built OCI image into this Container project; the build-only script in CI validates that the repository build succeeds without database credentials.
+- Promotion uses `POST /v10/projects/{projectId}/promote/{deploymentId}` on a `target: production` deployment. This is a no-rebuild promotion documented by Vercel.
+- Vercel's deployment API does not expose the container image digest on the deployment object. The release job resolves the digest from the Vercel Container Registry API (`/v1/vcr/repository/{name}/images`) by matching the VCR image tag `<first-12-sha>` and records it in `predeploy.json`. If the digest cannot be resolved, the release stops before migration and promotion.
+- A project-scoped Vercel token (`vcp_...`) works with the REST endpoints used by the release job but fails Vercel CLI user commands such as `vercel whoami`. The release job uses REST API calls only.
+- The production Vercel project must keep these settings outside the repository:
+  - Framework Preset: `Container` (`Dockerfile.vercel`), never `Next.js`;
+  - `autoAssignCustomDomains=false` so production-target deployments stay staged until promoted (the release job also enforces this before staging);
+  - system environment variables exposed (`autoExposeSystemEnvs=true`) so `/api/health` can report the commit and deployment identifiers.
+- `vercel.json` sets `git.deploymentEnabled.main=false` so only the release workflow promotes production; other branches keep normal preview deployments. Do not set `git.deploymentEnabled=false`, because auto-promote depends on Vercel Preview.
+
+### GitHub configuration and secrets
+
+Repository secrets required by the production release job:
+
+| Secret | Purpose |
+| --- | --- |
+| `VERCEL_TOKEN` | Project-scoped Vercel REST API token. |
+| `VERCEL_PROJECT_ID` | Vercel project ID. |
+| `VERCEL_ORG_ID` | Vercel team/org ID. |
+| `DIRECT_URL` | Direct Postgres URL used only by the controlled migration and migration verification steps. |
+
+Optional: repository variable `PRODUCTION_URL` (defaults to `https://propertyzentra.vercel.app`) and secret `ALERT_WEBHOOK_URL` for failure notifications. `GITHUB_TOKEN` permissions are limited per workflow: `statuses: write` for the release status, `checks: read` for check confirmation, `contents: write` and `pull-requests: write` for auto-promote. The repository must allow GitHub Actions to create and approve pull requests.
+
 ## Database migrations
 
 Prisma migrations are version-controlled under `prisma/migrations`.
@@ -36,55 +95,52 @@ bunx prisma migrate dev
 bunx prisma generate
 ```
 
-Production deploy:
+Production:
 
-- Vercel runs `Dockerfile.vercel` through Container Runtime.
-- The image runs `scripts/build-with-migrations.ts`, which runs
-  `prisma migrate deploy` only when `VERCEL_ENV=production`.
-- Prisma uses `DIRECT_URL` from the schema `directUrl` for migrations.
-- Runtime code uses `DATABASE_URL` through the engine-less Prisma Postgres
-  driver adapter. `DIRECT_URL` is never used by application queries.
-- Prisma migration history prevents duplicate conflicting migrations.
-- Never run `prisma migrate reset` against production.
+- Migrations run only in the release workflow's controlled migration step, after the staged container image exists and before promotion.
+- `scripts/migrate-production.ts deploy` acquires a PostgreSQL advisory lock, runs `bunx prisma migrate deploy` with `DIRECT_URL`, verifies status, and releases the lock. `scripts/migrate-production.ts verify` repeats the read-only status and `_prisma_migrations` integrity check.
+- GitHub Actions concurrency `group: production-release` with `cancel-in-progress: false` queues releases so only one release job runs at a time; the database advisory lock independently blocks concurrent migration sessions.
+- A migration failure stops the workflow before `promote`; the staged deployment remains unpromoted. The pipeline does not automatically roll back database schema changes. Application rollback, if needed, is a manual promotion of the previous production deployment; roll forward with a new migration for schema fixes.
+- Migrations must be backward-compatible with the currently running app version. Use expand-and-contract: add new nullable/defaulted columns or tables first, deploy app code, then remove old columns/tables in a later release. `scripts/deployment-compat.ts` rejects destructive SQL (`DROP`, `TRUNCATE`, `RENAME`, breaking `ALTER COLUMN`) unless the migration explicitly carries `-- pz:contract-phase` after owner review.
+- Prisma's `_prisma_migrations` history prevents duplicate conflicting migrations. Never run `prisma migrate reset` against production.
+- Runtime code uses `DATABASE_URL` through the engine-less Prisma Postgres driver adapter. `DIRECT_URL` is never used by application queries and is not present during Docker image construction.
 
-The baseline migration `20261214000000_baseline` was marked applied against the
-existing Neon schema. `prisma migrate status` reports the database as up to date.
+The baseline migration `20261214000000_baseline` was marked applied against the existing Neon schema. `prisma migrate status` reports the database as up to date.
 
-## CI/CD
+## Skew protection and deployment compatibility
+
+- Next.js `deploymentId` configuration is in `next.config.ts` and reads `NEXT_DEPLOYMENT_ID`. `scripts/build-production.ts` sets a stable commit-derived ID (`pz-<12-char-sha>`) for externally built standalone artifacts. Vercel-managed container builds leave the value to Vercel/Next (`VERCEL=1`); `deploymentId` is recorded but is not treated as Vercel Skew Protection.
+- Vercel Skew Protection is documented for Pro and Enterprise plans; this project's Vercel plan is Hobby, so Vercel Skew Protection is unavailable. The docs also do not guarantee Skew Protection for Container Runtime; do not assume enabling `deploymentId` provides platform skew protection.
+- Strongest practical checks implemented instead:
+  - exact SHA merge gate and release gate;
+  - promote the exact staged deployment without rebuild;
+  - `/api/health` version check compares `commitSha` and deployment identity after promotion;
+  - static asset verification immediately after promotion;
+  - expand-and-contract migration policy and compatibility gate.
+- Vercel runtime logs are exposed as a streaming endpoint. `scripts/verify-production.ts` reads it with a 10-second timeout and fails on observed error/fatal lines; if the stream produces no data before timeout it records the check as "no error lines observed" and still relies on request-level smoke checks. Hobby log retention limits apply.
+- No automatic database rollback is performed on post-deploy failure. The failed release remains marked `production-release=failure` and alerts the owner; the previous production deployment can be promoted manually while a forward fix is prepared.
+
+## CI/CD checks
 
 GitHub is the source of truth.
 
-- Push to `main` → Vercel production deployment through GitHub integration.
-- Push to another branch → Vercel preview deployment when enabled.
-- `.github/workflows/verify.yml` runs on pushes and pull requests:
-  - `bun install --frozen-lockfile`
-  - TypeScript check
-  - ESLint
-  - app build
-- GitHub CI does not run database, auth, storage, or browser workflow tests.
-  Those tests run locally against real services. CI has no production secrets.
+- Pull requests and pushes to `main` run `.github/workflows/verify.yml` (`Mandatory checks`): frozen install, typecheck, lint, production build validation, dependency security check, deployment compatibility validation.
+- GitHub CI uses no production database, R2, or authentication credentials in verify/auto-promote. The release job receives `DIRECT_URL` only for its explicit migration steps; Docker image construction never receives database credentials.
 - CI builds must not require `DATABASE_URL`: `src/lib/core/db.ts` initializes lazily and uses a non-connecting placeholder only during `next build`.
-- Local verification runs real integration and E2E-like user workflows through
-  actual UI entry points, API routes, services, database, auth, storage, and
-  error states. E2E-like flows are the primary pass gate. A change is not
-  complete until its real user workflow passes locally and any failure is
-  fixed and rerun.
+- Dependency audit baseline: `scripts/security-audit-baseline.json` records 45 accepted high/critical production advisories present on 2026-12-16 (6 critical, 39 high). `scripts/security-audit.ts` fails on any new high/critical advisory and prints accepted counts. Update the baseline only with an owner decision. Existing advisories remain tracked as dependency remediation work.
+- Local verification runs real integration and E2E-like user workflows through actual UI entry points, API routes, services, database, auth, storage, and error states. E2E-like flows are the primary pass gate. A change is not complete until its real user workflow passes locally and any failure is fixed and rerun.
 - Local commands:
+  - `bun run verify:compat` — deployment compatibility validation.
+  - `bun run verify:security` — dependency security gate.
+  - `bun run build` — standalone production build without migrations.
+  - `bun run db:migrate:controlled` / `bun run db:migrate:verify` — controlled migration and verification (requires `DIRECT_URL`).
   - `bun run test:flow` — one real app server, real user-flow tests.
-  - `bun run test:integration` — job and encrypted-storage integration tests.
-    Authenticated cron cases skip visibly when `CRON_SECRET` is absent.
+  - `bun run test:integration` — job and encrypted-storage integration tests. Authenticated cron cases skip visibly when `CRON_SECRET` is absent.
   - `bun run test:components` — retained component and critical contract tests.
-
-No duplicate Vercel deployment is created by GitHub Actions because no
-`VERCEL_TOKEN` can be created for this account. Vercel's native GitHub
-integration remains the only deployer.
 
 ## Cloudflare
 
-No Cloudflare Worker source exists in this repository. R2 and AI Gateway are
-configuration/services, not app deployment targets. No Worker GitHub deploy was
-added because there is nothing to deploy. `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
+No Cloudflare Worker source exists in this repository. R2 and AI Gateway are configuration/services, not app deployment targets. No Worker GitHub deploy was added because there is nothing to deploy. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
 
 ## Better Auth
 
@@ -121,7 +177,7 @@ bun run build
 bun run start
 ```
 
-The build output is a standalone server (`next.config.ts`: `output: "standalone"` when `BUILD_STANDALONE=1`). The packaged build script copies `public/` and `.next/static` into `.next/standalone`. `Dockerfile.vercel` uses this path to serve every route from one container image on port 80.
+The build output is a standalone server (`next.config.ts`: `output: "standalone"` when `BUILD_STANDALONE=1`). `scripts/build-production.ts` copies `public/` and `.next/static` into `.next/standalone`. `Dockerfile.vercel` uses this path to serve every route from one container image on port 80.
 
 Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
@@ -135,24 +191,24 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
 ## Deployment
 
-Production deploys through the Vercel GitHub integration using `Dockerfile.vercel` (Container Runtime). The Vercel project Framework Preset must be `Container` (`vercel project inspect propertyzentra`); this setting is outside the repository. One image serves all Next.js routes; do not restore native Next.js per-route Function deployment, because it stores hundreds of duplicate function outputs. Keep `main` deployable. Environment variable changes require a new deployment.
+Production deploys through `.github/workflows/release-production.yml` using `Dockerfile.vercel` (Container Runtime). The Vercel project Framework Preset must be `Container`; this setting is outside the repository. One image serves all Next.js routes; do not restore native Next.js per-route Function deployment, because it stores hundreds of duplicate function outputs. Keep `main` deployable. Environment variable changes require a new deployment.
 
 ### Auto-promote flow
 
 - Push a branch named `fix/**`, `feat/**`, or `auto/**`.
-- `.github/workflows/auto-promote.yml` runs typecheck and lint.
-- On success it creates or updates a pull request to `main`.
+- `.github/workflows/auto-promote.yml` runs frozen install, typecheck, lint, production build validation, dependency security, and deployment compatibility checks.
+- On success it creates or reopens a pull request to `main`.
 - Vercel Preview builds the container image; the workflow waits for the Vercel Preview commit status (`Vercel`) to become `success`.
 - It merges the pull request with `--match-head-commit` and deletes the branch.
-- The merge to `main` triggers the Vercel production deployment.
-- The workflow uses only the built-in `GITHUB_TOKEN`; no deployment secrets are added to GitHub Actions. The repository must allow GitHub Actions to create and approve pull requests.
+- The merge to `main` triggers `Verify`; its success triggers `Release production`, which stages, migrates, verifies, promotes without rebuild, and verifies production.
 - Other branch names stay manual.
 
-Post-deploy checks:
+Manual post-deploy checks (the release workflow runs these automatically):
 
 ```bash
+curl https://<your-vercel-domain>/api/health
 curl https://<your-vercel-domain>/api/auth/ok
 curl https://<your-vercel-domain>/api/auth/get-session
 ```
 
-Expected: `/ok` returns OK; `/get-session` returns `null` for a signed-out browser. Then test email/password login and Google login in a browser.
+Expected: `/api/health` returns `ok:true`, `checks.database:"ok"`, the deployed commit SHA, and deployment ID; `/api/auth/ok` returns `{"ok":true}`; `/api/auth/get-session` returns `null` for a signed-out browser. Then test Google login in a browser.

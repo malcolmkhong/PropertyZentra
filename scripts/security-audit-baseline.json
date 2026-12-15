@@ -1,0 +1,366 @@
+{
+  "generatedAt": "2026-12-15T17:33:23.388Z",
+  "policy": "Accepted production advisories present on 2026-12-16. Any new high/critical advisory fails CI. Reduce this list by upgrading dependencies; do not add entries without an owner decision.",
+  "advisories": [
+    {
+      "package": "cross-spawn",
+      "id": 1250823,
+      "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m",
+      "title": "cross-spawn: Command injection on Windows when spawning batch files",
+      "severity": "critical",
+      "vulnerable_versions": ">=7.0.0 <7.1.0"
+    },
+    {
+      "package": "cross-spawn",
+      "id": 1251546,
+      "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh",
+      "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.4 <7.1.0"
+    },
+    {
+      "package": "cross-spawn",
+      "id": 1251581,
+      "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f",
+      "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+      "severity": "high",
+      "vulnerable_versions": ">=7.0.0 <7.1.1"
+    },
+    {
+      "package": "deepmerge-ts",
+      "id": 1145093,
+      "url": "https://github.com/advisories/GHSA-ggr8-5vv4-36mx",
+      "title": "DeepmergeTS has stack exhaustion when merging recursive object graphs",
+      "severity": "high",
+      "vulnerable_versions": "<8.0.0"
+    },
+    {
+      "package": "defu",
+      "id": 1116102,
+      "url": "https://github.com/advisories/GHSA-737v-mqg7-c878",
+      "title": "defu: Prototype pollution via `__proto__` key in defaults argument",
+      "severity": "high",
+      "vulnerable_versions": "<=6.1.4"
+    },
+    {
+      "package": "effect",
+      "id": 1115356,
+      "url": "https://github.com/advisories/GHSA-38f7-945m-qr2g",
+      "title": "Effect `AsyncLocalStorage` context lost/contaminated inside Effect fibers under concurrent load with RPC",
+      "severity": "high",
+      "vulnerable_versions": "<3.20.0"
+    },
+    {
+      "package": "effect",
+      "id": 1248071,
+      "url": "https://github.com/advisories/GHSA-7589-6fvf-x4pw",
+      "title": "Effect: ReDoS in Schema.TemplateLiteral compiled regex",
+      "severity": "high",
+      "vulnerable_versions": "<=3.22.0"
+    },
+    {
+      "package": "js-cookie",
+      "id": 1120607,
+      "url": "https://github.com/advisories/GHSA-qjx8-664m-686j",
+      "title": "JavaScript Cookie: Per-instance prototype hijack in assign() enables cookie-attribute injection",
+      "severity": "high",
+      "vulnerable_versions": "<=3.0.5"
+    },
+    {
+      "package": "js-yaml",
+      "id": 1123911,
+      "url": "https://github.com/advisories/GHSA-52cp-r559-cp3m",
+      "title": "js-yaml: YAML merge-key chains can force quadratic CPU consumption",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <4.3.0"
+    },
+    {
+      "package": "js-yaml",
+      "id": 1138115,
+      "url": "https://github.com/advisories/GHSA-5p4m-2wfm-xmqj",
+      "title": "JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <4.3.1"
+    },
+    {
+      "package": "js-yaml",
+      "id": 1193727,
+      "url": "https://github.com/advisories/GHSA-2883-xcg3-v3hh",
+      "title": "js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <4.3.2"
+    },
+    {
+      "package": "lodash-es",
+      "id": 1115805,
+      "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+      "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <=4.17.23"
+    },
+    {
+      "package": "lodash",
+      "id": 1115806,
+      "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+      "title": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <=4.17.23"
+    },
+    {
+      "package": "nanoid",
+      "id": 1138811,
+      "url": "https://github.com/advisories/GHSA-28wg-ghj8-5hjv",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size",
+      "severity": "high",
+      "vulnerable_versions": "<3.3.16"
+    },
+    {
+      "package": "nanoid",
+      "id": 1139427,
+      "url": "https://github.com/advisories/GHSA-2v37-7h3g-55p8",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero",
+      "severity": "high",
+      "vulnerable_versions": "<3.3.18"
+    },
+    {
+      "package": "nanoid",
+      "id": 1153189,
+      "url": "https://github.com/advisories/GHSA-xwg4-73v4-xw9w",
+      "title": "nanoid: Integer Overflow or Wraparound",
+      "severity": "high",
+      "vulnerable_versions": "<3.3.12"
+    },
+    {
+      "package": "next-auth",
+      "id": 1139362,
+      "url": "https://github.com/advisories/GHSA-7rqj-j65f-68wh",
+      "title": "Auth.js: Email normalizer validates the address before Unicode normalization, allowing a homoglyph @ bypass",
+      "severity": "critical",
+      "vulnerable_versions": ">=4.10.3 <4.24.15"
+    },
+    {
+      "package": "next-auth",
+      "id": 1139570,
+      "url": "https://github.com/advisories/GHSA-xmf8-cvqr-rfgj",
+      "title": "Auth.js: getToken() throws an uncaught exception on malformed Bearer authorization headers",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.6 <=4.24.14"
+    },
+    {
+      "package": "next",
+      "id": 1112645,
+      "url": "https://github.com/advisories/GHSA-h25m-26qc-wcjf",
+      "title": "Next.js HTTP request deserialization can lead to DoS when using insecure React Server Components",
+      "severity": "high",
+      "vulnerable_versions": ">=16.1.0-canary.0 <16.1.5"
+    },
+    {
+      "package": "next",
+      "id": 1116375,
+      "url": "https://github.com/advisories/GHSA-q4gf-8mx6-v5v3",
+      "title": "Next.js has a Denial of Service with Server Components",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0-beta.0 <16.2.3"
+    },
+    {
+      "package": "next",
+      "id": 1117930,
+      "url": "https://github.com/advisories/GHSA-8h8q-6873-q5fj",
+      "title": "Next.js Vulnerable to Denial of Service with Server Components",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1118949,
+      "url": "https://github.com/advisories/GHSA-mg66-mrh9-m8jx",
+      "title": "Next.js vulnerable to Denial of Service via connection exhaustion in applications using Cache Components",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1118953,
+      "url": "https://github.com/advisories/GHSA-c4j6-fc7j-m34r",
+      "title": "Next.js vulnerable to server-side request forgery in applications using WebSocket upgrades",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1118955,
+      "url": "https://github.com/advisories/GHSA-492v-c6pp-mqqv",
+      "title": "Next.js has a Middleware / Proxy bypass through dynamic route parameter injection",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1118959,
+      "url": "https://github.com/advisories/GHSA-267c-6grr-h53f",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1118961,
+      "url": "https://github.com/advisories/GHSA-36qx-fr4f-26g5",
+      "title": "Next.js has a Middleware / Proxy bypass in Pages Router applications using i18n",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.5"
+    },
+    {
+      "package": "next",
+      "id": 1124170,
+      "url": "https://github.com/advisories/GHSA-6gpp-xcg3-4w24",
+      "title": "Next.js: Middleware / Proxy bypass in App Router applications using Turbopack and single locale",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.11"
+    },
+    {
+      "package": "next",
+      "id": 1124171,
+      "url": "https://github.com/advisories/GHSA-m99w-x7hq-7vfj",
+      "title": "Next.js: Denial of Service in App Router using Server Actions",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.11"
+    },
+    {
+      "package": "next",
+      "id": 1124184,
+      "url": "https://github.com/advisories/GHSA-89xv-2m56-2m9x",
+      "title": "Next.js: Server-Side Request Forgery in Server Actions on custom servers",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.11"
+    },
+    {
+      "package": "next",
+      "id": 1124192,
+      "url": "https://github.com/advisories/GHSA-p9j2-gv94-2wf4",
+      "title": "Next.js: Server-Side Request Forgery in rewrites via attacker-controlled destination hostname",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.11"
+    },
+    {
+      "package": "next",
+      "id": 1193676,
+      "url": "https://github.com/advisories/GHSA-p293-qw3h-jr36",
+      "title": "Next.js: Unauthenticated Remote Code Execution on windows-hosted servers",
+      "severity": "critical",
+      "vulnerable_versions": ">=16.0.0 <16.3.3"
+    },
+    {
+      "package": "next",
+      "id": 1193732,
+      "url": "https://github.com/advisories/GHSA-2xp9-vwfh-vxw4",
+      "title": "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used",
+      "severity": "critical",
+      "vulnerable_versions": ">=16.0.0 <16.3.3"
+    },
+    {
+      "package": "next",
+      "id": 1241496,
+      "url": "https://github.com/advisories/GHSA-cjq9-62q9-8jv4",
+      "title": "Next.js has Server-Side Request Forgery in Image Optimization",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.3.8"
+    },
+    {
+      "package": "next",
+      "id": 1242816,
+      "url": "https://github.com/advisories/GHSA-2464-fhr4-w9xw",
+      "title": "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used",
+      "severity": "critical",
+      "vulnerable_versions": ">=16.0.0 <=16.4.0"
+    },
+    {
+      "package": "next",
+      "id": 1242818,
+      "url": "https://github.com/advisories/GHSA-p3m5-59mp-jv5r",
+      "title": "Next.js: Denial of Service in App Router using Server Actions",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <=16.4.0"
+    },
+    {
+      "package": "next",
+      "id": 1242859,
+      "url": "https://github.com/advisories/GHSA-673q-mjm6-r5xr",
+      "title": "Next.js: Unauthenticated Remote Code Execution in `use cache` functions returning typed arrays",
+      "severity": "critical",
+      "vulnerable_versions": ">=16.0.0 <=16.4.0"
+    },
+    {
+      "package": "next",
+      "id": 1244535,
+      "url": "https://github.com/advisories/GHSA-26hh-7cqf-hhc6",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes - Incomplete Fix Follow-Up",
+      "severity": "high",
+      "vulnerable_versions": ">=16.0.0 <16.2.6"
+    },
+    {
+      "package": "picomatch",
+      "id": 1115554,
+      "url": "https://github.com/advisories/GHSA-c2c7-rcm5-vvqj",
+      "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers",
+      "severity": "high",
+      "vulnerable_versions": ">=4.0.0 <4.0.4"
+    },
+    {
+      "package": "postcss",
+      "id": 1124252,
+      "url": "https://github.com/advisories/GHSA-6g55-p6wh-862q",
+      "title": "PostCSS: Arbitrary file read and information disclosure via attacker-controlled sourceMappingURL in CSS comments",
+      "severity": "high",
+      "vulnerable_versions": "<=8.5.11"
+    },
+    {
+      "package": "postcss",
+      "id": 1139510,
+      "url": "https://github.com/advisories/GHSA-r28c-9q8g-f849",
+      "title": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure",
+      "severity": "high",
+      "vulnerable_versions": "<=8.5.17"
+    },
+    {
+      "package": "sharp",
+      "id": 1124066,
+      "url": "https://github.com/advisories/GHSA-f88m-g3jw-g9cj",
+      "title": "sharp inherited vulnerabilities in libvips: CVE-2026-33327, CVE-2026-33328, CVE-2026-35590, CVE-2026-35591",
+      "severity": "high",
+      "vulnerable_versions": "<0.35.0"
+    },
+    {
+      "package": "sharp",
+      "id": 1193725,
+      "url": "https://github.com/advisories/GHSA-rgj7-g3m4-5g8c",
+      "title": "sharp: Vulnerabilities in libheif: GHSA-g89c-p67h-r497 and GHSA-2jg2-4ch7-h545",
+      "severity": "high",
+      "vulnerable_versions": "<0.35.4"
+    },
+    {
+      "package": "sharp",
+      "id": 1241331,
+      "url": "https://github.com/advisories/GHSA-wq5f-xc86-pv6w",
+      "title": "sharp : Vulnerability in librsvg dependency CVE-2026-96889",
+      "severity": "high",
+      "vulnerable_versions": "<0.35.5"
+    },
+    {
+      "package": "source-map-js",
+      "id": 1241209,
+      "url": "https://github.com/advisories/GHSA-68fv-2mgg-jv7q",
+      "title": "source-map-js allows event-loop denial of service through indexed source-map section offsets",
+      "severity": "high",
+      "vulnerable_versions": ">=1.0.0 <1.2.2"
+    },
+    {
+      "package": "zod",
+      "id": 1243066,
+      "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "severity": "high",
+      "vulnerable_versions": "<4.6.6"
+    }
+  ]
+}

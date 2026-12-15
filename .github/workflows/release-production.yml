@@ -1,0 +1,160 @@
+name: Release production
+
+on:
+  workflow_run:
+    workflows: ["Verify"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+  statuses: write
+
+jobs:
+  release:
+    name: Controlled production release
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Confirm mandatory checks and current main SHA
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          MAIN_SHA=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          if [ "$MAIN_SHA" != "$SHA" ]; then
+            echo "::notice::Skipping release: $SHA is no longer main HEAD ($MAIN_SHA)"
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PASSED=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name == "Mandatory checks" and .conclusion == "success")] | length')
+          if [ "$PASSED" -lt 1 ]; then
+            echo "Mandatory checks are not successful for $SHA"
+            exit 1
+          fi
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
+          echo "Confirmed mandatory checks and main SHA $SHA"
+
+      - name: Install dependencies
+        if: steps.gate.outputs.proceed == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Stage production container build
+        id: stage
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bun scripts/release-vercel.ts stage
+
+      - name: Run controlled production migration
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          MIGRATION_METADATA_FILE: release-metadata/migration.json
+        run: bun scripts/migrate-production.ts deploy --out release-metadata/migration.json
+
+      - name: Verify production migration state
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: bun scripts/migrate-production.ts verify --out release-metadata/migration-verify.json
+
+      - name: Promote verified container to production
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: bun scripts/release-vercel.ts promote
+
+      - name: Verify production deployment
+        id: postdeploy
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED_DEPLOYMENT_ID: ${{ steps.stage.outputs.deployment_id }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: bun scripts/verify-production.ts
+
+      - name: Record release summary
+        if: always() && steps.gate.outputs.proceed == 'true' && steps.stage.outcome == 'success'
+        run: |
+          set -euo pipefail
+          if [ -f release-metadata/predeploy.json ]; then
+            bun scripts/release-vercel.ts summary
+          fi
+
+      - name: Upload release metadata
+        if: always() && steps.gate.outputs.proceed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata-${{ github.event.workflow_run.head_sha }}
+          path: release-metadata/
+          if-no-files-found: ignore
+
+      - name: Mark release successful
+        if: success() && steps.gate.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$REPO/statuses/$SHA" \
+            -f state=success \
+            -f context=production-release \
+            -f description="Production release verified" \
+            -f target_url="$RUN_URL"
+
+      - name: Mark release failed and alert
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$REPO/statuses/$SHA" \
+            -f state=failure \
+            -f context=production-release \
+            -f description="Production release failed" \
+            -f target_url="$RUN_URL"
+          if [ -n "$ALERT_WEBHOOK_URL" ]; then
+            PAYLOAD=$(jq -n --arg repo "$REPO" --arg sha "$SHA" --arg url "$RUN_URL" \
+              '{text: ("Production release failed for " + $repo + " " + $sha + " — " + $url)}')
+            curl -fsS -X POST "$ALERT_WEBHOOK_URL" -H "Content-Type: application/json" -d "$PAYLOAD" || true
+          fi
