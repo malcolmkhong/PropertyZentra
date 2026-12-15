@@ -38,9 +38,9 @@ bunx prisma generate
 
 Production deploy:
 
-- Vercel runs `npm run build`.
-- `scripts/build-with-migrations.ts` runs `prisma migrate deploy` only when
-  `VERCEL_ENV=production`.
+- Vercel runs `Dockerfile.vercel` through Container Runtime.
+- The image runs `scripts/build-with-migrations.ts`, which runs
+  `prisma migrate deploy` only when `VERCEL_ENV=production`.
 - Prisma uses `DIRECT_URL` from the schema `directUrl` for migrations.
 - Runtime code uses `DATABASE_URL` through the engine-less Prisma Postgres
   driver adapter. `DIRECT_URL` is never used by application queries.
@@ -120,7 +120,7 @@ bun run build
 bun run start
 ```
 
-The build output is a standalone server (`next.config.ts`: `output: "standalone"`). The packaged build script copies `public/` and `.next/static` into `.next/standalone`.
+The build output is a standalone server (`next.config.ts`: `output: "standalone"` when `BUILD_STANDALONE=1`). The packaged build script copies `public/` and `.next/static` into `.next/standalone`. `Dockerfile.vercel` uses this path to serve every route from one container image on port 80.
 
 Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
@@ -134,7 +134,7 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 
 ## Deployment
 
-Production deploys through the Vercel GitHub integration. Keep `main` deployable. Environment variable changes require a new deployment.
+Production deploys through the Vercel GitHub integration using `Dockerfile.vercel` (Container Runtime). One image serves all Next.js routes; do not restore native Next.js per-route Function deployment, because it stores hundreds of duplicate function outputs. Keep `main` deployable. Environment variable changes require a new deployment.
 
 Post-deploy checks:
 

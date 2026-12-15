@@ -106,7 +106,7 @@ Deleted Vercel deployments do not release storage immediately.
 So 10.43 GB after deleting six deployments is expected short-term behaviour.
 It is not proof that deletion failed.
 
-## Applied fix — 2026-12-15
+## Interim fix — Prisma bundle trim — 2026-12-15
 
 Prisma Client now uses `engineType = "client"` with `@prisma/adapter-pg` and the
 pooled `DATABASE_URL`. The shared database module no longer uses `DIRECT_URL` at
@@ -124,9 +124,36 @@ Verification after clean Prisma generation:
 - component and contract tests pass;
 - typecheck, lint, and production build pass.
 
-Deployed Function bundle size must be compared on the next Vercel deployment.
-The dashboard total will fall only after new deployments replace old stored
-function history.
+This reduced each stored function from about 101 MB to about 93 MB. It did not
+remove the source of the storage multiplier: 430 per-route outputs per native
+Vercel deployment.
+
+## Root fix — single container image — 2026-12-15
+
+Added `Dockerfile.vercel` and `.dockerignore`. Vercel Container Runtime builds
+one image that runs the Next.js standalone server on port 80. Every page and API
+route is served by that one process, so native Vercel no longer creates and
+stores hundreds of separate route Function outputs.
+
+The image reuses `scripts/build-with-migrations.ts`, so production migrations
+still run with `DIRECT_URL` during the Vercel production build. Runtime queries
+continue to use `DATABASE_URL` through the engine-less Prisma adapter.
+
+Local verification:
+
+- `BUILD_STANDALONE=1 bun scripts/build-with-migrations.ts` passed;
+- standalone payload: about 214 MB total;
+- standalone server started in about 550 ms;
+- `GET /api/auth/ok` returned `{"ok":true}`;
+- `GET /` returned HTTP 200;
+- `public` and `.next/static` were present in the standalone output.
+
+Next Vercel deployment must select the Container preset (`Dockerfile.vercel`)
+and prove this in deployment metadata: one container image instead of 430
+Function outputs. Vercel Container Runtime is Beta on all plans, so verify the
+first deployment in Preview before promoting to production. Existing historical
+Function storage remains subject to the retention and usage refresh described
+above.
 
 Sources consulted:
 - https://vercel.com/docs/deployment-storage
