@@ -27,22 +27,52 @@ When a task is completed here:
 
 | Phase | Status | Basis |
 |---|---|---|
-| Phase 0 — Contracts, consent, schema | done | Foundation contracts, consent and schema complete. |
-| Phase 0.5 — Cloudflare AI Gateway and model dashboard | done | R1 and R2 done; R12 environment wiring done. |
-| Phase 1 — Member home-search memory | mostly done | Core memory flow exists; no open tracker task for this phase. |
-| Phase 2 — Knowledge base and citations | mostly done | Core KB and citation flow exists; no open tracker task for this phase. |
-| Phase 3 — Chat summaries and context controls | mostly done | Core summaries and controls exist; no open tracker task for this phase. |
-| Phase 4 — Full admin data governance | done | R3, R4, R9 and archive restore governance done; R12 done. |
-| Phase 5 — Agent and agency memory | partial | R8 core scopes pass; UI badge/indicator pending. R6 cron deployed; production rollout and monitoring pending. |
-| Phase 6 — Owner intelligence and evaluation | partial | R9 dataset governance done; remaining evaluation work not tracked as complete. |
+| Phase 0 — Contracts, consent, schema | mostly done | Models, services, scope guards and consent rows exist; memory/feature-flag settings keys and non-mutating default-inactive test coverage are missing. |
+| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial | R1/R2 gaps found on 2026-12-16: production fail-open path with model overrides, catalogue does not drive runtime/killswitch, no custom-provider discovery or AES-256 key storage, dashboard lacks usage metrics. |
+| Phase 1 — Member home-search memory | partial | Backend memory lifecycle and account UI work; chat badge/save-notice/Undo/context memory tab/chat forget missing; automatic useful-turn proposal is only explicit "remember that" regex. |
+| Phase 2 — Knowledge base and citations | partial | KB search tool, role filter, source-list block and fail-soft exist; no FTS5, no seed doc imports, admin archive/rollback/stale review missing, citation date and KB-unavailable/context-tab UI missing. |
+| Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; summaries never replay into chat history, no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
+| Phase 4 — Full admin data governance | partial | Admin pages and guards exist; deletion fulfilment/relearning block missing, consent enforcement gaps, memory/audit/usage/consent retention jobs absent, admin search/export and cost metrics incomplete. |
+| Phase 5 — Agent and agency memory | partial | R8 core scope isolation passes; agency memory not wired into chat, org resolver is free-text agency match, admin sharing rules and agent/agency UI indicators missing. R6 cron rollout/monitoring pending. |
+| Phase 6 — Owner intelligence and evaluation | partial | R9 dataset governance passes (approval, aggregate export, cohort suppression under 20); owner analytics uses live table counts and `AnalyticsFact` aggregation/anonymization service/daily batch are not implemented. |
 | Phase 7 — R2 archive and restore workstream | done | R7 and R7b done: encrypted archive, restore, retention job and R2 media. Legal retention wording remains under R10. |
 
 ## Priority order
 
-1. Verify production cron tick after next production rollout; add alerting (R6).
-2. Finish agent/agency memory UI indicator and final checks (R8).
-3. Complete legal and policy final checks; confirm retention periods (R10).
-4. Keep the old plan as reference only (R11).
+1. Fix production Gateway fail-closed defect and finish model dashboard runtime wiring (R1, R2).
+2. Complete chat memory, KB and summary controls required by Phases 1–3.
+3. Close admin governance gaps: deletion fulfilment, consent propagation, retention jobs, cost metrics (R3, R4).
+4. Finish agent/agency memory sharing and UI indicators (R8).
+5. Verify production cron tick after next production rollout; add alerting (R6).
+6. Complete legal and policy final checks; confirm retention periods (R10).
+7. Keep the old plan as reference only (R11).
+
+## Phase audit findings (2026-12-16)
+
+- **Phase 0:** schema models, feature services, scope guards and admin guards exist. Gaps: no memory/feature-flag settings keys; default-inactive test coverage is not isolated from live DB rows.
+- **Phase 0.5:** Gateway helpers and dashboard exist, but production can fail open when a model override resets readiness; model catalogue does not drive runtime or killswitch; custom-provider discovery and AES-256 provider-key storage missing; dashboard lacks usage metrics. See R1/R2.
+- **Phase 1:** backend memory lifecycle, audit rows, consent gating and account page work (`home-search-memory` flow 6/6 on 2026-12-16). Gaps: chat memory badge, save/update notice with Undo, context-panel memory tab and chat forget control missing; useful-turn proposal only handles explicit "remember that" text; one flow assertion is weak.
+- **Phase 2:** KB tables, `knowledge_search` (`KB1`, not plan `K1`), role filter, source-list block and fail-soft exist. Gaps: no FTS5 (in-memory scoring), no BUSINESS-PLAN/AI_AGENTS/help imports, admin archive/rollback/stale review missing, citation date missing, no knowledge unavailable/context-tab UI.
+- **Phase 3:** summary storage/API/panel exist. Gaps: summaries are never replayed into chat history; admin summary inspection/audit missing; no context usage tab/token split/retrieval failure state; no context metadata in reply meta.
+- **Phase 4:** admin memory, consent, access-audit, analytics and cost pages plus guards exist. Gaps: admin search/pagination/export incomplete; deletion request only suspends user (no purge, active facts remain, relearning not blocked by tombstone); `AI_PROCESSING_INTERNAL`/`MODEL_TRAINING` consent not enforced; no memory/audit/usage/consent retention jobs; cost page missing messages/cached tokens/RM estimate/trend.
+- **Phase 5:** scope isolation flow 2/2 on 2026-12-16; gaps in org resolver (free-text agency), agency memory not in chat, no sharing permission/audit/admin UI, no agent memory UI indicators, missing member+agent non-merge test. See R8.
+- **Phase 6:** dataset governance flow 3/3 on 2026-12-16 (approval required, aggregate export, cohort suppression below 20). `src/features/owner-analytics/aggregate.ts` reads live table counts with warnings for missing sources; `AnalyticsFact` has no aggregation job, `AiDatasetSnapshot` covers evaluation snapshots, and no anonymization service or daily batch exists.
+- **Phase 7:** archive/retention/media integration tests pass on 2026-12-16; R7/R7b done. Legal retention/period wording remains under R10.
+- **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; retention periods and cross-border wording await confirmation.
+- **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` protects chat archives, but custom-provider keys remain plaintext (tracked under R2).
+
+### Verification run (2026-12-16)
+
+- `bun run test:components`: 507 pass, 12 skip, 0 fail.
+- `tests/phase0/foundation.test.ts`: 22 pass.
+- `tests/flows/account/home-search-memory.flow.test.tsx`: 6 pass.
+- `tests/flows/admin/model-dashboard.flow.test.ts`: 3 pass.
+- `tests/flows/admin/dataset-governance.flow.test.ts`: 3 pass.
+- `tests/flows/agent/memory-isolation.flow.test.ts`: 2 pass.
+- `tests/flows/admin/governance.flow.test.ts`: 7 pass.
+- `tests/flows/account/platform-features.flow.test.tsx`: 11 pass (with 60s timeout).
+- `tests/integration/storage/r2-archive.integration.test.ts`: 3 pass; `r2-archive-retention.integration.test.ts`: 5 pass (previous run); `r2-media.integration.test.ts`: 2 pass (recorded).
+- `tests/integration/jobs/job-registry.integration.test.ts`: 2 pass, 2 skipped (local `CRON_SECRET` empty).
 
 ## Environment key wiring map
 
@@ -64,18 +94,16 @@ When a task is completed here:
 
 ## R1 — Verify Cloudflare AI Gateway as sole production runtime
 
-Status: done  
-Verification: code audit on 2026-12-15 confirms production `aiRuntimeMode()` always returns `gateway`; `runAiCompletion()` applies `withGatewayBaseUrl()` in gateway mode; missing Gateway config fails through `describeAiSetupProblem()`; chat and automations both call `runAiCompletion()`.  
+Status: partial (production fail-closed defect found on 2026-12-16)  
+Verification: code audit 2026-12-16 confirms `aiRuntimeMode()` returns `gateway` in production, `withGatewayBaseUrl()` applies the Gateway URL, and dev-direct is limited to non-production. Defect: `runAiCompletion()` resets `config.ready = config.missing.length === 0` when `opts.model` is supplied, overriding the Gateway-config readiness check from `readAiConfig()`. Chat always passes a model override, so production can call a provider's own `baseUrl` when Gateway config is absent.  
 Priority: high  
 Reference: old plan Phase 0.5, §5.6
 
 ### Remaining
 
-- prove every production completion path uses Cloudflare AI Gateway;
-- confirm no direct provider call is possible in production;
-- confirm `AI_RUNTIME_MODE=dev-direct` cannot activate in production;
-- add runtime guard/log for missing Gateway config;
-- verify custom provider calls route through Gateway;
+- fix `runAiCompletion()` model-override readiness so production requires a configured Gateway base URL;
+- prove every production completion path uses Cloudflare AI Gateway (assistants, copilots, custom providers);
+- add a production-mode test for missing Gateway config + model override fails closed;
 - verify server-side provider keys never reach browser bundles.
 
 ### Acceptance
@@ -89,20 +117,18 @@ Reference: old plan Phase 0.5, §5.6
 
 ## R2 — Complete model dashboard controls
 
-Status: done  
-Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-15. Live sync and pricing metadata are present; remaining optional tag/timestamp refinements are non-blocking.  
+Status: partial  
+Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-16 for admin catalogue CRUD/auth, pricing and assignment fields. Audit found: assistant runtime does not read `AiModelCatalogue` defaults/enabled/assignedRoles, so dashboard changes do not affect runtime; `AiCustomProvider` is unused and custom-provider discovery is absent; provider API keys remain plaintext in settings rather than AES-256; dashboard has no token usage metrics or custom-provider sync status.  
 Priority: high  
 Reference: old plan §5.6.2, `/admin/ai/models`
 
 ### Remaining
 
-- verify live model sync from Cloudflare Workers AI;
-- verify custom provider sync from MiniMax;
-- verify pricing/source tags;
-- verify fast/strong/role model assignment updates runtime immediately; DONE: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-14. Admin can save enabled, roles, fast and strong flags; only one fast default remains active.
-- verify killswitch toggles; DONE through enabled flag in the same workflow test.
-- verify last-verified timestamps;
-- add real workflow test for changing a model without code change. DONE: same workflow test covers admin PATCH and GET through real server/DB.
+- wire catalogue `isEnabled`, fast/strong/role assignment and defaults into assistant runtime/model selection;
+- add custom-provider discovery (`src/lib/ai/discovery/custom-providers.ts`) and live MiniMax sync;
+- encrypt provider API tokens server-side with AES-256 and use `AiCustomProvider`;
+- add token usage metrics and custom-provider sync/status UI;
+- add runtime-behavior test proving a model change affects the next reply without code edit.
 
 ### Acceptance
 
@@ -115,20 +141,18 @@ Reference: old plan §5.6.2, `/admin/ai/models`
 
 ## R3 — Admin cost page
 
-Status: done  
+Status: partial  
 Completed: 2026-12-14  
-Verification: `tests/flows/admin/governance.flow.test.ts` covers admin/anonymous/member access and the cost payload used by the page.  
+Verification: `tests/flows/admin/governance.flow.test.ts` passed 7/7 on 2026-12-16 for admin/anonymous/member access and cost payload. Audit found `/admin/data/cost` exists and shows calls, tokens, provider-priced USD cost, unpriced calls, by-provider rows and recent rows; it lacks message count, cached-token aggregation, RM estimate, daily/monthly trend and model breakdown.  
 Priority: high  
 Reference: old plan §7.8
 
 ### Remaining
 
-- add `/admin/data/cost`;
-- show messages, tokens, cached tokens, RM estimate;
-- show provider/model breakdown;
-- show daily/monthly trend;
-- use existing analytics service for aggregation;
-- add nav entry and guard.
+- show message count, cached tokens and RM estimate;
+- show provider/model breakdown and daily/monthly trend;
+- decide cached-token storage/aggregation from `AiUsageLog.meta` or a column;
+- add export/filter coverage as needed.
 
 ### Acceptance
 
@@ -140,20 +164,17 @@ Reference: old plan §7.8
 
 ## R4 — Admin access audit page
 
-Status: done  
+Status: partial  
 Completed: 2026-12-14  
-Verification: `tests/flows/admin/governance.flow.test.ts` covers admin/anonymous/member access, merged audit sources and a real `AiMemoryEvent` row.  
+Verification: `tests/flows/admin/governance.flow.test.ts` passed 7/7 on 2026-12-16 for admin/anonymous/member access, merged audit sources and a real `AiMemoryEvent` row. Audit found page/API exist with actor/action filters, reason display and client-side CSV export; UI lacks date/scope filters, export is not server-side, and logic returns warnings when optional tables are absent.  
 Priority: high  
 Reference: old plan §7.6
 
 ### Remaining
 
-- add `/admin/data/access-audit`;
-- search by user, scope, action, date;
-- show reason-based memory detail access;
-- show KB/admin data access events;
-- export audit rows;
-- add admin guard.
+- add date and scope filters in the UI;
+- add server-side export coverage;
+- test empty/absent optional tables without leaking details.
 
 ### Acceptance
 
@@ -166,19 +187,15 @@ Reference: old plan §7.6
 ## R5 — Job registry and job handlers
 
 Status: done  
-Completed: 2026-12-14  
-Verification: `tests/integration/jobs/job-registry.integration.test.ts` covers anonymous auth rejection, wrong bearer rejection, unknown job dead-lettering and no duplicate execution.  
+Completed: 2026-12-14; verified 2026-12-16  
+Verification: `tests/integration/jobs/job-registry.integration.test.ts` passed 2/2 locally on 2026-12-16 for anonymous/wrong-bearer rejection; 2 authenticated tests skipped because local `CRON_SECRET` is empty. Source audit confirms registry empty except owner-approved `CHAT_ARCHIVE_RETENTION`, atomic claim guard, retry/dead-letter handling and recurring enqueue.
 Priority: high  
 Reference: `docs/CRON-JOB-DECISIONS.md`, old plan §10.6
 
 ### Remaining
 
-- create job handler registry;
-- register approved job handlers only;
-- make `/api/jobs/tick` call registry after claiming due jobs;
-- add completion, retry, failure, and dead-letter handling;
-- add idempotency checks;
-- add real workflow tests.
+- run authenticated tick cases locally/CI once `CRON_SECRET` is present;
+- keep adding only owner-approved handlers.
 
 ### Rules
 
@@ -271,20 +288,18 @@ Priority: high
 ## R8 — Agent and agency memory
 
 Status: partial  
-Verification: `tests/flows/agent/memory-isolation.flow.test.ts` passed 2/2 on 2026-12-15. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied. Remaining: optional UI badge/indicator.  
+Verification: `tests/flows/agent/memory-isolation.flow.test.ts` passed 2/2 on 2026-12-16. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied at the account API level. Audit found: `resolveChatMemoryScope()` never exposes `AGENCY_WORK`, org scope is a free-text `User.agency` match (no membership/org resolver), no explicit agency-sharing permission/audit model, no admin sharing rules UI, and no agent memory badge or agency-shared indicator.  
 Priority: medium-high  
 Reference: old plan Phase 5
 
 ### Remaining
 
-- add `AGENT_WORK` memory scope;
-- add `AGENCY_WORK` memory scope;
-- org scope resolver;
-- cross-agent deny-by-default;
-- agent memory proposal flow;
-- admin sharing rules;
-- agent UI badge and agency-shared indicator;
-- tests for same human with member + agent roles.
+- replace free-text agency matching with an org/agency membership resolver;
+- expose agency-shared memory in agent chat scope with explicit permission and audit;
+- add agent memory proposal flow UI and tests;
+- add admin sharing rules UI;
+- add agent memory badge and agency-shared indicator;
+- test same human with member + agent roles never merge.
 
 ### Acceptance
 
@@ -297,8 +312,8 @@ Reference: old plan Phase 5
 ## R9 — Dataset snapshots and evaluation governance
 
 Status: done  
-Completed: 2026-12-15  
-Verification: `tests/flows/admin/dataset-governance.flow.test.ts` passed 3/3 on 2026-12-15. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.  
+Completed: 2026-12-15; verified 2026-12-16  
+Verification: `tests/flows/admin/dataset-governance.flow.test.ts` passed 3/3 on 2026-12-16. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.
 Priority: medium  
 Reference: old plan Phase 6, §8.3
 
