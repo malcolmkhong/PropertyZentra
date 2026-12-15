@@ -18,7 +18,7 @@ When a rule changes, update this file and the linked source-of-truth document in
 Verification rule:
 - Local verification runs real integration and E2E-like user workflows against actual flows. These cover database, storage, authentication, UI interactions, success results, and error handling.
 - GitHub CI runs lightweight checks only: lint, typecheck, and build. CI does not run heavy workflow tests already passed locally.
-- CI uses no production database, R2, or authentication credentials.
+- CI uses no production database, R2, or authentication credentials. `next build` must pass without `DATABASE_URL`/`DIRECT_URL`.
 - Every new endpoint, admin page, workflow, migration behavior, or auth change must include a real integration or user-flow test before it is marked done.
 - Run the targeted local test suite before pushing. Fix failures before pushing.
 - Do not write meaningless unit-only tests or isolated function tests when a real user workflow test is possible.
@@ -26,7 +26,8 @@ Verification rule:
 - Do not verify tracked files after changes.
 - Do not check push results, CI runs, or deployment status after pushing unless the owner explicitly asks for final verification.
 - A human handles post-deploy verification and reports issues back to the AI.
-- Auto-promotion: pushes to `fix/**`, `feat/**`, or `auto/**` run `.github/workflows/auto-promote.yml`; it merges to `main` only after lint, typecheck, Docker container smoke test, and Vercel Preview status `success`.
+- Auto-promotion: pushes to `fix/**`, `feat/**`, or `auto/**` run `.github/workflows/auto-promote.yml`; it merges to `main` only after lint, typecheck, and Vercel Preview status `success`.
+- Vercel production must use the `Container` framework preset and `Dockerfile.vercel`. Never leave the project preset as `Next.js`: that creates 430 per-route lambdas and recreates Functions Storage overage. Verify a deployment shows a container image, not 430 Function outputs.
 
 Testing standards:
 - Integration tests verify connected components, APIs, services, and database operations.

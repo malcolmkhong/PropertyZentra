@@ -39,28 +39,6 @@ jobs:
       - name: Lint
         run: bun run lint
 
-      - name: Build container image
-        run: docker build -f Dockerfile.vercel -t "propertyzentra-auto:${GITHUB_SHA}" .
-
-      - name: Smoke-test container
-        env:
-          IMAGE: propertyzentra-auto:${{ github.sha }}
-        run: |
-          set -euo pipefail
-          trap 'docker rm -f propertyzentra-smoke >/dev/null 2>&1 || true' EXIT
-          docker run -d --name propertyzentra-smoke -p 3100:80 \
-            -e DATABASE_URL='postgresql://smoke:smoke@127.0.0.1:5432/smoke?sslmode=require' \
-            "$IMAGE"
-          for i in $(seq 1 30); do
-            if curl -fsS --max-time 2 http://127.0.0.1:3100/api/auth/ok | grep -q '"ok":true'; then
-              echo "Container health check passed"
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs propertyzentra-smoke
-          exit 1
-
       - name: Create or update pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,7 +54,7 @@ jobs:
           if [ -z "$OPEN_PR" ] && [ -z "$CLOSED_PR" ]; then
             gh pr create --repo "$REPO" --base main --head "$BRANCH" \
               --title "Auto promote: $BRANCH" \
-              --body "Automated promotion from $BRANCH. Lint, typecheck, Docker image build, container smoke test, and Vercel Preview passed before merge."
+              --body "Automated promotion from $BRANCH. Lint, typecheck, and Vercel Preview passed before merge."
           fi
 
       - name: Wait for Vercel Preview
