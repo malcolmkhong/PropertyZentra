@@ -202,17 +202,23 @@ Reference: `docs/CRON-JOB-DECISIONS.md`, old plan §10.6
 
 ## R6 — Cloudflare Cron schedule
 
-Status: blocked  
+Status: partial (Worker deployed, schedule active, secret set, CI deploy added; production env rollout and monitoring pending)  
+Completed: 2026-12-16  
+Verification: Worker `propertyzentra-cron-tick` deployed with schedule `0 19 * * *` (03:00 Malaysia); Worker secret `CRON_SECRET` listed; same secret added to Vercel Production; `.github/workflows/deploy-cron-worker.yml` added for Worker deploys. End-to-end scheduled call still requires the next Vercel Production deployment to pick up `CRON_SECRET`.  
 Priority: medium  
 Reference: `docs/CRON-JOB-DECISIONS.md`
 
-Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission. Worker source and config exist at `workers/cron-tick`; schedule is set to daily `0 19 * * *` (03:00 Malaysia) for approved `CHAT_ARCHIVE_RETENTION` and deploys once the Cloudflare token has Workers Scripts deploy/secret permission.
+### Completed
+
+- Cloudflare Worker/Cron caller source and deployment;
+- schedule `0 19 * * *` (03:00 Malaysia) for approved `CHAT_ARCHIVE_RETENTION`;
+- Worker secret `CRON_SECRET` and Vercel Production env;
+- automatic Worker deploy workflow on `main` changes under `workers/cron-tick/**`.
 
 ### Remaining
 
-- deploy Cloudflare Worker/Cron caller;
-- store `CRON_SECRET` in Cloudflare;
-- add monitoring/logging.
+- verify production tick auth succeeds after next production rollout;
+- add alerting/monitoring beyond Worker console errors.
 
 ### Acceptance
 
