@@ -34,8 +34,8 @@ When a task is completed here:
 | Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; summaries never replay into chat history, no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
 | Phase 4 — Full admin data governance | partial | Admin pages and guards exist; deletion fulfilment/relearning block missing, consent enforcement gaps, memory/audit/usage/consent retention jobs absent, admin search/export and cost metrics incomplete. |
 | Phase 5 — Agent and agency memory | partial | R8 core scope isolation passes; agency memory not wired into chat, org resolver is free-text agency match, admin sharing rules and agent/agency UI indicators missing. R6 cron rollout/monitoring pending. |
-| Phase 6 — Owner intelligence and evaluation | partial | R9 dataset governance passes (approval, aggregate export, cohort suppression under 20); owner analytics uses live table counts and `AnalyticsFact` aggregation/anonymization service/daily batch are not implemented. |
-| Phase 7 — R2 archive and restore workstream | done | R7 and R7b done: encrypted archive, restore, retention job and R2 media. Legal retention wording remains under R10. |
+| Phase 6 — Owner intelligence and evaluation | partial | Dataset governance passes basic flow but export has no audit trail/exported basis; `AnalyticsFact` has no aggregation job, anonymization service/daily batch missing, owner dashboard cohorts are not suppressed. |
+| Phase 7 — R2 archive and restore workstream | partial | Archive, restore, retention and R2 media tests pass; policy/config gaps remain: MEMBER chats are archived to R2 despite plan §3.3 saying local delete only, tenant is user id not agency, single global key, hardcoded 90-day cutoff, no media delete/orphan cleanup. Legal retention wording remains under R10. |
 
 ## Priority order
 
@@ -56,10 +56,10 @@ When a task is completed here:
 - **Phase 3:** summary storage/API/panel exist. Gaps: summaries are never replayed into chat history; admin summary inspection/audit missing; no context usage tab/token split/retrieval failure state; no context metadata in reply meta.
 - **Phase 4:** admin memory, consent, access-audit, analytics and cost pages plus guards exist. Gaps: admin search/pagination/export incomplete; deletion request only suspends user (no purge, active facts remain, relearning not blocked by tombstone); `AI_PROCESSING_INTERNAL`/`MODEL_TRAINING` consent not enforced; no memory/audit/usage/consent retention jobs; cost page missing messages/cached tokens/RM estimate/trend.
 - **Phase 5:** scope isolation flow 2/2 on 2026-12-16; gaps in org resolver (free-text agency), agency memory not in chat, no sharing permission/audit/admin UI, no agent memory UI indicators, missing member+agent non-merge test. See R8.
-- **Phase 6:** dataset governance flow 3/3 on 2026-12-16 (approval required, aggregate export, cohort suppression below 20). `src/features/owner-analytics/aggregate.ts` reads live table counts with warnings for missing sources; `AnalyticsFact` has no aggregation job, `AiDatasetSnapshot` covers evaluation snapshots, and no anonymization service or daily batch exists.
-- **Phase 7:** archive/retention/media integration tests pass on 2026-12-16; R7/R7b done. Legal retention/period wording remains under R10.
-- **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; retention periods and cross-border wording await confirmation.
-- **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` protects chat archives, but custom-provider keys remain plaintext (tracked under R2).
+- **Phase 6:** dataset governance flow 3/3 on 2026-12-16 (approval required, aggregate export, cohort suppression below 20; test does not assert a small cohort was actually suppressed). Gaps: `AnalyticsFact` has no reader/writer/aggregation job; `src/features/owner-analytics/aggregate.ts` live-queries tables and returns unsuppressed cohorts; no anonymization service or 7-day analytics copy cleanup; dataset export lacks audit trail, omits basis/approver/expiry, recomputes live data, same admin can create+approve, expiry optional/no default 30-day cleanup.
+- **Phase 7:** archive/retention/media tests pass on 2026-12-16. Policy/config gaps: plan §3.3 says MEMBER chats are local 90-day deletion with no cloud backup, but `archiveRoleForAssistant` archives MEMBER/INVESTOR to R2; tenant is user id not agency; one global encryption key; no gzip; 90-day cutoff hardcoded not in `Setting`; admin-only restore; no archive expiry/account-deletion cleanup; media has no delete/orphan cleanup and Preview bucket separation is doc-only. `test:integration` script omits retention/media tests.
+- **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; legal pages are not published in app and consent UI shows raw keys. Privacy policy mismatches code: says analysis copies cleaned within 7 days (no such job), omits 90-day R2 archive retention, and `MODEL_TRAINING` allows provider training while v1 plan says no training. Consent history/expiry claims also incomplete.
+- **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` protects chat archives only. `.env.example`/`DEPLOYMENT.md` previously claimed custom-provider encryption; corrected to archive-only, custom-provider key encryption remains under R2. Vercel/Cloudflare deployment state cannot be verified from repo; no code guard stops Preview using production R2 bucket.
 
 ### Verification run (2026-12-16)
 
@@ -244,9 +244,9 @@ Reference: `docs/CRON-JOB-DECISIONS.md`
 
 ## R7 — R2 archive and restore
 
-Status: done  
+Status: partial (encrypted archive/restore/retention tests pass; retention policy and config gaps found on 2026-12-16)  
 Completed: 2026-12-15; upgraded 2026-12-16  
-Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 3/3 on 2026-12-16 with real encrypted R2 upload, re-archive checksum update, verified restore and cleanup. `tests/flows/admin/governance.flow.test.ts` passed 6/6 including admin archive list/restore API and audit logging. `tests/integration/storage/r2-archive-retention.integration.test.ts` covers approved archive-before-delete retention, role mapping, idempotency, failure preservation and recurring enqueue.  
+Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 3/3 on 2026-12-16 with real encrypted R2 upload, re-archive checksum update, verified restore and cleanup. `tests/flows/admin/governance.flow.test.ts` passed 7/7 on 2026-12-16 including admin archive list/restore API and audit logging. `tests/integration/storage/r2-archive-retention.integration.test.ts` passed 5/5 on 2026-12-16 covering approved archive-before-delete retention, role mapping, idempotency, failure preservation and recurring enqueue.  
 Priority: high  
 Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src/lib/storage/r2.ts`
 
@@ -261,7 +261,11 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src
 
 ### Remaining
 
-- None in R7; legal retention period confirmation stays in R10.
+- decide MEMBER-chat cloud archive policy: old plan §3.3 says member chats local 90-day delete only, while current approved cron archives MEMBER/INVESTOR chats to R2; document/legal confirmation needed;
+- use agency/tenant identity rather than user id in archive keys/metadata where required;
+- move 90-day cutoff and archive retention controls to `Setting`; add gzip/configurable tenant key if required;
+- add authorized agent/investor restore/search path and archive expiry/account-deletion cleanup;
+- add integration test script entries for retention and media tests.
 
 ### Acceptance
 
@@ -274,9 +278,10 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src
 
 ## R7b — R2 media uploads
 
-Status: done  
+Status: done (minor hardening gaps recorded)  
 Completed: 2026-12-16  
 Verification: `tests/integration/storage/r2-media.integration.test.ts` passed 2/2 on 2026-12-16 using real R2 upload, listing, public `/api/media` delivery, and safe file-name rejection.  
+Residual hardening: add media delete/orphan cleanup API; enforce separate Preview bucket/prefix in code (currently documentation-only); include media test in `test:integration`.
 Priority: high
 
 - Runtime media uploads (admin hero, agent listing photos, AI `media_upload`) store under R2 prefix `media/` and return `/api/media/<fileName>` URLs with immutable caching.
@@ -311,21 +316,19 @@ Reference: old plan Phase 5
 
 ## R9 — Dataset snapshots and evaluation governance
 
-Status: done  
+Status: partial (basic flow passes; audit/governance gaps found on 2026-12-16)  
 Completed: 2026-12-15; verified 2026-12-16  
-Verification: `tests/flows/admin/dataset-governance.flow.test.ts` passed 3/3 on 2026-12-16. Covers admin-only access, draft export refusal, approval, aggregate export, cohort suppression and exported/approved metadata.
+Verification: `tests/flows/admin/dataset-governance.flow.test.ts` passed 3/3 on 2026-12-16. Covers admin-only access, draft export refusal, approval, aggregate export, cohort filter and exported/approved metadata. Audit gaps: no audit trail for create/approve/export/delete; export omits basis/approver/expiry and recomputes live data; `sourceCriteria`/`filePath` unused; same admin can create and approve; expiry optional with no default 30-day or cleanup job; test does not assert a cohort below 20 was suppressed; `AnalyticsFact` and anonymization service are not implemented.
 Priority: medium  
 Reference: old plan Phase 6, §8.3
 
 ### Remaining
 
-- add admin dataset snapshot page;
-- evaluation dataset creation workflow;
-- legal basis and expiry fields visible;
-- owner approval before export;
-- cohort suppression under 20;
-- anonymization checks;
-- no training on user data in v1.
+- add audit trail and exported metadata (basis, approver, expiry);
+- enforce owner approval separation and default expiry/cleanup;
+- store snapshot export payload or apply `sourceCriteria`;
+- implement `AnalyticsFact` aggregation/daily batch and anonymization service;
+- add test proving a below-20 cohort is actually suppressed.
 
 ### Acceptance
 
@@ -347,9 +350,10 @@ Reference: old plan §9, `docs/legal/`
 - final check for member terms;
 - final check for agent terms;
 - final check for AI consent text;
-- confirm retention periods;
-- confirm cross-border AI wording;
-- publish final version and remove draft footer.
+- confirm retention periods and reconcile with code (7-day analytics copy cleanup missing; 90-day R2 archive of MEMBER chats undocumented; multi-year investor/agent hold and tenant key policy; consent history/expiry);
+- confirm cross-border AI wording and `MODEL_TRAINING` scope (plan v1 says evaluation only, no training);
+- publish legal pages in app and replace raw consent keys in UI with approved wording;
+- remove draft footers after lawyer confirmation.
 
 ### Acceptance
 
@@ -376,9 +380,9 @@ Reference: old plan file
 
 ## R12 — Environment key wiring and canonical source
 
-Status: done  
-Completed: 2026-12-15  
-Verification: `.env.example` and `DEPLOYMENT.md` now mark canonical sources. `PROVIDER_KEY_ENCRYPTION_SECRET` is wired into encrypted archive, `R2_*` are used by the archive service, `MAP_PROVIDER_API_KEY` is a server fallback, Cloudflare Gateway discovery keys are wired, Turnstile and default-model env keys are documented as inactive because DB/settings are canonical.  
+Status: done (docs corrected 2026-12-16; custom-provider encryption gap tracked in R2)  
+Completed: 2026-12-15; verified 2026-12-16  
+Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVIDER_KEY_ENCRYPTION_SECRET` is wired into encrypted chat archives only; `R2_*` are used by the archive/media storage boundary; `MAP_PROVIDER_API_KEY` is a server fallback; Cloudflare Gateway discovery keys are wired; Turnstile and default-model env keys are inactive because DB/settings are canonical. Custom-provider keys remain plaintext (R2). Deployment state of Vercel/Cloudflare env cannot be verified from repo.  
 
 ### Related phases
 
