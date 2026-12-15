@@ -2,6 +2,7 @@
  * Background scheduler — every 60 seconds: runs due SCHEDULE workflows,
  * publishes blog posts whose scheduled time has passed and sends the new-match
  * notifications of listings that became ACTIVE (services/new-match-queue.ts).
+ * Chat archive retention runs from the approved job ledger, not here.
  * Started from instrumentation.ts (Node runtime only).
  */
 import { db } from "@/lib/core/db";
@@ -79,17 +80,9 @@ export function startScheduler() {
           })
           .catch(() => {});
       }
-      // 90-day chat retention: purge old messages + empty sessions daily (every 1440 ticks)
-      if (ticks % 1440 === 7) {
-        const cutoff = new Date(Date.now() - 90 * 24 * 3600 * 1000);
-        try {
-          const oldSessions = await db.chatSession.findMany({ where: { lastMessageAt: { lt: cutoff } }, select: { id: true } });
-          await db.chatMessage.deleteMany({ where: { sessionId: { in: oldSessions.map((s) => s.id) } } });
-          await db.chatSession.deleteMany({ where: { id: { in: oldSessions.map((s) => s.id) } } });
-        } catch {
-          // retention is best-effort
-        }
-      }
+      // 90-day chat retention runs through the approved CHAT_ARCHIVE_RETENTION
+      // job (Cloudflare Cron -> /api/jobs/tick) so source rows are deleted
+      // only after a verified encrypted R2 archive exists.
       // TomTom map caches: drop expired shared rows hourly (every 60 ticks).
       // Traffic observations are intentionally kept for business insight.
       if (ticks % 60 === 13) {

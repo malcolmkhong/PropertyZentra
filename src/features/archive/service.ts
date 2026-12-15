@@ -122,7 +122,7 @@ export async function archiveChatSession(input: {
   return { archiveId: stored.id, objectKey, checksum };
 }
 
-export async function restoreChatArchive(archiveId: string) {
+export async function verifyChatArchive(archiveId: string) {
   const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
   if (!row || row.status !== "ACTIVE") throw new Error("Archive not found or inactive");
   assertArchiveConfigured();
@@ -132,7 +132,15 @@ export async function restoreChatArchive(archiveId: string) {
   const decrypted = decrypt(Buffer.from(object.body).toString("utf8"));
   const checksum = createHash("sha256").update(decrypted).digest("hex");
   if (checksum !== row.checksum) throw new Error("Archive checksum mismatch");
+  const payload = JSON.parse(decrypted) as ReturnType<typeof chatArchiveEnvelope>;
+  if (payload.sessionId !== row.sessionId || payload.tenantId !== row.tenantId || payload.role !== row.role) {
+    throw new Error("Archive envelope does not match ChatArchive metadata");
+  }
+  return { row, payload };
+}
 
+export async function restoreChatArchive(archiveId: string) {
+  const { row, payload } = await verifyChatArchive(archiveId);
   await db.chatArchive.update({ where: { id: row.id }, data: { restoredAt: new Date() } });
-  return JSON.parse(decrypted) as ReturnType<typeof chatArchiveEnvelope>;
+  return payload;
 }

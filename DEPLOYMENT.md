@@ -140,7 +140,7 @@ GitHub is the source of truth.
 
 ## Cloudflare
 
-No Cloudflare Worker source exists in this repository. R2 and AI Gateway are configuration/services, not app deployment targets. No Worker GitHub deploy was added because there is nothing to deploy. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
+Cloudflare Worker source exists at `workers/cron-tick` for the daily `/api/jobs/tick` caller with schedule `0 19 * * *` (03:00 Malaysia). It carries no business logic and requires the `CRON_SECRET` secret. No Worker GitHub deploy exists yet because the Cloudflare API token lacks Workers Scripts deploy/secret permission. R2 and AI Gateway are configuration/services, not app deployment targets. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
 
 ## Better Auth
 
@@ -191,7 +191,7 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 ## Operations
 
 - **Scheduler**: the automation scheduler starts automatically in the Node runtime via the app server.
-- **Retention job**: `POST /api/jobs/tick` requires `Authorization: {{SECRET_xhb4sjbo}}`.
+- **Retention job**: `POST /api/jobs/tick` requires `Authorization: {{SECRET_xhb4sjbo}}`. It enqueues approved daily recurring rows and runs due `AiJobLedger` jobs. Approved `CHAT_ARCHIVE_RETENTION` archives and verifies member/agent chat sessions older than 90 days in R2 before deleting source rows; Cloudflare Cron `workers/cron-tick` schedule is daily `0 19 * * *` (03:00 Malaysia).
 - **Cron decisions**: new scheduled work follows `docs/CRON-JOB-DECISIONS.md`. Owner approval is required before adding a cron job.
 - **AI Gateway**: production calls use Cloudflare AI Gateway. `AI_RUNTIME_MODE=dev-direct` is ignored in production.
 - **Model catalogue**: discovery and pricing sync write to `AiModelCatalogue`. Admin manages models at `/admin/ai/models`.

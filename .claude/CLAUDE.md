@@ -65,6 +65,9 @@ the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 3. **Cron decision system** — every new feature must be evaluated for scheduled execution.
    The AI decides whether cron is needed, presents a recommendation, and waits for owner approval
    before implementation. Rules and approval format: `docs/CRON-JOB-DECISIONS.md`.
+   Approved job: `CHAT_ARCHIVE_RETENTION` runs daily at 03:00 Malaysia through Cloudflare Cron →
+   `POST /api/jobs/tick` → `AiJobLedger` → `src/features/jobs/registry.ts` → `src/features/archive/retention.ts`.
+   It archives and verifies member/agent chat sessions older than 90 days in R2 before deleting source rows.
 
 ## AI assistants (chat dock)
 
