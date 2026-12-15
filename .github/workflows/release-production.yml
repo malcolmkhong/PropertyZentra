@@ -5,6 +5,16 @@ on:
     workflows: ["Verify"]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Main commit SHA to release"
+        required: true
+        type: string
+      verified_sha:
+        description: "Commit SHA that passed mandatory checks"
+        required: true
+        type: string
 
 concurrency:
   group: production-release
@@ -19,16 +29,17 @@ jobs:
   release:
     name: Controlled production release
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+      github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
       - name: Checkout exact release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - name: Setup Bun
@@ -41,23 +52,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_VERIFIED_SHA: ${{ inputs.verified_sha }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            SHA="$INPUT_SHA"
+            VERIFIED_SHA="$INPUT_VERIFIED_SHA"
+            REQUIRED_CHECK="Verify, preview, merge"
+            CHECK_SHA="$VERIFIED_SHA"
+          else
+            SHA="$WORKFLOW_RUN_SHA"
+            VERIFIED_SHA="$WORKFLOW_RUN_SHA"
+            REQUIRED_CHECK="Mandatory checks"
+            CHECK_SHA="$SHA"
+          fi
           MAIN_SHA=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
           if [ "$MAIN_SHA" != "$SHA" ]; then
             echo "::notice::Skipping release: $SHA is no longer main HEAD ($MAIN_SHA)"
             echo "proceed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          PASSED=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name == "Mandatory checks" and .conclusion == "success")] | length')
+          if [ "$VERIFIED_SHA" != "$SHA" ]; then
+            RELEASE_TREE=$(git rev-parse "${SHA}^{tree}")
+            VERIFIED_TREE=$(git rev-parse "${VERIFIED_SHA}^{tree}")
+            if [ "$RELEASE_TREE" != "$VERIFIED_TREE" ]; then
+              echo "Release commit tree $RELEASE_TREE differs from verified tree $VERIFIED_TREE"
+              exit 1
+            fi
+          fi
+          PASSED=$(gh api "repos/$REPO/commits/$CHECK_SHA/check-runs?per_page=100" \
+            | jq --arg name "$REQUIRED_CHECK" '[.check_runs[] | select(.name == $name and .conclusion == "success")] | length')
           if [ "$PASSED" -lt 1 ]; then
-            echo "Mandatory checks are not successful for $SHA"
+            echo "Required check '$REQUIRED_CHECK' is not successful for $CHECK_SHA"
             exit 1
           fi
           echo "proceed=true" >> "$GITHUB_OUTPUT"
-          echo "Confirmed mandatory checks and main SHA $SHA"
+          echo "release_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "verified_sha=$VERIFIED_SHA" >> "$GITHUB_OUTPUT"
+          echo "Confirmed '$REQUIRED_CHECK' for $CHECK_SHA and main SHA $SHA"
 
       - name: Install dependencies
         if: steps.gate.outputs.proceed == 'true'
@@ -71,7 +106,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_SHA: ${{ steps.gate.outputs.release_sha }}
         run: bun scripts/release-vercel.ts stage
 
       - name: Run controlled production migration
@@ -100,7 +135,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true'
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED_SHA: ${{ steps.gate.outputs.release_sha }}
           EXPECTED_DEPLOYMENT_ID: ${{ steps.stage.outputs.deployment_id }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
@@ -119,7 +154,7 @@ jobs:
         if: always() && steps.gate.outputs.proceed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: release-metadata-${{ github.event.workflow_run.head_sha }}
+          name: release-metadata-${{ steps.gate.outputs.release_sha }}
           path: release-metadata/
           if-no-files-found: ignore
 
@@ -128,7 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ steps.gate.outputs.release_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -143,7 +178,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ steps.gate.outputs.release_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
