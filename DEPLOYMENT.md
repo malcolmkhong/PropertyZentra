@@ -22,7 +22,7 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `AI_RUNTIME_MODE` | no | Local override only. Production always uses Gateway. Set `dev-direct` for MiniMax dev fallback. |
 | `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
 | `R2_*` | yes for archive/media | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
-| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives and custom provider keys. Server-only. |
+| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives only. Custom-provider key encryption is not implemented yet. Server-only. |
 | `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
 
 ## Production release architecture
