@@ -206,15 +206,13 @@ Status: blocked
 Priority: medium  
 Reference: `docs/CRON-JOB-DECISIONS.md`
 
-Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission. Worker source and config exist at `workers/cron-tick`; no job is registered until owner approval per job.
+Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission. Worker source and config exist at `workers/cron-tick`; schedule is set to daily `0 19 * * *` (03:00 Malaysia) for approved `CHAT_ARCHIVE_RETENTION` and deploys once the Cloudflare token has Workers Scripts deploy/secret permission.
 
 ### Remaining
 
-- implement Cloudflare Worker/Cron caller;
-- set schedule;
-- store `CRON_SECRET` in Cloudflare and Vercel;
-- add monitoring/logging;
-- deploy only after at least one real handler exists.
+- deploy Cloudflare Worker/Cron caller;
+- store `CRON_SECRET` in Cloudflare;
+- add monitoring/logging.
 
 ### Acceptance
 
@@ -227,9 +225,9 @@ Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission.
 
 ## R7 — R2 archive and restore
 
-Status: partial (core storage and admin restore complete; automatic retention job pending owner cron approval)  
+Status: done  
 Completed: 2026-12-15; upgraded 2026-12-16  
-Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 3/3 on 2026-12-16 with real encrypted R2 upload, re-archive checksum update, verified restore and cleanup. `tests/flows/admin/governance.flow.test.ts` passed 6/6 including admin archive list/restore API and audit logging.  
+Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 3/3 on 2026-12-16 with real encrypted R2 upload, re-archive checksum update, verified restore and cleanup. `tests/flows/admin/governance.flow.test.ts` passed 6/6 including admin archive list/restore API and audit logging. `tests/integration/storage/r2-archive-retention.integration.test.ts` covers approved archive-before-delete retention, role mapping, idempotency, failure preservation and recurring enqueue.  
 Priority: high  
 Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src/lib/storage/r2.ts`
 
@@ -239,14 +237,12 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src
 - real R2 upload with encryption before upload;
 - object key and checksum/byte metadata stored in `ChatArchive`; re-archive updates checksum and byte length;
 - admin-only archive list and checksum-verified restore at `/admin/data/archive` and `/api/admin/data/archive`, with audit logging;
-- restore flow verifies checksum before returning content.
+- restore flow verifies checksum before returning content;
+- approved `CHAT_ARCHIVE_RETENTION` cron handler archives/verifies before deleting source rows, retries safely and keeps source on failure.
 
 ### Remaining
 
-- archive-before-delete scheduled retention job (requires owner approval under `docs/CRON-JOB-DECISIONS.md`);
-- retry job for failed archive uploads;
-- legal retention mapping;
-- delete source chat rows only after verified archive exists.
+- legal retention mapping.
 
 ### Acceptance
 

@@ -2,6 +2,6 @@ name = "propertyzentra-cron-tick"
 main = "index.ts"
 compatibility_date = "2026-12-15"
 
-# Daily at 18:00 UTC = 02:00 Malaysia time.
+# Daily at 19:00 UTC = 03:00 Malaysia time (approved CHAT_ARCHIVE_RETENTION schedule).
 [triggers]
-crons = ["0 18 * * *"]
+crons = ["0 19 * * *"]

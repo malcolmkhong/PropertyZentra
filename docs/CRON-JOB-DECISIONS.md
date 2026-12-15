@@ -199,8 +199,58 @@ Adding a new scheduled job must not require rewriting the cron trigger.
 
 ## Current status
 
-This file defines the decision process only.
+Approved cron jobs are listed below.
 
-Approved cron jobs are listed below when the owner approves them.
+### CHAT_ARCHIVE_RETENTION
 
-No cron jobs are approved in this file yet.
+Status: enabled
+
+Feature:
+- 90-day chat archive retention for member and agent chat sessions
+
+Owner:
+- `src/features/archive/`
+
+Run:
+- frequency: daily
+- timezone: Asia/Kuala_Lumpur
+- time: 03:00
+
+Purpose:
+- Find member and agent chat sessions older than 90 days.
+- Archive each session encrypted to R2 per role and checksum-verify the `ChatArchive` row.
+- Delete source messages, summary and session only after the archive verifies.
+
+Why cron:
+- Retention must run without a user session and after 90 days of inactivity.
+
+Payload:
+- Optional `{ cutoffDays?: number, batchSize?: number }`; defaults 90 days and 50 sessions per run.
+
+Idempotency:
+- One `AiJobLedger` row per `CHAT_ARCHIVE_RETENTION:<Malaysia date>` scope.
+- Re-running archives the same session key idempotently and deletes only source rows still present.
+- A session whose archive fails remains in the source tables and is retried.
+
+Retry:
+- `runDueJobs` retries failed handlers up to 3 attempts with 60s × attempt delay capped at 15 minutes.
+
+Failure:
+- After 3 attempts the ledger row becomes `DEAD_LETTER`; source rows remain and the failure logs `SystemLog` `archive-retention` `archive_failed`.
+
+Data:
+- `ChatSession`, `ChatMessage`, `ChatBlock`, `AiChatSummary`, `ChatArchive`, `AiJobLedger`, `SystemLog`.
+
+External:
+- Cloudflare R2.
+
+Privacy:
+- medium — encrypted PDPA chat archive; source deletion begins only after checksum verification.
+
+Approved by:
+- owner
+
+Approved on:
+- 2026-12-16
+
+No other cron jobs are approved.
