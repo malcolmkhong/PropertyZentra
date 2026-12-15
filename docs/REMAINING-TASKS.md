@@ -1,7 +1,7 @@
 # Remaining Tasks Tracker
 
 Status: active tracker  
-Last audited: 2026-12-14  
+Last audited: 2026-12-16  
 Project: PropertyZentra
 
 ## Purpose
@@ -25,44 +25,40 @@ When a task is completed here:
 
 ## Audit summary
 
-| Phase | Status |
-|---|---|
-| Phase 0 — Contracts, consent, schema | done |
-| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial |
-| Phase 1 — Member home-search memory | mostly done |
-| Phase 2 — Knowledge base and citations | mostly done |
-| Phase 3 — Chat summaries and context controls | mostly done |
-| Phase 4 — Full admin data governance | mostly done |
-| Phase 5 — Agent and agency memory | not started |
-| Phase 6 — Owner intelligence and evaluation | partial |
-| Phase 7 — R2 archive and restore workstream | not started |
+| Phase | Status | Basis |
+|---|---|---|
+| Phase 0 — Contracts, consent, schema | done | Foundation contracts, consent and schema complete. |
+| Phase 0.5 — Cloudflare AI Gateway and model dashboard | done | R1 and R2 done; R12 environment wiring done. |
+| Phase 1 — Member home-search memory | mostly done | Core memory flow exists; no open tracker task for this phase. |
+| Phase 2 — Knowledge base and citations | mostly done | Core KB and citation flow exists; no open tracker task for this phase. |
+| Phase 3 — Chat summaries and context controls | mostly done | Core summaries and controls exist; no open tracker task for this phase. |
+| Phase 4 — Full admin data governance | done | R3, R4, R9 and archive restore governance done; R12 done. |
+| Phase 5 — Agent and agency memory | partial | R8 core scopes pass; UI badge/indicator pending. R6 cron deployed; production rollout and monitoring pending. |
+| Phase 6 — Owner intelligence and evaluation | partial | R9 dataset governance done; remaining evaluation work not tracked as complete. |
+| Phase 7 — R2 archive and restore workstream | done | R7 and R7b done: encrypted archive, restore, retention job and R2 media. Legal retention wording remains under R10. |
 
 ## Priority order
 
-1. Finish Phase 0.5 gateway proof and dashboard controls.
-2. Close admin governance gaps.
-3. Build job registry and cron handlers.
-4. Implement R2 archive and restore.
-5. Build agent/agency memory.
-6. Build evaluation/dataset governance.
-7. Complete legal and policy checks.
-8. Canonicalize environment keys and remove dead key declarations.
+1. Verify production cron tick after next production rollout; add alerting (R6).
+2. Finish agent/agency memory UI indicator and final checks (R8).
+3. Complete legal and policy final checks; confirm retention periods (R10).
+4. Keep the old plan as reference only (R11).
 
 ## Environment key wiring map
 
 | Phase / area | Keys | Current wiring status | Tracker task |
 |---|---|---|---|
-| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Read by gateway builder; production routing proof still pending. | R1 |
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Wired in gateway builder; production runtime uses Gateway and fails closed when missing. | R1 |
 | Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_TOKEN` | Wired in OpenAI/Anthropic gateway headers. | R1 |
-| Phase 0.5 — Cloudflare discovery | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Wired in Cloudflare model discovery. | R1, R2 |
-| Phase 0.5 — Gateway config | `CLOUDFLARE_GATEWAY_ID` | Declared but no direct code read. Likely redundant because base URL contains gateway id. Decide keep or remove. | R1, R12 |
-| Phase 0.5 — Model dashboard | `DEFAULT_FAST_MODEL`, `DEFAULT_STRONG_MODEL` | No direct env reads. Defaults are likely DB settings. Decide env or DB canonical. | R2, R12 |
-| Phase 0.5 — Provider keys | `PROVIDER_KEY_ENCRYPTION_SECRET` | Declared but not read. Custom provider encryption not implemented. | R2, R12 |
-| Phase 1–3 — Map config | `MAP_PROVIDER_API_KEY`, `NEXT_PUBLIC_MAP_PROVIDER` | Env keys not read. Code uses admin settings `mapProviderApiKey` and `mapProvider`. | R12 |
-| Phase 4 — Security controls | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Declared/documented only. No Turnstile verification in app. | R4, R12 |
-| Phase 5 — Jobs | `CRON_SECRET` | Route auth wired. No Cloudflare caller or real job registry yet. | R5, R6 |
-| Phase 7 — R2 archive | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ENDPOINT` | Read only by config helper. No upload/restore. | R7 |
-| Phase 7 — R2 archive | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Declared but not read by application code. | R7, R12 |
+| Phase 0.5 — Cloudflare discovery | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Wired in Cloudflare model discovery; Worker CI deploy uses the same secrets. | R1, R2, R6 |
+| Phase 0.5 — Gateway config | `CLOUDFLARE_GATEWAY_ID` | Declared but unused; base URL carries gateway id. Kept as deprecated/non-canonical. | R1, R12 |
+| Phase 0.5 — Model dashboard | `DEFAULT_FAST_MODEL`, `DEFAULT_STRONG_MODEL` | Inactive env keys; model defaults are DB settings. | R2, R12 |
+| Phase 0.5 — Provider keys | `PROVIDER_KEY_ENCRYPTION_SECRET` | Used by encrypted chat archive service; custom provider encryption still not implemented. | R2, R7, R12 |
+| Phase 1–3 — Map config | `MAP_PROVIDER_API_KEY`, `NEXT_PUBLIC_MAP_PROVIDER` | Env keys not read; code uses admin settings `mapProviderApiKey` and `mapProvider`. | R12 |
+| Phase 4 — Security controls | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Inactive; no Turnstile verification in app. | R4, R12 |
+| Phase 5 — Jobs | `CRON_SECRET` | Route auth wired; job registry live; Worker deployed with secret and schedule; Vercel Production rollout verification pending. | R5, R6 |
+| Phase 7 — R2 archive | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ENDPOINT` | Used by shared R2 storage boundary for encrypted archive and media. | R7, R7b |
+| Phase 7 — R2 archive | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Used by shared R2 storage boundary for encrypted archive and media. | R7, R7b, R12 |
 
 ---
 
@@ -248,7 +244,7 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src
 
 ### Remaining
 
-- legal retention mapping.
+- None in R7; legal retention period confirmation stays in R10.
 
 ### Acceptance
 
