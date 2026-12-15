@@ -63,6 +63,7 @@ GitHub is the source of truth.
   - app build
 - GitHub CI does not run database, auth, storage, or browser workflow tests.
   Those tests run locally against real services. CI has no production secrets.
+- CI builds must not require `DATABASE_URL`: `src/lib/core/db.ts` initializes lazily and uses a non-connecting placeholder only during `next build`.
 - Local verification runs real integration and E2E-like user workflows through
   actual UI entry points, API routes, services, database, auth, storage, and
   error states. E2E-like flows are the primary pass gate. A change is not

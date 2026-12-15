@@ -142,6 +142,7 @@ continue to use `DATABASE_URL` through the engine-less Prisma adapter.
 Local verification:
 
 - `BUILD_STANDALONE=1 bun scripts/build-with-migrations.ts` passed;
+- CI-style build passed with `.env` and `.env.local` hidden and `DATABASE_URL` unset;
 - standalone payload: about 214 MB total;
 - standalone server started in about 550 ms;
 - `GET /api/auth/ok` returned `{"ok":true}`;
