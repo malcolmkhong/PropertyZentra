@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
   statuses: read
@@ -91,7 +92,7 @@ jobs:
           echo "Timed out waiting for Vercel Preview"
           exit 1
 
-      - name: Merge pull request
+      - name: Merge pull request and dispatch release
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
@@ -99,10 +100,29 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          PR_NUMBER=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No open pull request found for $BRANCH"
+            exit 1
+          fi
           for attempt in $(seq 1 12); do
-            if gh pr merge "$BRANCH" --repo "$REPO" --merge --delete-branch --match-head-commit "$HEAD_SHA"; then
+            if gh pr merge "$PR_NUMBER" --repo "$REPO" --merge --delete-branch --match-head-commit "$HEAD_SHA"; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              exit 1
+            fi
+            sleep 5
+          done
+          for attempt in $(seq 1 12); do
+            MERGED_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit --jq '.mergeCommit.oid // empty')
+            if [ -n "$MERGED_SHA" ]; then
+              gh workflow run release-production.yml --repo "$REPO" --ref main \
+                -f sha="$MERGED_SHA" -f verified_sha="$HEAD_SHA"
+              echo "Dispatched production release for $MERGED_SHA (verified branch SHA $HEAD_SHA)"
               exit 0
             fi
             sleep 5
           done
+          echo "Could not resolve merge commit for PR $PR_NUMBER"
           exit 1
