@@ -1,9 +1,10 @@
 /**
- * [INPUT]: depends only on server env values for Cloudflare R2
- * [OUTPUT]: exports archive object key builder and archive envelope builder
- * [POS]: cloud retention contract under src/lib/automation; no upload until R2 keys are configured
+ * [INPUT]: depends on the shared R2 config from @/lib/storage/r2
+ * [OUTPUT]: exports archive object key builder, archive envelope builder, and re-exported r2Config
+ * [POS]: cloud retention archive contract under src/lib/automation; keys and envelopes are independent of R2 transport
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+export { r2Config } from "@/lib/storage/r2";
 
 export type ArchiveRole = "INVESTOR" | "AGENT";
 
@@ -41,12 +42,4 @@ export function chatArchiveEnvelope(input: {
     exportedAt: (input.now ?? new Date()).toISOString(),
     messages: input.messages,
   };
-}
-
-export function r2Config(env: Record<string, string | undefined> = process.env): { bucket: string; endpoint: string; accountId: string } | null {
-  const bucket = (env.R2_BUCKET ?? "").trim();
-  const endpoint = (env.R2_ENDPOINT ?? "").trim();
-  const accountId = (env.R2_ACCOUNT_ID ?? "").trim();
-  if (!bucket || !endpoint || !accountId) return null;
-  return { bucket, endpoint, accountId };
 }

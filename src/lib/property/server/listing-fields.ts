@@ -176,12 +176,17 @@ export function amenityColumns(source: Record<string, unknown>, mode: "create" |
   return columns;
 }
 
-/** Parse + normalise an image URL list (max 12 entries, absolute or /uploads paths). */
+/** Parse + normalise an image URL list (max 12 entries, absolute or app-managed media paths). */
 export function parseImageList(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   return input
     .map((u) => String(u).trim())
-    .filter((u) => u.length > 0 && u.length <= 500 && (/^https?:\/\//.test(u) || u.startsWith("/uploads/") || u.startsWith("/images/")))
+    .filter(
+      (u) =>
+        u.length > 0 &&
+        u.length <= 500 &&
+        (/^https?:\/\//.test(u) || u.startsWith("/api/media/") || u.startsWith("/uploads/") || u.startsWith("/images/")),
+    )
     .slice(0, 12);
 }
 

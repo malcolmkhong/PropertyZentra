@@ -2,7 +2,6 @@
 import { db } from "@/lib/core/db";
 import { slugify } from "@/lib/property/server/listing-fields";
 import path from "path";
-import { readdir, stat } from "fs/promises";
 import { BLOCKED_SETTING_KEYS, auditSettingValue, isSecretSettingKey, validateSettingValue } from "@/lib/settings/settings-validation";
 import { saveSettings } from "@/lib/services/settings";
 import { createDatabaseBackup } from "@/lib/services/backup";
@@ -14,7 +13,7 @@ import { AI_SETTING_KEYS } from "@/lib/ai/providers";
 import { API_SCOPE_CATALOG } from "@/lib/api/registry";
 import { createApiKey, revokeApiKey } from "@/lib/services/api-keys";
 import { setResourceEnabled } from "@/lib/api/resource-state";
-import { UPLOADS_DIR, encodeWebpLikeClient, saveWebpUpload } from "@/lib/media/media";
+import { encodeWebpLikeClient, listMediaObjects, saveWebpUpload } from "@/lib/media/media";
 import { WEBP_PIPELINE, formatBytes } from "@/lib/media/media-rules";
 import { formatDate, malaysiaIsoDate } from "@/lib/core/format";
 import { DAILY_BONUS_KEY } from "@/lib/payments/credits";
@@ -228,31 +227,18 @@ export const systemExecutors: ExecutorMap = {
   // ---- Files ----
   async media_list(_args, ctx) {
     if (ctx.role !== "ADMIN") throw new Error("Admin access required");
-    type MediaFile = { name: string; size: number; mtime: Date };
-    let names: string[] = [];
-    try {
-      names = await readdir(UPLOADS_DIR);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
-    const all = (
-      await Promise.all(
-        names.filter((fileName) => !fileName.startsWith(".")).map(async (fileName): Promise<MediaFile | null> => {
-          const fileStat = await stat(path.join(UPLOADS_DIR, fileName));
-          return fileStat.isFile() ? { name: fileName, size: fileStat.size, mtime: fileStat.mtime } : null;
-        }),
-      )
-    ).filter((f): f is MediaFile => f !== null);
-    all.sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-    const files = all.slice(0, 30);
+    const { items, total } = await listMediaObjects(30);
     return {
-      summary: files.length
-        ? `${all.length} uploaded file(s); newest ${files.length}: ${files.slice(0, 8).map((f) => `/uploads/${f.name} (${formatBytes(f.size)})`).join(", ")}.`
+      summary: items.length
+        ? `${total} uploaded file(s); newest ${items.length}: ${items.slice(0, 8).map((f) => `${f.url} (${formatBytes(f.size)})`).join(", ")}.`
         : "No uploaded media yet.",
-      table: files.length
-        ? { columns: ["File", "URL", "Size", "Modified"], rows: files.map((f) => [f.name, `/uploads/${f.name}`, formatBytes(f.size), whenText(f.mtime)]) }
+      table: items.length
+        ? {
+            columns: ["File", "URL", "Size", "Modified"],
+            rows: items.map((f) => [f.name, f.url, formatBytes(f.size), whenText(f.lastModified ? new Date(f.lastModified) : null)]),
+          }
         : undefined,
-      images: files.filter((f) => /\.(webp|png|jpe?g|gif|avif)$/i.test(f.name)).slice(0, 6).map((f) => ({ url: `/uploads/${f.name}`, alt: f.name })),
+      images: items.slice(0, 6).map((f) => ({ url: f.url, alt: f.name })),
     };
   },
 

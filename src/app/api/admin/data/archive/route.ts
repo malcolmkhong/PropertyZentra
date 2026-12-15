@@ -6,6 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
+import { auditLog } from "@/lib/core/audit";
 import { db } from "@/lib/core/db";
 import { restoreChatArchive } from "@/features/archive";
 
@@ -32,13 +33,27 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { error } = await requireAdminFresh();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
   const body = (await req.json().catch(() => ({}))) as { archiveId?: unknown };
   const archiveId = typeof body.archiveId === "string" ? body.archiveId.trim() : "";
   if (!archiveId) return NextResponse.json({ error: "archiveId is required" }, { status: 400 });
   try {
     const payload = await restoreChatArchive(archiveId);
+    await auditLog({
+      source: "admin",
+      action: "chat_archive_restore",
+      message: `Restored chat archive ${archiveId}`,
+      meta: {
+        archiveId,
+        sessionId: payload.sessionId,
+        tenantId: payload.tenantId,
+        role: payload.role,
+        schema: payload.schema,
+        by: user.name,
+        adminId: user.id,
+      },
+    });
     return NextResponse.json({ ok: true, archive: payload });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Restore failed" }, { status: 400 });

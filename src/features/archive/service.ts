@@ -1,13 +1,13 @@
 /**
- * [INPUT]: depends on Node crypto, Prisma chat rows and Cloudflare R2 env config
+ * [INPUT]: depends on Node crypto, Prisma chat rows, Cloudflare R2 config, and the shared R2 storage boundary
  * [OUTPUT]: exports encrypted archive upload and verified restore functions
  * [POS]: archive storage core of src/features/archive; writes R2 objects and the ChatArchive registry
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { db } from "@/lib/core/db";
-import { archiveObjectKey, chatArchiveEnvelope, r2Config, type ArchiveRole } from "@/lib/automation/cloud-retention";
+import { archiveObjectKey, chatArchiveEnvelope, type ArchiveRole } from "@/lib/automation/cloud-retention";
+import { getR2Object, putR2Object, r2Configured } from "@/lib/storage/r2";
 
 type EncryptedEnvelope = {
   algorithm: "aes-256-gcm";
@@ -51,30 +51,8 @@ function decrypt(text: string): string {
   return bytes.toString("utf8");
 }
 
-function s3Client(): { client: S3Client; bucket: string } {
-  const config = r2Config();
-  const accessKeyId = (process.env.R2_ACCESS_KEY_ID ?? "").trim();
-  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY ?? "").trim();
-  if (!config || !accessKeyId || !secretAccessKey) {
-    throw new Error("Cloudflare R2 archive credentials are not configured");
-  }
-  return {
-    bucket: config.bucket,
-    client: new S3Client({
-      forcePathStyle: true,
-      region: "auto",
-      endpoint: config.endpoint,
-      credentials: { accessKeyId, secretAccessKey },
-    }),
-  };
-}
-
-async function streamToString(body: unknown): Promise<string> {
-  if (!body || typeof (body as { transformToByteArray?: unknown }).transformToByteArray !== "function") {
-    throw new Error("R2 object body is not readable");
-  }
-  const bytes = await (body as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray();
-  return Buffer.from(bytes).toString("utf8");
+function assertArchiveConfigured(): void {
+  if (!r2Configured()) throw new Error("Cloudflare R2 archive credentials are not configured");
 }
 
 export async function archiveChatSession(input: {
@@ -82,6 +60,7 @@ export async function archiveChatSession(input: {
   tenantId: string;
   role: ArchiveRole;
 }) {
+  if (input.role !== "INVESTOR" && input.role !== "AGENT") throw new Error("Archive role must be INVESTOR or AGENT");
   const session = await db.chatSession.findUnique({
     where: { id: input.sessionId },
     select: { id: true, userId: true, assistant: true, title: true, createdAt: true },
@@ -108,17 +87,17 @@ export async function archiveChatSession(input: {
   }));
   const checksum = createHash("sha256").update(envelopeText).digest("hex");
   const encrypted = encrypt(envelopeText);
+  const byteLength = Buffer.byteLength(encrypted, "utf8");
   const objectKey = archiveObjectKey({ ...input, exportedAt: new Date() });
-  const { client, bucket } = s3Client();
+  assertArchiveConfigured();
 
-  await client.send(new PutObjectCommand({
-    Bucket: bucket,
-    Key: objectKey,
-    Body: Buffer.from(encrypted, "utf8"),
-    ContentType: "application/json",
-    ServerSideEncryption: "AES256",
-    Metadata: { checksum, tenantId: input.tenantId, role: input.role, sessionId: input.sessionId },
-  }));
+  await putR2Object({
+    key: objectKey,
+    body: Buffer.from(encrypted, "utf8"),
+    contentType: "application/json",
+    serverSideEncryption: "AES256",
+    metadata: { checksum, tenantId: input.tenantId, role: input.role, sessionId: input.sessionId },
+  });
 
   const stored = await db.chatArchive.upsert({
     where: { objectKey },
@@ -128,9 +107,17 @@ export async function archiveChatSession(input: {
       sessionId: input.sessionId,
       objectKey,
       checksum,
-      byteLength: Buffer.byteLength(encrypted, "utf8"),
+      byteLength,
     },
-    update: { status: "ACTIVE", restoredAt: null },
+    update: {
+      tenantId: input.tenantId,
+      role: input.role,
+      sessionId: input.sessionId,
+      checksum,
+      byteLength,
+      status: "ACTIVE",
+      restoredAt: null,
+    },
   });
   return { archiveId: stored.id, objectKey, checksum };
 }
@@ -138,10 +125,11 @@ export async function archiveChatSession(input: {
 export async function restoreChatArchive(archiveId: string) {
   const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
   if (!row || row.status !== "ACTIVE") throw new Error("Archive not found or inactive");
+  assertArchiveConfigured();
 
-  const { client, bucket } = s3Client();
-  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: row.objectKey }));
-  const decrypted = decrypt(await streamToString(object.Body));
+  const object = await getR2Object(row.objectKey);
+  if (!object) throw new Error("Archive object not found in R2");
+  const decrypted = decrypt(Buffer.from(object.body).toString("utf8"));
   const checksum = createHash("sha256").update(decrypted).digest("hex");
   if (checksum !== row.checksum) throw new Error("Archive checksum mismatch");
 

@@ -70,7 +70,7 @@ function presentLogsExport(input: PresentInput, options: FileDownloadOptions): P
   return file.success ? { props: { files: [file.data], ...withTitle(options) } } : null;
 }
 
-/** media_upload: the WebP the tool saved under /uploads. */
+/** media_upload: the WebP the tool saved under R2 and exposed at /api/media. */
 function presentUpload(input: PresentInput, options: FileDownloadOptions): PresentResult<FileDownloadProps> {
   const item = (input.result?.data as { kind?: string; item?: { url?: unknown; bytes?: unknown; width?: unknown; height?: unknown } } | undefined)?.item;
   if (typeof item?.url !== "string") return null;

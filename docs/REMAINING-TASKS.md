@@ -227,23 +227,26 @@ Blocked by: Cloudflare API token lacks Workers Scripts deploy/secret permission.
 
 ## R7 — R2 archive and restore
 
-Status: done  
-Completed: 2026-12-15  
-Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 2/2 on 2026-12-15 using real encrypted R2 upload, checksum verification, restore and cleanup. `PROVIDER_KEY_ENCRYPTION_SECRET` is now the canonical archive encryption secret and was added to Vercel as sensitive Production/Preview env.  
+Status: partial (core storage and admin restore complete; automatic retention job pending owner cron approval)  
+Completed: 2026-12-15; upgraded 2026-12-16  
+Verification: `tests/integration/storage/r2-archive.integration.test.ts` passed 3/3 on 2026-12-16 with real encrypted R2 upload, re-archive checksum update, verified restore and cleanup. `tests/flows/admin/governance.flow.test.ts` passed 6/6 including admin archive list/restore API and audit logging.  
 Priority: high  
-Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
+Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`, `src/lib/storage/r2.ts`
+
+### Completed
+
+- shared Cloudflare R2 storage boundary (`src/lib/storage/r2.ts`);
+- real R2 upload with encryption before upload;
+- object key and checksum/byte metadata stored in `ChatArchive`; re-archive updates checksum and byte length;
+- admin-only archive list and checksum-verified restore at `/admin/data/archive` and `/api/admin/data/archive`, with audit logging;
+- restore flow verifies checksum before returning content.
 
 ### Remaining
 
-- implement real R2 upload with existing config helper;
-- encrypt archive before upload;
-- store object key in database;
-- add restore flow;
-- verify checksum/integrity;
-- add retry job;
-- add legal retention mapping;
-- add admin-only restore tool or page;
-- never delete source rows before verified archive.
+- archive-before-delete scheduled retention job (requires owner approval under `docs/CRON-JOB-DECISIONS.md`);
+- retry job for failed archive uploads;
+- legal retention mapping;
+- delete source chat rows only after verified archive exists.
 
 ### Acceptance
 
@@ -251,6 +254,19 @@ Reference: old plan §3.3, §10.6, `src/lib/automation/cloud-retention.ts`
 - archive can be restored;
 - failed upload never marks source safe for deletion;
 - keys and credentials stay server-side.
+
+---
+
+## R7b — R2 media uploads
+
+Status: done  
+Completed: 2026-12-16  
+Verification: `tests/integration/storage/r2-media.integration.test.ts` passed 2/2 on 2026-12-16 using real R2 upload, listing, public `/api/media` delivery, and safe file-name rejection.  
+Priority: high
+
+- Runtime media uploads (admin hero, agent listing photos, AI `media_upload`) store under R2 prefix `media/` and return `/api/media/<fileName>` URLs with immutable caching.
+- `public/uploads` remains static seed assets only; `media_list` reads R2 objects.
+- Production Vercel env has R2_*; Preview must use a separate bucket/prefix before enabling uploads there.
 
 ---
 
