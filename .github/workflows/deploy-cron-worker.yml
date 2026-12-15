@@ -1,0 +1,38 @@
+name: Deploy cron Worker
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "workers/cron-tick/**"
+      - ".github/workflows/deploy-cron-worker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cron-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy Cloudflare cron Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Deploy Worker
+        working-directory: workers/cron-tick
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_HIDE_BANNER: "true"
+        run: bunx wrangler@4.173.1 deploy

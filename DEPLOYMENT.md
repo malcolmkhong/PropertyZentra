@@ -140,7 +140,7 @@ GitHub is the source of truth.
 
 ## Cloudflare
 
-Cloudflare Worker source exists at `workers/cron-tick` for the daily `/api/jobs/tick` caller with schedule `0 19 * * *` (03:00 Malaysia). It carries no business logic and requires the `CRON_SECRET` secret. No Worker GitHub deploy exists yet because the Cloudflare API token lacks Workers Scripts deploy/secret permission. R2 and AI Gateway are configuration/services, not app deployment targets. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are stored as GitHub secrets for future Worker CI.
+Cloudflare Worker source lives at `workers/cron-tick` for the daily `/api/jobs/tick` caller with schedule `0 19 * * *` (03:00 Malaysia). It carries no business logic and requires the Worker runtime secret `CRON_SECRET`, which is set on Cloudflare and not overwritten by deploys. `.github/workflows/deploy-cron-worker.yml` deploys the Worker on `main` changes under `workers/cron-tick/**` or manual dispatch using GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; the token needs Account → Workers Scripts → Edit. R2 and AI Gateway are configuration/services, not app deployment targets. The Worker is already deployed with its schedule and secret; existing Vercel Production needs a new deployment after a Vercel env change to read `CRON_SECRET`.
 
 ## Better Auth
 
