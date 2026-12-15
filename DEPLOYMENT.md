@@ -21,7 +21,7 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Gateway token. |
 | `AI_RUNTIME_MODE` | no | Local override only. Production always uses Gateway. Set `dev-direct` for MiniMax dev fallback. |
 | `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
-| `R2_*` | no | Cloudflare R2 archive credentials. Required for encrypted chat archive upload and restore. |
+| `R2_*` | yes for archive/media | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives and custom provider keys. Server-only. |
 | `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
 
@@ -180,6 +180,13 @@ bun run start
 The build output is a standalone server (`next.config.ts`: `output: "standalone"` when `BUILD_STANDALONE=1`). `scripts/build-production.ts` copies `public/` and `.next/static` into `.next/standalone`. `Dockerfile.vercel` uses this path to serve every route from one container image on port 80.
 
 Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
+
+## Object storage (Cloudflare R2)
+
+- `src/lib/storage/r2.ts` is the single server-only R2 boundary. It reads `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and never exposes credentials to the browser.
+- Runtime media uploads use R2 prefix `media/`; the public `GET /api/media/[fileName]` route serves them with immutable cache headers. `public/uploads` is reserved for static repository seed assets.
+- Chat archives use private encrypted objects, AES-256-GCM before upload, SHA-256 checksums in `ChatArchive`, and admin-only restore at `/admin/data/archive`; restore verifies checksum and writes an audit log entry.
+- Preview deployments must use a separate R2 bucket or prefix before enabling archive/media writes; never point Preview at the production bucket.
 
 ## Operations
 

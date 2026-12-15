@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const KINDS = ["primary", "secondary"] as const;
 type Kind = (typeof KINDS)[number];
 
-// POST /api/admin/uploads/hero — multipart { file: webp, kind: primary|secondary }
+// POST /api/admin/uploads/hero — multipart { file: webp, kind: primary|secondary } → R2 /api/media URL
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;

@@ -5,7 +5,7 @@
 Critical local integration tests that do not have a user-facing UI entry point.
 
 - `jobs/`: cron boundary authentication and job-runner state transitions.
-- `storage/`: encrypted R2 archive upload and checksum-verified restore.
+- `storage/`: encrypted R2 archive upload/checksum-verified restore and R2 media upload/public delivery workflows.
 - `deployment/`: production verification endpoint checks against the real local app and database.
 
 Run with `bun run test:integration`. Storage tests require local R2 credentials and never run in GitHub CI.

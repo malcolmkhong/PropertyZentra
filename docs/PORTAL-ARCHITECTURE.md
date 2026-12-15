@@ -61,7 +61,7 @@ Explicitly **not** available: listing management, moderation, platform config, o
 | Business profile (name, agency, REN/REA license, bio) — feeds public directory | `/agent/profile` |
 | Listing creation → **auto-enters moderation queue** (`PENDING` / `AGENT_SUBMITTED`) | `/agent/listings/new` |
 | Listing management: edit, deactivate/reactivate, mark sold/rented, delete (restricted), withdrawal | `/agent/listings` |
-| Photo upload — browser-side conversion to WebP, 2 MB / image, magic-byte check | Listing form → `/api/agent/uploads` |
+| Photo upload — browser-side conversion to WebP, 2 MB / image, magic-byte check; stored in Cloudflare R2 under `media/` and served at `/api/media/<file>` | Listing form → `/api/agent/uploads` |
 | Enquiry inbox — routed leads on own listings, reply threads, lead pipeline (NEW → IN_PROGRESS → RESOLVED) | `/agent/enquiries` |
 | Viewing appointment management — confirm / decline / complete / cancel | `/agent/appointments` |
 | **Leads pipeline** — standalone contacts not tied to a listing (walk-ins, referrals), NEW → CONTACTED → QUALIFIED → CONVERTED → LOST, private per agent | `/agent/leads` |
@@ -151,7 +151,7 @@ Enforcement layers:
 | `/api/appointments` | POST | public | requires ACTIVE listing with agent; future slot ≤ 4 months |
 | `/api/agent/listings` | GET/POST | AGENT (approved) | create ⇒ `PENDING`+`AGENT_SUBMITTED` |
 | `/api/agent/listings/[id]` | GET/PATCH/DELETE | owning AGENT | state machine; partial-update merge; delete blocked with enquiries |
-| `/api/agent/uploads` | POST | AGENT (approved) | WebP-only, ≤ 2 MB, ≤ 6/request |
+| `/api/agent/uploads` | POST | AGENT (approved) | WebP-only, ≤ 2 MB, ≤ 6/request; persists to R2 and returns `/api/media/...` |
 | `/api/agent/enquiries(+/[id], /[id]/messages)` | GET/PATCH/POST | owning AGENT | lead pipeline |
 | `/api/agent/appointments(+/[id])` | GET/PATCH | owning AGENT | REQUESTED→SCHEDULED/DECLINED; SCHEDULED→COMPLETED/CANCELLED |
 | `/api/agent/profile` | GET/PUT | AGENT (approved) | |

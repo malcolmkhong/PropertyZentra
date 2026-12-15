@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * POST /api/agent/uploads — listing photo upload (multipart "file" fields, up to
  * UPLOAD_FILES_PER_REQUEST per request; the photo picker sends larger selections in batches).
  * Every file must already be WebP (client converts) and <= 2 MB.
- * 200 -> { urls: ["/uploads/..."] }
+ * 200 -> { urls: ["/api/media/..."] }
  */
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAgent();

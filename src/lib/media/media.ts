@@ -1,23 +1,24 @@
 /**
- * Server side of image uploads — files saved under public/uploads (server-only):
- * used by the admin hero upload, the agent listing-photo upload and the AI
- * media_upload tool. The limits live in media-rules.ts (shared with the browser).
+ * [INPUT]: depends on the shared R2 storage boundary and media-rules; handles admin hero, agent listing photos, and AI media uploads
+ * [OUTPUT]: validates WebP uploads, stores media objects under R2 prefix `media/`, lists them, and returns /api/media URLs
+ * [POS]: server-side media storage boundary; public/uploads remains only for static repository seed assets
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
-import { UPLOAD_MAX_BYTES, WEBP_PIPELINE, formatBytes } from "./media-rules";
+import { deleteR2Object, getR2Object, listR2Objects, putR2Object, r2Configured, type R2Object } from "@/lib/storage/r2";
+import { MEDIA_URL_PREFIX, UPLOAD_MAX_BYTES, WEBP_PIPELINE, formatBytes } from "./media-rules";
 import { ServiceError } from "@/lib/services/service-utils";
 
-export { UPLOAD_MAX_BYTES, WEBP_PIPELINE };
+export { UPLOAD_MAX_BYTES, WEBP_PIPELINE, MEDIA_URL_PREFIX };
 
-export const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads");
+export const MEDIA_KEY_PREFIX = "media/";
+export const MEDIA_CONTENT_TYPE = "image/webp";
 
 /** A refused upload; message is safe to show, status is the HTTP status the routes answer with. */
 export class UploadError extends ServiceError {}
 
 /**
  * WebP magic bytes: "RIFF" .... "WEBP" — guarantees nothing but a real WebP
- * ever lands in public/uploads.
+ * ever lands in R2 media storage.
  */
 export function isWebp(bytes: Uint8Array): boolean {
   if (bytes.length < 12) return false;
@@ -28,22 +29,71 @@ export function isWebp(bytes: Uint8Array): boolean {
 
 const SAFE_FILE_NAME = /^[a-z0-9][a-z0-9-]*\.webp$/i;
 
+export function isValidMediaFileName(fileName: string): boolean {
+  return SAFE_FILE_NAME.test(fileName);
+}
+
+export function mediaObjectKey(fileName: string): string {
+  if (!isValidMediaFileName(fileName)) throw new Error(`Unsafe upload file name "${fileName}"`);
+  return `${MEDIA_KEY_PREFIX}${fileName}`;
+}
+
+export function mediaPublicUrl(fileName: string): string {
+  if (!isValidMediaFileName(fileName)) throw new Error(`Unsafe upload file name "${fileName}"`);
+  return `${MEDIA_URL_PREFIX}${fileName}`;
+}
+
 /**
- * The one place that stores an upload: checks it is not empty, at most 2 MB and a real WebP, writes
- * it to public/uploads/<fileName> and returns its public URL ("/uploads/<fileName>").
- * `label` names the file in error messages (e.g. the original file name).
- * Throws UploadError (400 empty, 413 too large, 415 not WebP).
+ * The one place that stores an upload: checks it is not empty, at most 2 MB and a real WebP,
+ * writes it to R2 under media/<fileName>, and returns its public app URL (/api/media/<fileName>).
+ * Throws UploadError (503 storage unavailable, 400 empty, 413 too large, 415 not WebP).
  */
 export async function saveWebpUpload(bytes: Uint8Array, fileName: string, label = "The image"): Promise<string> {
-  if (!SAFE_FILE_NAME.test(fileName)) throw new Error(`Unsafe upload file name "${fileName}"`);
+  if (!isValidMediaFileName(fileName)) throw new Error(`Unsafe upload file name "${fileName}"`);
   if (bytes.length === 0) throw new UploadError(`${label} is empty.`, 400);
   if (bytes.length > UPLOAD_MAX_BYTES) {
     throw new UploadError(`${label} exceeds the 2 MB limit after WebP conversion (${formatBytes(bytes.length)}). Try a smaller source image.`, 413);
   }
   if (!isWebp(bytes)) throw new UploadError(`${label} is not a valid WebP image — images are converted to WebP before upload.`, 415);
-  await mkdir(UPLOADS_DIR, { recursive: true });
-  await writeFile(path.join(UPLOADS_DIR, fileName), bytes);
-  return `/uploads/${fileName}`;
+  if (!r2Configured()) {
+    throw new UploadError("Cloudflare R2 media storage is not configured", 503);
+  }
+  await putR2Object({
+    key: mediaObjectKey(fileName),
+    body: bytes,
+    contentType: MEDIA_CONTENT_TYPE,
+    cacheControl: "public, max-age=31536000, immutable",
+    serverSideEncryption: "AES256",
+  });
+  return mediaPublicUrl(fileName);
+}
+
+export type MediaObject = {
+  name: string;
+  url: string;
+  size: number;
+  lastModified: string | null;
+};
+
+export async function listMediaObjects(limit = 30): Promise<{ items: MediaObject[]; total: number }> {
+  const objects = await listR2Objects(MEDIA_KEY_PREFIX);
+  const all = objects
+    .map((object): MediaObject | null => {
+      const name = object.key.slice(MEDIA_KEY_PREFIX.length);
+      if (!isValidMediaFileName(name)) return null;
+      return { name, url: mediaPublicUrl(name), size: object.size, lastModified: object.lastModified };
+    })
+    .filter((item): item is MediaObject => item !== null);
+  return { items: all.slice(0, limit), total: all.length };
+}
+
+export async function readMediaObject(fileName: string): Promise<R2Object | null> {
+  if (!isValidMediaFileName(fileName)) return null;
+  return getR2Object(mediaObjectKey(fileName));
+}
+
+export async function deleteMediaObject(fileName: string): Promise<void> {
+  await deleteR2Object(mediaObjectKey(fileName));
 }
 
 /** Convert any supported image to WebP under the target size (same steps as the browser pipeline in webp-client.ts). */

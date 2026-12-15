@@ -12,7 +12,7 @@ import { AiIncidentBanner } from "./ai-incident-banner";
 import {
   LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
   Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
-  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound, Sparkles, Coins, MessagesSquare,
+  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound, Sparkles, Coins, MessagesSquare, Archive,
 } from "lucide-react";
 
 type AdminBadges = {
@@ -69,6 +69,7 @@ const NAV_SECTIONS: { title: string; links: NavLink[] }[] = [
       { label: "AI Models", href: "/admin/ai/models", icon: Bot },
       { label: "Memory Governance", href: "/admin/data/memory", icon: Database },
       { label: "Knowledge Base", href: "/admin/data/knowledge", icon: Database },
+      { label: "Chat Archives", href: "/admin/data/archive", icon: Archive },
       { label: "Consent Audit", href: "/admin/data/consent", icon: ShieldCheck },
       { label: "Access Audit", href: "/admin/data/access-audit", icon: ShieldCheck },
       { label: "Datasets", href: "/admin/data/datasets", icon: Database },

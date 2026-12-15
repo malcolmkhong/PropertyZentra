@@ -12,6 +12,10 @@ const ADMIN_EMAIL = "workflow-admin-governance@propertyzentra.test";
 
 let server: LocalApp;
 let adminCookie = "";
+let archivedSessionId = "";
+let archivedObjectKey = "";
+let archivedTenantId = "";
+let archivedId = "";
 
 beforeAll(async () => {
   server = await connectLocalApp();
@@ -43,6 +47,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   restoreAppFetch();
+  if (archivedObjectKey) {
+    const { deleteR2Object } = await import("@/lib/storage/r2");
+    await deleteR2Object(archivedObjectKey).catch(() => undefined);
+  }
+  if (archivedId) await db.chatArchive.deleteMany({ where: { id: archivedId } }).catch(() => undefined);
+  if (archivedSessionId) {
+    await db.chatMessage.deleteMany({ where: { sessionId: archivedSessionId } }).catch(() => undefined);
+    await db.chatSession.deleteMany({ where: { id: archivedSessionId } }).catch(() => undefined);
+  }
   await db.$disconnect();
 });
 
@@ -122,5 +135,68 @@ describe("admin access audit API", () => {
     expect(Array.isArray(body.rows)).toBe(true);
     expect(Array.isArray(body.warnings)).toBe(true);
     expect(body.rows?.some((row) => row.source === "MEMORY" && row.action === "admin_access" && row.reason === "workflow access audit test")).toBe(true);
+  });
+});
+
+describe("admin chat archive API", () => {
+  test("anonymous and member callers are refused", async () => {
+    const anonymous = await anonymousFetch()(`${server.origin}/api/admin/data/archive`);
+    expect(anonymous.status).toBe(401);
+
+    const member = await fetch(`${server.origin}/api/admin/data/archive`, {
+      headers: { Cookie: server.cookie },
+    });
+    expect(member.status).toBe(403);
+  });
+
+  test("an admin opens the chat archives page", async () => {
+    const page = await fetch(`${server.origin}/admin/data/archive`, {
+      headers: { Cookie: adminCookie },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("Chat Archives");
+  });
+
+  test("an admin lists archives, restores with checksum verification, and the restore is audited", async () => {
+    const admin = await db.user.findUnique({ where: { email: ADMIN_EMAIL }, select: { id: true } });
+    expect(admin).toBeTruthy();
+    archivedTenantId = admin?.id ?? "";
+    archivedSessionId = `archive-admin-flow-${Date.now()}`;
+    await db.chatSession.create({
+      data: {
+        id: archivedSessionId,
+        userId: archivedTenantId,
+        assistant: "AGENT",
+        title: "Admin archive workflow test",
+        messages: { create: [{ role: "USER", content: "Archive this admin workflow message." }] },
+      },
+    });
+    const { archiveChatSession } = await import("@/features/archive");
+    const archived = await archiveChatSession({ sessionId: archivedSessionId, tenantId: archivedTenantId, role: "AGENT" });
+    archivedId = archived.archiveId;
+    archivedObjectKey = archived.objectKey;
+
+    const list = await fetch(`${server.origin}/api/admin/data/archive`, { headers: adminHeaders() });
+    expect(list.status).toBe(200);
+    const listed = await list.json() as { archives?: Array<{ id: string; sessionId: string; checksum: string }> };
+    expect(listed.archives?.some((row) => row.id === archivedId && row.sessionId === archivedSessionId)).toBe(true);
+
+    const restore = await fetch(`${server.origin}/api/admin/data/archive`, {
+      method: "POST",
+      headers: adminHeaders(),
+      body: JSON.stringify({ archiveId: archivedId }),
+    });
+    expect(restore.status).toBe(200);
+    const body = await restore.json() as { ok?: boolean; archive?: { schema?: string; sessionId?: string; messages?: unknown[] } };
+    expect(body.ok).toBe(true);
+    expect(body.archive?.schema).toBe("propertyzentra.chat-archive.v1");
+    expect(body.archive?.sessionId).toBe(archivedSessionId);
+    expect(JSON.stringify(body.archive)).toContain("Archive this admin workflow message.");
+
+    const audit = await db.systemLog.findFirst({
+      where: { source: "admin", action: "chat_archive_restore", message: { contains: archivedId } },
+      select: { id: true, meta: true },
+    });
+    expect(audit).toBeTruthy();
   });
 });

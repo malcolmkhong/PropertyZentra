@@ -55,7 +55,7 @@ destructive action that has no tool by policy (always FORBIDDEN); **not for AI**
 | Entity | UI actions / fields | Tool(s) | Catalog id | Before | Status |
 | --- | --- | --- | --- | --- | --- |
 | My listings | create / edit all form fields (incl. contact phone / WhatsApp / email, images, facilities); deactivate, reactivate (approved only), mark sold / rented, withdraw | `property_create_draft`, `property_update` (service `listings.ts`, ownership enforced) | A2, A3 | partial (price / description only) | covered |
-| My listings | photo upload | images are passed as https or `/uploads/` URLs | A2, A3 | — | covered by URL (see open items) |
+| My listings | photo upload | images are passed as https, `/api/media/` R2 URLs, or legacy `/uploads/` URLs | A2, A3 | — | covered by URL (see open items) |
 | My listings | delete | — | A5 | human-only | human-only |
 | Leads | create / edit name, email, phone, source, status, interest, notes | `lead_write` (service `leads.ts`) | M2 | partial (no length / email checks) | covered |
 | Leads | delete | — | M3 | human-only | human-only |
@@ -213,7 +213,7 @@ names the listing, the time / message and the agent who receives it.
 ## Open items
 
 - Agent photo upload: agents pass image URLs; `media_upload` (download an https image into
-  `/uploads`) stays admin-only.
+  Cloudflare R2 at `/api/media/`) stays admin-only.
 - `api_key_create` / `api_key_revoke` still repeat the owner / scope checks of
   `/api/admin/api-keys` instead of sharing a service.
 - Transactions and market-data tools mirror their routes' rules but do not yet share a service

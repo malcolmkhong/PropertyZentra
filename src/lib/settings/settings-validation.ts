@@ -48,9 +48,9 @@ const wholeNumber = (key: string, min: number, max: number) => (v: string) => {
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? null : `${key} must be a whole number from ${min} to ${max}`;
 };
 const imagePath = (key: string) => (v: string) =>
-  v === "" || (/^(https:\/\/\S+|\/(uploads|images)\/\S+)$/i.test(v) && v.length <= 500)
+  v === "" || (/^(https:\/\/\S+|\/(uploads|images|api\/media)\/\S+)$/i.test(v) && v.length <= 500)
     ? null
-    : `${key} must be empty, an /uploads/ or /images/ path, or a https image URL (max 500 characters)`;
+    : `${key} must be empty, an /api/media/ or /uploads/ or /images/ path, or a https image URL (max 500 characters)`;
 
 /** Per-key validators: keep map + AI settings inside the curated registries */
 export const SETTING_VALIDATORS: Record<string, (v: string) => string | null> = {

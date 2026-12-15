@@ -4,6 +4,19 @@
  * components can import it too — change a limit here and both sides follow.
  */
 
+/** Public app URL prefix for R2-backed media delivered by /api/media/[fileName]. */
+export const MEDIA_URL_PREFIX = "/api/media/";
+
+/** Legacy/static uploads stored in the repository public/uploads directory. */
+export const LEGACY_UPLOAD_URL_PREFIX = "/uploads/";
+
+/** Static repository images under public/images. */
+export const STATIC_IMAGE_URL_PREFIX = "/images/";
+
+export function isManagedImagePath(value: string): boolean {
+  return value.startsWith(MEDIA_URL_PREFIX) || value.startsWith(LEGACY_UPLOAD_URL_PREFIX) || value.startsWith(STATIC_IMAGE_URL_PREFIX);
+}
+
 /** 2 MB — the most the server stores per image (after WebP conversion). */
 export const UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
 

@@ -81,4 +81,18 @@ describe("encrypted R2 archive", () => {
     const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
     expect(row?.restoredAt).not.toBeNull();
   });
+
+  test("re-archiving the same session updates checksum and byte metadata", async () => {
+    const first = await db.chatArchive.findUnique({ where: { id: archiveId } });
+    expect(first).toBeTruthy();
+    const again = await archiveChatSession({ sessionId: SESSION_ID, tenantId: userId, role: "AGENT" });
+    expect(again.archiveId).toBe(archiveId);
+    expect(again.objectKey).toBe(objectKey);
+    expect(again.checksum).not.toBe(first?.checksum);
+    const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
+    expect(row?.checksum).toBe(again.checksum);
+    expect(row?.restoredAt).toBeNull();
+    const restored = await restoreChatArchive(archiveId);
+    expect(JSON.stringify(restored)).toContain("Archive this workflow message.");
+  });
 });
