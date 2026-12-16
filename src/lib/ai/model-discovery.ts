@@ -1,18 +1,13 @@
-import { errorMessage } from "@/lib/core/api-client";
 /**
+ * [INPUT]: depends on provider preset/model types and core fetch error helper
+ * [OUTPUT]: exports listProviderModels, ProviderErrorKind and DiscoveryResult for OpenAI/Anthropic-compatible model listing
+ * [POS]: server-only model discovery layer; syncAiModels persists its result into the provider's cache and custom discovery endpoints
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Server-only model discovery against provider APIs.
- *
- * Provider-specific list adapters (OpenAI chat-completions protocol vs
- * Anthropic messages protocol) with cursor pagination, per-request timeouts
- * and ONE retry on transient failures. Response parsing preserves the exact
- * model ids returned by the provider and enriches each entry with capability
- * detection (text / image / video / audio / embedding) derived from the
- * provider's own metadata or the model id.
- *
- * Errors are classified so the UI can distinguish: authentication, permission,
- * rate limits, network failures and provider outages. Error messages never
- * contain credential material.
  */
+import { errorMessage } from "@/lib/core/api-client";
+
 import {
   detectModelCapabilities,
   normalizeOpenRouterPricing,
@@ -214,12 +209,13 @@ export async function listProviderModels(args: {
 
   const headers = buildHeaders(flavor, apiKey, preset.id);
   const basePath = `${baseUrl.replace(/\/+$/, "")}/${preset.modelsPath.replace(/^\/+/, "")}`;
+  const firstUrl = preset.modelsUrl?.trim() || basePath;
   const collected: AiModelInfo[] = [];
   let cursor: string | null = null;
   let pages = 0;
 
   while (pages < MAX_PAGES && collected.length < MAX_MODELS) {
-    const url = new URL(basePath);
+    const url = new URL(firstUrl);
     url.searchParams.set("limit", String(PAGE_LIMIT));
     if (cursor) {
       if (flavor === "anthropic") url.searchParams.set("after_id", cursor);

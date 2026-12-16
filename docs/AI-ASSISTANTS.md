@@ -49,7 +49,7 @@ validator, `validateProfilePatch` in `profiles.ts`). Every save writes an AUDIT 
 ## Models and Auto
 
 - **Allowed models** are `provider:model` references (`ModelRef`) of any provider with a saved key
-  (providers may be mixed). A model whose provider stops offering it stays allowed but is flagged
+  or any enabled custom provider (`custom_<providerKey>`; providers may be mixed). A model whose provider stops offering it stays allowed but is flagged
   (`unavailableModels`).
 - **The user's choice** is stored on `ChatSession.model` (`"auto"` or a ref) and remembered for the
   next chat (`preferredModelOf`); `ChatMessage.model` is the model a reply actually ran on. A choice

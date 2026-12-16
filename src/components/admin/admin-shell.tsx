@@ -12,7 +12,7 @@ import { AiIncidentBanner } from "./ai-incident-banner";
 import {
   LayoutDashboard, Building2, Landmark, MapPin, ReceiptText, BarChart3, FileText, Newspaper,
   Bot, Database, Workflow, ClipboardCheck, ScrollText, Settings, ExternalLink, Menu, ChevronLeft,
-  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound, Sparkles, Coins, MessagesSquare, Archive,
+  ChevronDown, Users, UserCheck, Inbox, ShieldCheck, KeyRound, Sparkles, Coins, MessagesSquare, Archive, Plug,
 } from "lucide-react";
 
 type AdminBadges = {
@@ -66,6 +66,7 @@ const NAV_SECTIONS: { title: string; links: NavLink[] }[] = [
     title: "AI & Automation",
     links: [
       { label: "AI Overview", href: "/admin/ai", icon: Sparkles, badge: "aiErrors" },
+      { label: "AI Providers", href: "/admin/ai/providers", icon: Plug },
       { label: "AI Models", href: "/admin/ai/models", icon: Bot },
       { label: "Memory Governance", href: "/admin/data/memory", icon: Database },
       { label: "Knowledge Base", href: "/admin/data/knowledge", icon: Database },

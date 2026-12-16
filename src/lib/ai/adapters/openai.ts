@@ -1,4 +1,9 @@
-/** OpenAI chat-completions wire protocol (also used by OpenRouter, DeepSeek, Google, MiniMax...). */
+/**
+ * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers) and shared HTTP helpers
+ * [OUTPUT]: exports openaiAdapter for OpenAI-compatible wire protocol
+ * [POS]: wire adapter layer; gateway-agnostic and reads only cfg baseUrl/chatPath/headers
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { estTokens, isOpenAiReasoningModel, joinReasoning, postJson, splitThinkBlocks, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
 import { streamChatCompletion, type ChatCompletionUsage } from "./openai-stream";
 
@@ -16,11 +21,8 @@ export async function openaiAdapter(args: AdapterArgs): Promise<AdapterResult> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Authorization: `Bearer ${cfg.apiKey || "sk-no-key-required"}`,
+    ...(cfg.headers ?? {}),
   };
-  const gatewayToken = (process.env.CLOUDFLARE_AI_GATEWAY_TOKEN ?? "").trim();
-  if (cfg.baseUrl?.includes("gateway.ai.cloudflare.com") && gatewayToken) {
-    headers["cf-aig-authorization"] = `Bearer ${gatewayToken}`;
-  }
   if (cfg.preset.id === "openrouter") {
     headers["HTTP-Referer"] = "https://propertyzentra.local";
     headers["X-Title"] = "PropertyZentra";
@@ -38,7 +40,7 @@ export async function openaiAdapter(args: AdapterArgs): Promise<AdapterResult> {
   const temp = temperatureFor(cfg, temperature);
   if (temp !== undefined) body.temperature = temp;
 
-  const url = `${cfg.baseUrl}/${cfg.preset.chatPath.replace(/^\/+/, "")}`;
+  const url = `${cfg.baseUrl}/${(cfg.chatPath ?? cfg.preset.chatPath).replace(/^\/+/, "")}`;
   // the reasoning is wanted live: stream the reply (null = the provider does not stream → the normal call)
   const streamed = args.onReasoningDelta
     ? await streamChatCompletion({ url, headers, body, vendor: cfg.preset.vendor, stop: args.signal, onReasoningDelta: args.onReasoningDelta })

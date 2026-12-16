@@ -1,13 +1,22 @@
 /**
+ * [INPUT]: depends on workflow/copilot/source/custom-provider services, provider config store and settings validation
+ * [OUTPUT]: exports automation and AI-provider tool executors, including custom-provider aware ai_provider_update
+ * [POS]: AI tool adapter layer; routes provider changes to the same services as admin screens
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * AI & automation configuration tools — workflows, copilots, research sources and the AI provider.
- * Writes go through the same services as the admin routes (src/lib/services/workflows.ts,
- * copilots.ts, sources.ts, ai-models.ts); this file only translates names to ids and
- * everyday arguments to the services' body shape.
+ *
+ * AI & automation configuration tools — workflows, copilots, research sources and the AI provider.
+ *  * Writes go through the same services as the admin routes (src/lib/services/workflows.ts,
+ *  * copilots.ts, sources.ts, ai-models.ts); this file only translates names to ids and
+ *  * everyday arguments to the services' body shape.
  */
 import { db } from "@/lib/core/db";
 import { auditSettingValue, validateSettingValue } from "@/lib/settings/settings-validation";
 import { applyProviderPatch, getEntry, loadProviderConfigFile, persistProviderConfigFile, type ProviderConfigFile, type ProviderPatchUpdate } from "@/lib/ai/provider-config";
-import { AI_PROVIDER_IDS, getAiProvider, isAiProviderId } from "@/lib/ai/providers";
+import { AI_PROVIDER_IDS, getAiProvider, isAiProviderId, isCustomProviderId } from "@/lib/ai/providers";
+import { customProviderPreset, getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
+import { updateCustomProvider } from "@/lib/services/custom-providers";
 import { createWorkflow, updateWorkflow, type WorkflowStep } from "@/lib/services/workflows";
 import { updateCopilot } from "@/lib/services/copilots";
 import { createSource, updateSource } from "@/lib/services/sources";
@@ -240,20 +249,28 @@ export const automationConfigExecutors: ExecutorMap = {
       if (violation) throw new Error(violation);
     }
 
-    // 2. per-provider entry — validated in memory BEFORE anything is written (same rules as the provider-config route)
+    // 2. per-provider entry — validated BEFORE anything is written (same rules as the provider-config route)
     const touchesEntry = model !== undefined || baseUrl !== undefined || apiKey !== undefined;
     const providerId = provider ?? (await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } }))?.value;
     let entryChange: { file: ProviderConfigFile; updates: ProviderPatchUpdate[]; modelKnown: boolean } | null = null;
+    let customChange: { record: NonNullable<Awaited<ReturnType<typeof getCustomProviderRecordByProviderId>>> } | null = null;
     if (touchesEntry) {
-      if (!isAiProviderId(providerId)) throw new Error(`No AI provider is selected — pass provider (one of: ${AI_PROVIDER_IDS.join(", ")})`);
-      const { file } = await loadProviderConfigFile();
-      const { entry } = getEntry(file, providerId);
-      const updates = applyProviderPatch(entry, { baseUrl, apiKey, selectedModel: model });
-      const models = entry.modelsCache.models;
-      entryChange = { file, updates, modelKnown: model === undefined || model === "" || models.length === 0 || models.some((m) => m.id === model) };
+      if (!isAiProviderId(providerId)) throw new Error(`No AI provider is selected — pass provider (one of: ${AI_PROVIDER_IDS.join(", ")}, or a custom_<providerKey> custom provider)`);
+      if (isCustomProviderId(providerId)) {
+        const record = await getCustomProviderRecordByProviderId(providerId);
+        if (!record) throw new Error(`Custom provider "${providerId}" not found — create it in Admin → AI Providers first`);
+        if (baseUrl !== undefined && !/^https:\/\/\S+$/i.test(baseUrl)) throw new Error("Custom providers require a https baseUrl");
+        customChange = { record };
+      } else {
+        const { file } = await loadProviderConfigFile();
+        const { entry } = getEntry(file, providerId);
+        const updates = applyProviderPatch(entry, { baseUrl, apiKey, selectedModel: model });
+        const models = entry.modelsCache.models;
+        entryChange = { file, updates, modelKnown: model === undefined || model === "" || models.length === 0 || models.some((m) => m.id === model) };
+      }
     }
 
-    if (ctx.dryRun) return preflightPassed({ target: { label: "AI provider settings", href: "/admin/settings" } });
+    if (ctx.dryRun) return preflightPassed({ target: { label: "AI provider settings", href: customChange ? "/admin/ai/providers" : "/admin/settings" } });
     // 3. write: globals first (same order as the settings UI auto-save), then the provider entry
     for (const g of globals) {
       await db.setting.upsert({ where: { key: g.key }, update: { value: g.value }, create: { key: g.key, value: g.value, group: "general", label: g.key } });
@@ -264,8 +281,18 @@ export const automationConfigExecutors: ExecutorMap = {
         values: Object.fromEntries(globals.map((g) => [g.key, auditSettingValue(g.key, g.value)])),
       });
     }
-    const preset = getAiProvider(providerId);
-    if (entryChange) {
+    const preset = customChange ? customProviderPreset(customChange.record) : getAiProvider(providerId);
+    if (customChange) {
+      await updateCustomProvider(
+        customChange.record.id,
+        {
+          ...(baseUrl !== undefined ? { baseUrl } : {}),
+          ...(apiKey !== undefined ? { apiKey } : {}),
+          ...(model !== undefined ? { selectedModel: model } : {}),
+        },
+        actorOf(ctx),
+      );
+    } else if (entryChange) {
       await persistProviderConfigFile(entryChange.file);
       if (entryChange.updates.length > 0 && preset) {
         await auditAi(ctx, "ai_provider_config", `AI provider config updated for ${preset.vendor}: ${entryChange.updates.map((u) => u.field).join(", ")} by ${ctx.userName}`, {
@@ -277,18 +304,26 @@ export const automationConfigExecutors: ExecutorMap = {
     }
 
     // summary never contains key material (not even the masked preview)
+    const updates: ProviderPatchUpdate[] = entryChange?.updates ?? (customChange
+      ? [
+          ...(model !== undefined ? [{ field: "selectedModel" as const }] : []),
+          ...(baseUrl !== undefined ? [{ field: "baseUrl" as const }] : []),
+          ...(apiKey !== undefined ? [{ field: "apiKey" as const }] : []),
+        ]
+      : []);
+    const modelKnown = customChange ? true : entryChange?.modelKnown;
     const parts: string[] = [];
     if (provider !== undefined) parts.push(`provider → ${preset?.vendor ?? provider} (${provider})`);
     if (networkAccess !== undefined) parts.push(`network access ${networkAccess ? "on" : "off"}`);
     if (customFlavor !== undefined) parts.push(`custom protocol → ${customFlavor}${providerId !== "custom" ? " (only used by the custom provider)" : ""}`);
-    for (const u of entryChange?.updates ?? []) {
-      if (u.field === "selectedModel") parts.push(model ? `model → "${model}"${entryChange?.modelKnown ? "" : " (not in the fetched model list — verify it or fetch the model list again)"}` : "model cleared");
+    for (const u of updates) {
+      if (u.field === "selectedModel") parts.push(model ? `model → "${model}"${modelKnown ? "" : " (not in the fetched model list — verify it or fetch the model list again)"}` : "model cleared");
       if (u.field === "baseUrl") parts.push(baseUrl ? `base URL → ${baseUrl}` : "base URL reset to the preset default");
       if (u.field === "apiKey") parts.push(apiKey ? "API key replaced (stored server-side, unverified until models are fetched)" : "API key removed");
     }
     return {
       summary: parts.length ? `AI provider settings updated: ${parts.join("; ")}.` : "AI provider settings already had these values — nothing changed.",
-      link: "/admin/settings",
+      link: customChange ? "/admin/ai/providers" : "/admin/settings",
     };
   },
 };

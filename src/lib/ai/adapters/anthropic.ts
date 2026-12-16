@@ -1,4 +1,9 @@
-/** Anthropic messages wire protocol. */
+/**
+ * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers) and shared HTTP helpers
+ * [OUTPUT]: exports anthropicAdapter for Anthropic messages wire protocol
+ * [POS]: wire adapter layer; gateway-agnostic and reads only cfg baseUrl/chatPath/headers
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { estTokens, joinReasoning, postJson, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
 
 export async function anthropicAdapter(args: AdapterArgs): Promise<AdapterResult> {
@@ -9,11 +14,8 @@ export async function anthropicAdapter(args: AdapterArgs): Promise<AdapterResult
     "Content-Type": "application/json",
     "x-api-key": cfg.apiKey,
     "anthropic-version": "2023-06-01",
+    ...(cfg.headers ?? {}),
   };
-  const gatewayToken = (process.env.CLOUDFLARE_AI_GATEWAY_TOKEN ?? "").trim();
-  if (cfg.baseUrl?.includes("gateway.ai.cloudflare.com") && gatewayToken) {
-    headers["cf-aig-authorization"] = `Bearer ${gatewayToken}`;
-  }
 
   const body: Record<string, unknown> = {
     model: cfg.model,
@@ -28,7 +30,7 @@ export async function anthropicAdapter(args: AdapterArgs): Promise<AdapterResult
     body.tools = [{ type: "web_search_20250305", name: "web_search" }];
   }
 
-  const url = `${cfg.baseUrl}/${cfg.preset.chatPath.replace(/^\/+/, "")}`;
+  const url = `${cfg.baseUrl}/${(cfg.chatPath ?? cfg.preset.chatPath).replace(/^\/+/, "")}`;
   const data = (await postJson(url, headers, body, cfg.preset.vendor, args.signal)) as {
     content?: { type?: string; text?: string; thinking?: string }[];
     usage?: { input_tokens?: number; output_tokens?: number };

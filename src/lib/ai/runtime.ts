@@ -1,29 +1,33 @@
 /**
+ * [INPUT]: depends on provider config store, gateway route resolver, wire adapters, Prisma usage ledger and custom sync status
+ * [OUTPUT]: exports runAiCompletion, syncAiModels, testAiConnection, usage/credit helpers and runtime config re-exports
+ * [POS]: single server-only AI execution entry point for chat, copilots, tests and model sync
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Central AI provider runtime (server-only).
  *
- * ONE entry point for every AI call in the platform:
- *   runAiCompletion()  — chat/text generation via the configured provider
- *   syncAiModels()     — model discovery against the configured provider
- *   testAiConnection() — end-to-end health check used by the settings UI
- *
- * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost,
- * duration, errors). Provider differences are isolated to the two wire
- * adapters in ./adapters (OpenAI chat-completions / Anthropic messages); both
- * read their configuration exclusively from the provider registry
- * (src/lib/ai/providers) and platform settings. There is no implicit
- * built-in provider: an unconfigured platform fails with a message that
- * points the admin to Admin → Settings → AI provider.
+ * Central AI provider runtime (server-only).
+ *  *
+ *  * ONE entry point for every AI call in the platform:
+ *  *   runAiCompletion()  — chat/text generation via the configured provider
+ *  *   syncAiModels()     — model discovery against the configured provider
+ *  *   testAiConnection() — end-to-end health check used by the settings UI
+ *  *
+ *  * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost,
+ *  * duration, errors). Provider differences are isolated to the two wire
+ *  * adapters in ./adapters (OpenAI chat-completions / Anthropic messages); both
+ *  * read their configuration exclusively from the provider registry
+ *  * (src/lib/ai/providers) and platform settings. There is no implicit
+ *  * built-in provider: an unconfigured platform fails with a message that
+ *  * points the admin to Admin → Settings → AI provider.
  */
 import { db } from "@/lib/core/db";
 import {
-  AI_SETTINGS_LOCATION,
   estimateAiCost,
   pricingFromCache,
   resolveAiFlavor,
   type AiFlavor,
   type AiModelInfo,
-  type AiModelsCache,
-  type AiProviderPreset,
 } from "@/lib/ai/providers";
 import {
   persistProviderConfigFile,
@@ -37,98 +41,25 @@ import { openaiAdapter } from "@/lib/ai/adapters/openai";
 import { anthropicAdapter } from "@/lib/ai/adapters/anthropic";
 import { errorMessage } from "@/lib/core/api-client";
 import { parseObj } from "@/lib/core/format";
-import { gatewayBaseUrl } from "@/lib/ai/gateway";
+import { setCustomProviderSyncResult } from "@/lib/ai/providers/custom";
+import {
+  describeAiSetupProblem,
+  getSetting,
+  readAiConfig,
+  runtimeReady,
+  withGatewayRoute,
+  type AiRuntimeConfig,
+} from "./runtime-config";
 
-// ---------------------------------------------------------------------------
-// Configuration resolution
-// ---------------------------------------------------------------------------
-
-export type AiRuntimeMode = "auto" | "gateway" | "dev-direct";
-
-/** Production always uses Cloudflare AI Gateway. Direct provider calls are dev/test only. */
-export function aiRuntimeMode(): AiRuntimeMode {
-  if (process.env.NODE_ENV === "production") return "gateway";
-  const mode = (process.env.AI_RUNTIME_MODE ?? "").trim().toLowerCase();
-  return mode === "gateway" || mode === "dev-direct" ? mode : "dev-direct";
-}
-
-export function isGatewayRuntime(): boolean {
-  return aiRuntimeMode() === "gateway";
-}
-
-export type AiRuntimeConfig = {
-  preset: AiProviderPreset;
-  flavor: AiFlavor;
-  apiKey: string;
-  baseUrl: string | null;
-  model: string;
-  network: boolean;
-  modelsCache: AiModelsCache;
-  ready: boolean;
-  missing: string[];
-  runtimeMode: AiRuntimeMode;
-};
-
-/**
- * Single readiness rule for reads and model overrides. In Gateway mode a
- * missing Gateway base URL always blocks the call, even when an explicit
- * model override satisfies the provider's "Model" requirement.
- */
-export function runtimeReady(
-  config: Pick<AiRuntimeConfig, "missing" | "flavor">,
-  mode: AiRuntimeMode = aiRuntimeMode(),
-  env: Record<string, string | undefined> = process.env,
-): boolean {
-  if (config.missing.length > 0) return false;
-  if (mode !== "gateway") return true;
-  return Boolean(gatewayBaseUrl(config.flavor, env));
-}
-
-/**
- * The runtime configuration of the selected provider, or of `providerId` (an assistant may use a
- * model of any provider with a saved key: that provider's own key, base URL and model cache).
- */
-export async function readAiConfig(providerId?: string): Promise<AiRuntimeConfig> {
-  const runtime = await resolveProviderRuntime(providerId);
-  const preset = runtime.preset;
-  const flavor: AiFlavor = resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
-  const model = runtime.selectedModel;
-
-  const missing: string[] = [];
-  if (!runtime.providerSelected) {
-    // Nothing (or an unsupported legacy value) is saved — the other checks
-    // would describe the placeholder preset, not a real choice.
-    missing.push("Provider");
-  } else {
-    if (preset.requiresApiKey && !runtime.apiKey) missing.push("API key");
-    if (preset.requiresBaseUrl && !runtime.baseUrl) missing.push("Base URL");
-    if (!model) missing.push("Model");
-  }
-
-  return {
-    preset,
-    flavor,
-    apiKey: runtime.apiKey,
-    baseUrl: runtime.baseUrl,
-    model,
-    network: (await getSetting("aiNetworkAccess")) === "true" && preset.capabilities.network,
-    modelsCache: runtime.modelsCache,
-    ready: runtimeReady({ missing, flavor }, aiRuntimeMode()),
-    missing,
-    runtimeMode: aiRuntimeMode(),
-  };
-}
-
-function withGatewayBaseUrl(config: AiRuntimeConfig): AiRuntimeConfig {
-  const base = gatewayBaseUrl(config.flavor);
-  if (!base) return config;
-  return { ...config, baseUrl: base };
-}
-
-async function getSetting(key: string): Promise<string> {
-  const row = await db.setting.findUnique({ where: { key }, select: { value: true } });
-  return row?.value ?? "";
-}
+export {
+  aiRuntimeMode,
+  describeAiSetupProblem,
+  isGatewayRuntime,
+  readAiConfig,
+  runtimeReady,
+  type AiRuntimeConfig,
+  type AiRuntimeMode,
+} from "./runtime-config";
 
 // ---------------------------------------------------------------------------
 // Usage ledger
@@ -263,20 +194,6 @@ export function isAiSetupError(error: unknown): error is AiSetupError {
   return error instanceof AiSetupError || (error instanceof Error && error.name === "AiSetupError");
 }
 
-/**
- * Human-readable setup error. Shown to admins (copilot runs, test connection)
- * and to chat users, so it names WHAT is missing and WHERE to fix it.
- */
-export function describeAiSetupProblem(cfg: Pick<AiRuntimeConfig, "missing" | "preset" | "runtimeMode" | "flavor">): string {
-  if (cfg.missing.includes("Provider")) {
-    return `The AI assistant is not set up yet — no AI provider has been chosen. An admin can choose one in ${AI_SETTINGS_LOCATION}.`;
-  }
-  if (cfg.runtimeMode === "gateway" && !gatewayBaseUrl(cfg.flavor)) {
-    return "The AI assistant is not set up yet — Cloudflare AI Gateway is not configured. Set CLOUDFLARE_AI_GATEWAY_BASE_URL on the server.";
-  }
-  return `The AI provider (${cfg.preset.vendor}) is not fully set up — missing: ${cfg.missing.join(", ")}. An admin can complete it in ${AI_SETTINGS_LOCATION}.`;
-}
-
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -328,10 +245,10 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   const model = config.model || "(unconfigured)";
   const started = Date.now();
   try {
-    const effectiveCfg = isGatewayRuntime() ? withGatewayBaseUrl(config) : config;
     if (!config.ready) {
       throw new AiSetupError(describeAiSetupProblem(config));
     }
+    const effectiveCfg = withGatewayRoute(config);
     const adapter = effectiveCfg.flavor === "anthropic" ? anthropicAdapter : openaiAdapter;
     const { text, usage, reasoning } = await adapter({
       cfg: effectiveCfg,
@@ -412,12 +329,14 @@ export async function syncAiModels(providerId?: string): Promise<SyncModelsResul
     const status: ProviderConnectionStatus =
       result.kind === "auth" ? "invalid_key" : result.kind === "config" ? runtime.entry.connection.status : "error";
     if (result.kind !== "config") await recordProviderConnection(preset.id, status, result.message);
+    await setCustomProviderSyncResult(preset.id, { ok: false, message: result.message });
     return { ok: false, kind: result.kind, error: result.message };
   }
 
   runtime.entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
   setConnection(runtime.entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
   await persistProviderConfigFile(runtime.file);
+  await setCustomProviderSyncResult(preset.id, { ok: true });
 
   // Mirror the cache into the legacy global row when this is the selected
   // provider, so older readers keep working (the store remains the truth).
@@ -453,8 +372,8 @@ export type TestConnectionResult =
   | { ok: false; providerId: string; providerLabel: string; error: string };
 
 /** End-to-end health check: configure → generate → usage → cost, one tiny call */
-export async function testAiConnection(): Promise<TestConnectionResult> {
-  const config = await readAiConfig();
+export async function testAiConnection(providerId?: string): Promise<TestConnectionResult> {
+  const config = await readAiConfig(providerId);
   try {
     const result = await runAiCompletion({
       system: "You are a connectivity probe. Reply with exactly: OK",
@@ -462,7 +381,9 @@ export async function testAiConnection(): Promise<TestConnectionResult> {
       operation: "test-connection",
       maxTokens: 16,
       temperature: 0,
+      ...(providerId ? { provider: providerId } : {}),
     });
+    await recordProviderConnection(config.preset.id, "connected", `${config.preset.vendor} responded in ${result.latencyMs}ms`).catch(() => undefined);
     return {
       ok: true,
       providerId: config.preset.id,
@@ -477,11 +398,15 @@ export async function testAiConnection(): Promise<TestConnectionResult> {
       pricingKnown: result.pricingKnown,
     };
   } catch (e) {
+    const message = errorMessage(e, "Unknown provider error");
+    const status: ProviderConnectionStatus = /HTTP 40[13]\b|invalid[_ ]api[_ ]key|unauthori[sz]ed|authentication/i.test(message) ? "invalid_key" : "error";
+    // A setup failure is not a provider connection result — do not overwrite the saved status.
+    if (config.ready) await recordProviderConnection(config.preset.id, status, message).catch(() => undefined);
     return {
       ok: false,
       providerId: config.preset.id,
       providerLabel: config.preset.vendor,
-      error: errorMessage(e, "Unknown provider error"),
+      error: message,
     };
   }
 }

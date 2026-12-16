@@ -1,21 +1,31 @@
 /**
+ * [INPUT]: depends on Prisma Setting rows, provider presets, custom provider records and provider secret box
+ * [OUTPUT]: exports per-provider config store load/persist/patch/sanitize, runtime resolution, connection recording and entry removal
+ * [POS]: server-only configuration store for static and custom providers; admin routes, AI tools, runtime and assistant model lists read and write through it
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Server-only per-provider AI configuration store.
  *
- * Each provider keeps its OWN api key, base URL, selected model, model cache
- * and connection status — switching providers never mixes credentials or model
- * lists between providers. Everything lives in a single Setting row
- * (`aiProviderConfig`) that is managed exclusively through these helpers and
- * the /api/admin/ai/provider-config endpoints:
- *
- * - raw API keys are NEVER returned to the client (masked previews only)
- * - the row is excluded from the generic settings API responses
- * - legacy global keys (aiApiKey/aiBaseUrl/aiModel/aiModelsCache) are migrated
- *   into the store once, for the provider that was configured at migration time
+ * Server-only per-provider AI configuration store.
+ *  *
+ *  * Each provider keeps its OWN api key, base URL, selected model, model cache
+ *  * and connection status — switching providers never mixes credentials or model
+ *  * lists between providers. Everything lives in a single Setting row
+ *  * (`aiProviderConfig`) that is managed exclusively through these helpers and
+ *  * the /api/admin/ai/provider-config endpoints:
+ *  *
+ *  * - raw API keys are NEVER returned to the client (masked previews only)
+ *  * - the row is excluded from the generic settings API responses
+ *  * - legacy global keys (aiApiKey/aiBaseUrl/aiModel/aiModelsCache) are migrated
+ *  *   into the store once, for the provider that was configured at migration time
  */
 import { db } from "@/lib/core/db";
 import {
   cacheForProvider,
+  customProviderKeyFromId,
+  customProviderPresetFrom,
   isAiProviderId,
+  isCustomProviderId,
   isTextModel,
   parseAiModelsCache,
   resolveAiBaseUrl,
@@ -24,6 +34,8 @@ import {
   type AiModelsCache,
   type AiProviderPreset,
 } from "@/lib/ai/providers";
+import { customProviderPreset, customProviderRuntimeKey, getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
+import { decryptProviderSecret, encryptProviderSecret, isEncryptedProviderSecret } from "@/lib/ai/providers/secret-box";
 
 export type ProviderConnectionStatus = "not_connected" | "connected" | "invalid_key" | "error";
 
@@ -54,7 +66,13 @@ function normalizeEntry(v: unknown): ProviderEntry {
   const entry = emptyEntry();
   if (!v || typeof v !== "object") return entry;
   const raw = v as Partial<ProviderEntry>;
-  if (typeof raw.apiKey === "string") entry.apiKey = raw.apiKey;
+  if (typeof raw.apiKey === "string") {
+    try {
+      entry.apiKey = decryptProviderSecret(raw.apiKey);
+    } catch {
+      entry.apiKey = "";
+    }
+  }
   if (typeof raw.baseUrl === "string") entry.baseUrl = raw.baseUrl;
   if (typeof raw.selectedModel === "string") entry.selectedModel = raw.selectedModel;
   if (raw.modelsCache && Array.isArray(raw.modelsCache.models)) {
@@ -114,6 +132,31 @@ async function writeRawSetting(value: string): Promise<void> {
   });
 }
 
+/** Persisted form: provider API keys are encrypted before writing the Setting row. */
+function serializeFile(file: ProviderConfigFile): ProviderConfigFile {
+  const providers: Record<string, ProviderEntry> = {};
+  for (const [id, entry] of Object.entries(file.providers)) {
+    providers[id] = {
+      ...entry,
+      apiKey: entry.apiKey ? encryptProviderSecret(entry.apiKey) : "",
+    };
+  }
+  return { version: 1, providers };
+}
+
+function rawFileHasPlaintextKeys(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as { providers?: Record<string, { apiKey?: unknown }> };
+    return Object.values(parsed?.providers ?? {}).some((entry) => {
+      const apiKey = entry?.apiKey;
+      return typeof apiKey === "string" && apiKey.trim() !== "" && !isEncryptedProviderSecret(apiKey);
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Load the config file, migrating legacy global AI settings into the entry of
  * the currently selected provider exactly once (only when that entry is
@@ -125,6 +168,13 @@ export async function loadProviderConfigFile(): Promise<{ file: ProviderConfigFi
     readLegacyRows(),
   ]);
   const file = normalizeFile(row?.value);
+  if (rawFileHasPlaintextKeys(row?.value)) {
+    try {
+      await persistProviderConfigFile(file);
+    } catch {
+      // Keep legacy plaintext readable until the encryption secret is configured; the next save retries.
+    }
+  }
   // Only migrate legacy keys into a provider the admin actually selected —
   // never into the dropdown's placeholder preset.
   if (!isAiProviderId(legacy.aiProvider)) return { file, migrated: false };
@@ -151,7 +201,7 @@ export async function loadProviderConfigFile(): Promise<{ file: ProviderConfigFi
       migrated = true;
     }
   }
-  if (migrated) await writeRawSetting(JSON.stringify(file));
+  if (migrated) await persistProviderConfigFile(file);
   return { file, migrated };
 }
 
@@ -163,7 +213,15 @@ export function getEntry(file: ProviderConfigFile, providerId: string): { entry:
 }
 
 export async function persistProviderConfigFile(file: ProviderConfigFile): Promise<void> {
-  await writeRawSetting(JSON.stringify(file));
+  await writeRawSetting(JSON.stringify(serializeFile(file)));
+}
+
+/** Drop one provider's saved entry (used when a custom provider is deleted). */
+export async function removeProviderConfigEntry(providerId: string): Promise<void> {
+  const { file } = await loadProviderConfigFile();
+  if (!Object.prototype.hasOwnProperty.call(file.providers, providerId)) return;
+  delete file.providers[providerId];
+  await persistProviderConfigFile(file);
 }
 
 export function setConnection(entry: ProviderEntry, status: ProviderConnectionStatus, message: string | null): void {
@@ -246,6 +304,25 @@ export async function resolveProviderRuntime(providerId?: string): Promise<{
   const { file } = await loadProviderConfigFile();
   const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
   const requested = providerId ?? selectedRow?.value;
+  if (isCustomProviderId(requested)) {
+    const record = await getCustomProviderRecordByProviderId(requested);
+    const fallbackKey = customProviderKeyFromId(requested) ?? "unknown";
+    const preset = record
+      ? customProviderPreset(record)
+      : customProviderPresetFrom({ providerKey: fallbackKey, displayName: "Custom provider", apiType: "openai_compatible" });
+    const { entry } = getEntry(file, preset.id);
+    const apiKey = record ? customProviderRuntimeKey(record) : "";
+    return {
+      preset,
+      providerSelected: Boolean(record?.isEnabled),
+      entry,
+      file,
+      apiKey,
+      baseUrl: resolveAiBaseUrl(preset, entry.baseUrl),
+      selectedModel: entry.selectedModel.trim(),
+      modelsCache: { ...entry.modelsCache, providerId: preset.id },
+    };
+  }
   const preset = resolveAiProvider(requested);
   const { entry } = getEntry(file, preset.id);
   return {

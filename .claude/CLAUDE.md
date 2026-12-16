@@ -53,6 +53,18 @@ AI works in two places, both server-side and both through the AI provider runtim
 Admin → Settings → AI provider (copilots: the platform provider; assistants: the models allowed on
 the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 
+Provider and gateway layer:
+- `src/lib/ai/gateway/` owns Gateway routing through `GatewayAdapter` and a registry. `AI_GATEWAY_ID`
+  selects the active adapter (default `cloudflare`); the Cloudflare adapter owns all Cloudflare base
+  URL, prefix, `gatewayProviderPath` and auth-header rules. Wire adapters only merge `cfg.headers`
+  and use `cfg.chatPath`. Production fails closed when the active Gateway is not configured.
+- `src/lib/ai/providers/presets.ts` holds static presets; dynamic providers live in the
+  `AiCustomProvider` table as `custom_<providerKey>`, managed on Admin → AI & Automation →
+  AI Providers (`/admin/ai/providers`). Credentials are encrypted with
+  `PROVIDER_KEY_ENCRYPTION_SECRET` (`src/lib/ai/providers/secret-box.ts`) and never returned raw.
+- `POST /api/admin/ai/models` with `{ providerId }` refreshes that provider's models through
+  `services/ai-models.ts`; without a body it syncs the Cloudflare model catalogue.
+
 1. **AI assistants (chat dock)** — three assistants for signed-in users on one engine: the
    Console Assistant (`/admin`, admins), the Agent Assistant (`/agent`, approved agents) and the
    PropertyZentra Assistant (public pages and `/account`, everyone signed in) —

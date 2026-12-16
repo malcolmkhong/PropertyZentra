@@ -17,12 +17,13 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `MAP_PROVIDER_API_KEY` | no | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
 | `CLOUDFLARE_ACCOUNT_ID` | no | Cloudflare Workers AI model discovery. |
 | `CLOUDFLARE_API_TOKEN` | no | Cloudflare Workers AI model discovery. |
-| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. |
-| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Gateway token. |
+| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. Used by the Cloudflare gateway adapter. |
+| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Gateway token sent as `cf-aig-authorization`. |
+| `AI_GATEWAY_ID` | no | Active gateway adapter id from `src/lib/ai/gateway/registry.ts`; default `cloudflare`. Unknown ids fail closed. |
 | `AI_RUNTIME_MODE` | no | Local override only. Production always uses Gateway. Set `dev-direct` for MiniMax dev fallback. |
 | `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
 | `R2_*` | yes for archive/media | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
-| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive | AES-256-GCM master key for encrypted chat archives only. Custom-provider key encryption is not implemented yet. Server-only. |
+| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider`). Server-only; minimum 16 characters. |
 | `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
 
 ## Production release architecture

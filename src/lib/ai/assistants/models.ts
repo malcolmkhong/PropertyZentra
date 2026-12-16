@@ -1,11 +1,20 @@
 /**
+ * [INPUT]: depends on provider config store, custom provider records, provider presets and assistant profile helpers
+ * [OUTPUT]: exports model choice listing, platform model ref, tier maps, selection and option builders
+ * [POS]: assistant model discovery/selection layer; includes enabled custom providers alongside static providers with saved keys
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Assistant models — which models an assistant may offer (every provider with a saved key, DESIGN
- * owner decision 4: providers may be mixed), the model a reply runs on (a manual choice, the
- * remembered choice, the default, or Auto per question) and the options shown in the selector.
+ *
+ * Assistant models — which models an assistant may offer (every provider with a saved key, DESIGN
+ *  * owner decision 4: providers may be mixed), the model a reply runs on (a manual choice, the
+ *  * remembered choice, the default, or Auto per question) and the options shown in the selector.
  */
 import { loadProviderConfigFile, resolveProviderRuntime } from "@/lib/ai/provider-config";
 import {
+  customProviderId,
   getAiProvider,
+  isCustomProviderId,
   isTextModel,
   modelTier,
   modelTierInfo,
@@ -15,6 +24,7 @@ import {
   type AiModelInfo,
   type UsdTokenPricing,
 } from "@/lib/ai/providers";
+import { customProviderPreset, listCustomProviderRecords } from "@/lib/ai/providers/custom";
 import { db } from "@/lib/core/db";
 import { ServiceError } from "@/lib/services/service-utils";
 import { assistantPrice, estimateSenPerQuestion, platformCreditPrices, typicalReplyTokens } from "./billing";
@@ -32,13 +42,25 @@ function splitRef(ref: ModelRef): { providerId: string; model: string } {
   return { providerId: ref.slice(0, separator), model: ref.slice(separator + 1) };
 }
 
-/** Text models of every provider with a saved API key (its synced list, else the preset's known models). */
+/** Text models of every connected provider (static with a saved key, or enabled custom providers). */
 async function providerModelLists(): Promise<ProviderModelList[]> {
-  const { file } = await loadProviderConfigFile();
+  const [{ file }, customRecords] = await Promise.all([loadProviderConfigFile(), listCustomProviderRecords()]);
+  const customById = new Map(customRecords.map((record) => [customProviderId(record.providerKey), record]));
   const lists: ProviderModelList[] = [];
-  for (const [providerId, entry] of Object.entries(file.providers)) {
-    const preset = getAiProvider(providerId);
-    if (!preset || entry.apiKey.trim() === "") continue;
+  const seen = new Set<string>();
+  const push = (
+    providerId: string,
+    entry: { apiKey?: string; modelsCache: { syncedAt: string | null; source: "api" | "static" | null; models: AiModelInfo[] }; connection: { status: string } },
+    custom?: (typeof customRecords)[number],
+  ) => {
+    const preset = custom ? customProviderPreset(custom) : getAiProvider(providerId);
+    if (!preset) return;
+    if (custom) {
+      if (!custom.isEnabled) return;
+    } else if ((entry.apiKey ?? "").trim() === "") {
+      return;
+    }
+    seen.add(providerId);
     const synced = entry.modelsCache.models.filter(isTextModel);
     lists.push({
       providerId,
@@ -47,6 +69,14 @@ async function providerModelLists(): Promise<ProviderModelList[]> {
       models: synced.length > 0 ? synced : preset.knownModels.filter(isTextModel),
       usdById: pricingFromCache({ ...entry.modelsCache, providerId }),
     });
+  };
+  for (const [providerId, entry] of Object.entries(file.providers)) {
+    push(providerId, entry, isCustomProviderId(providerId) ? customById.get(providerId) : undefined);
+  }
+  for (const record of customRecords) {
+    const providerId = customProviderId(record.providerKey);
+    if (seen.has(providerId) || !record.isEnabled) continue;
+    push(providerId, { modelsCache: { syncedAt: null, source: null, models: [] }, connection: { status: "not_connected" } }, record);
   }
   return lists;
 }

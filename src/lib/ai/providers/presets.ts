@@ -1,17 +1,24 @@
 /**
+ * [INPUT]: depends only on provider model types
+ * [OUTPUT]: exports static presets, dynamic custom provider id helpers, customProviderPresetFrom, preset/flavor resolvers and setting keys
+ * [POS]: client-safe source of truth for provider metadata and request conventions; runtime and settings UI consume it
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * AI provider registry — THE single source of truth for provider presets,
- * capabilities and request conventions.
  *
- * Adding a new provider = append one entry to AI_PROVIDER_PRESETS. The
- * settings UI (dropdown, dynamic fields, capability chips), the API
- * validators, the adapters and the usage/cost tracking all read from this
- * registry — no other code needs to change.
- *
- * Pure data + pure functions: safe on server and client.
+ * AI provider registry — THE single source of truth for provider presets,
+ *  * capabilities and request conventions.
+ *  *
+ *  * Adding a new provider = append one entry to AI_PROVIDER_PRESETS. The
+ *  * settings UI (dropdown, dynamic fields, capability chips), the API
+ *  * validators, the adapters and the usage/cost tracking all read from this
+ *  * registry — no other code needs to change.
+ *  *
+ *  * Pure data + pure functions: safe on server and client.
  */
 import type { AiModelInfo } from "./models";
 
-export type AiProviderId =
+export type StaticAiProviderId =
   | "openai-compatible"
   | "anthropic-compatible"
   | "openrouter"
@@ -21,6 +28,10 @@ export type AiProviderId =
   | "minimax"
   | "deepseek"
   | "custom";
+
+export type CustomProviderId = `custom_${string}`;
+
+export type AiProviderId = StaticAiProviderId | CustomProviderId;
 
 export type AiFlavor = "openai" | "anthropic";
 
@@ -44,6 +55,10 @@ export type AiProviderPreset = {
   chatPath: string;
   /** path appended to the base URL for model listing (null → no discovery) */
   modelsPath: string | null;
+  /** optional absolute URL override for model discovery */
+  modelsUrl?: string | null;
+  /** provider-specific path through a configured gateway (custom providers) */
+  gatewayProviderPath?: string | null;
   discovery: AiModelDiscovery;
   capabilities: {
     network: boolean;
@@ -283,6 +298,26 @@ export const CUSTOM_FLAVOR_SETTING_KEY = "aiCustomFlavor";
 
 export const AI_PROVIDER_IDS = AI_PROVIDER_PRESETS.map((p) => p.id);
 
+/** Dynamic custom-provider ids are `custom_<providerKey>` so `provider:model` refs stay unambiguous. */
+export const CUSTOM_PROVIDER_PREFIX = "custom_";
+export const CUSTOM_PROVIDER_KEY_PATTERN = /^[a-z][a-z0-9_-]{1,39}$/;
+
+export function customProviderId(providerKey: string): CustomProviderId {
+  return `${CUSTOM_PROVIDER_PREFIX}${providerKey}`;
+}
+
+export function isCustomProviderId(id: string | null | undefined): id is CustomProviderId {
+  return typeof id === "string" && id.startsWith(CUSTOM_PROVIDER_PREFIX) && CUSTOM_PROVIDER_KEY_PATTERN.test(id.slice(CUSTOM_PROVIDER_PREFIX.length));
+}
+
+export function customProviderKeyFromId(id: string): string | null {
+  return isCustomProviderId(id) ? id.slice(CUSTOM_PROVIDER_PREFIX.length) : null;
+}
+
+export function isStaticAiProviderId(id: string | null | undefined): id is StaticAiProviderId {
+  return typeof id === "string" && (AI_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
 /** Settings keys managed exclusively by the AI provider section */
 export const AI_SETTING_KEYS = [
   "aiProvider",
@@ -294,12 +329,13 @@ export const AI_SETTING_KEYS = [
   CUSTOM_FLAVOR_SETTING_KEY,
 ] as const;
 
-/** True when the value is one of the supported provider preset ids */
+/** True when the value is a static preset id or a valid custom provider id. */
 export function isAiProviderId(id: string | null | undefined): id is AiProviderId {
-  return typeof id === "string" && (AI_PROVIDER_IDS as readonly string[]).includes(id);
+  return isStaticAiProviderId(id) || isCustomProviderId(id);
 }
 
 export function getAiProvider(id: string | null | undefined): AiProviderPreset | null {
+  if (isCustomProviderId(id)) return null;
   return AI_PROVIDER_PRESETS.find((p) => p.id === id) ?? null;
 }
 
@@ -312,6 +348,37 @@ export function resolveAiBaseUrl(preset: AiProviderPreset, savedBaseUrl: string 
   const saved = (savedBaseUrl ?? "").trim();
   if (saved) return saved.replace(/\/+$/, "");
   return preset.defaultBaseUrl ? preset.defaultBaseUrl.replace(/\/+$/, "") : null;
+}
+
+/** Build a provider preset from a persisted custom-provider record (client-safe shape). */
+export function customProviderPresetFrom(input: {
+  providerKey: string;
+  displayName: string;
+  apiType: string;
+  gatewayProviderPath?: string | null;
+  discoveryEndpoint?: string | null;
+}): AiProviderPreset {
+  const flavor: AiFlavor = input.apiType === "anthropic_compatible" || input.apiType === "anthropic" ? "anthropic" : "openai";
+  const discovery = (input.discoveryEndpoint ?? "").trim();
+  const absolute = /^https?:\/\//i.test(discovery);
+  return {
+    id: customProviderId(input.providerKey),
+    label: input.displayName,
+    vendor: input.displayName,
+    description: `Custom provider (${flavor === "anthropic" ? "Anthropic" : "OpenAI"}-compatible endpoint).`,
+    flavor,
+    defaultBaseUrl: null,
+    requiresBaseUrl: true,
+    requiresApiKey: false,
+    chatPath: flavor === "anthropic" ? "messages" : "chat/completions",
+    modelsPath: discovery ? (absolute ? "models" : discovery.replace(/^\/+/, "")) : null,
+    modelsUrl: absolute ? discovery : null,
+    gatewayProviderPath: (input.gatewayProviderPath ?? "").trim() || null,
+    discovery: discovery ? "api" : "none",
+    capabilities: { network: false, networkNote: "Network access is not enabled for custom providers.", cost: "unknown" },
+    knownModels: [],
+    temperature: null,
+  };
 }
 
 /** Select the flavor that a request should use (custom presets can override) */
