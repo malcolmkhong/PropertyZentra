@@ -17,10 +17,10 @@ Copy `.env.example` to `.env` locally. Never commit `.env`.
 | `MAP_PROVIDER_API_KEY` | no | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
 | `CLOUDFLARE_ACCOUNT_ID` | no | Cloudflare Workers AI model discovery. |
 | `CLOUDFLARE_API_TOKEN` | no | Cloudflare Workers AI model discovery. |
-| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. Used by the Cloudflare gateway adapter. |
-| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Gateway token sent as `cf-aig-authorization`. |
+| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Cloudflare AI Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. Read only by `src/lib/ai/gateway/cloudflare.ts`; trailing `/openai` or `/anthropic` is normalized. |
+| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Cloudflare Gateway token sent as `cf-aig-authorization: Bearer <token>`. |
 | `AI_GATEWAY_ID` | no | Active gateway adapter id from `src/lib/ai/gateway/registry.ts`; default `cloudflare`. Unknown ids fail closed. |
-| `AI_RUNTIME_MODE` | no | Local override only. Production always uses Gateway. Set `dev-direct` for MiniMax dev fallback. |
+| `AI_RUNTIME_MODE` | no | Non-production override only. Production always uses the active gateway and ignores this value. Set `dev-direct` locally to call provider URLs directly, or `gateway` to exercise the gateway locally. |
 | `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
 | `R2_*` | yes for archive/media | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider`). Server-only; minimum 16 characters. |
@@ -194,8 +194,8 @@ Production uses Neon. Do not set `DATABASE_URL` to a SQLite file path.
 - **Scheduler**: the automation scheduler starts automatically in the Node runtime via the app server.
 - **Retention job**: `POST /api/jobs/tick` requires `Authorization: {{SECRET_xhb4sjbo}}`. It enqueues approved daily recurring rows and runs due `AiJobLedger` jobs. Approved `CHAT_ARCHIVE_RETENTION` archives and verifies member/agent chat sessions older than 90 days in R2 before deleting source rows; Cloudflare Cron `workers/cron-tick` schedule is daily `0 19 * * *` (03:00 Malaysia).
 - **Cron decisions**: new scheduled work follows `docs/CRON-JOB-DECISIONS.md`. Owner approval is required before adding a cron job.
-- **AI Gateway**: production calls use Cloudflare AI Gateway. `AI_RUNTIME_MODE=dev-direct` is ignored in production.
-- **Model catalogue**: discovery and pricing sync write to `AiModelCatalogue`. Admin manages models at `/admin/ai/models`.
+- **AI providers and gateway**: production completions run through the active gateway adapter (`AI_GATEWAY_ID`, default `cloudflare`) and fail closed when it is unconfigured; `AI_RUNTIME_MODE=dev-direct` is ignored in production. Providers are static presets plus dynamic `AiCustomProvider` records (`custom_<providerKey>`) managed at `/admin/ai/providers`. Per-provider config lives in Setting `aiProviderConfig`; provider credentials are AES-256-GCM encrypted with `PROVIDER_KEY_ENCRYPTION_SECRET` and never returned raw. `POST /api/admin/ai/models {providerId}` refreshes a provider's live model list from its listing API; `/api/admin/ai/test` runs a real completion probe through the runtime.
+- **Model catalogue**: Cloudflare Workers AI discovery and pricing sync write to `AiModelCatalogue`, managed at `/admin/ai/models`. The catalogue is separate from runtime provider/model selection (Settings → AI provider and assistant profiles).
 
 ## Deployment
 

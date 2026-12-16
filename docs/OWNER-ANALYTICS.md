@@ -7,7 +7,7 @@ Platform-wide counters for the platform owner. One admin screen answers how many
 
 ## Why this exists
 
-The owner needs one place to see platform scale and AI spend. The admin console already has a dashboard for listing queues, a usage ledger inside the AI provider settings, and separate governance screens for memory and the knowledge base. None of them answer the owner's question across those domains at once. This module owns the cross-domain read.
+The owner needs one place to see platform scale and AI spend. The admin console already has a dashboard for listing queues, the usage ledger in Settings → AI provider (`AiUsageLog`), and separate governance screens for memory and the knowledge base. None of them answer the owner's question across those domains at once. This module owns the cross-domain read.
 
 ## Structure
 
@@ -101,4 +101,4 @@ The admin shell (`src/components/admin/admin-shell.tsx`) is not part of this cha
 
 - `src/features/memory/CLAUDE.md` — the memory core that owns the facts and events counted here.
 - `src/features/knowledge-base/` — the document, chunk and change tables counted here.
-- `src/app/api/admin/ai/usage/route.ts` — the single-provider usage ledger; this module aggregates the same ledger across providers.
+- `src/app/api/admin/ai/usage/route.ts` — recent `AiUsageLog` totals, per-provider rows and latest entries; this module aggregates the same ledger across providers and date ranges.

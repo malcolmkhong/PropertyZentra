@@ -1,6 +1,6 @@
 /**
  * [INPUT]: no runtime dependencies; pure contract for AI Gateway routing
- * [OUTPUT]: exports GatewayAdapter, route input/result types, and Cloudflare-compatible base/header helpers
+ * [OUTPUT]: exports GatewayAdapter, route input/result types, and the gateway auth-header helper
  * [POS]: gateway boundary between runtime/provider adapters and gateway implementations; never imported by frontend code
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -35,17 +35,8 @@ export interface GatewayAdapter {
   resolve(input: GatewayResolveInput): GatewayRoute | null;
 }
 
-/** Cloudflare gateway base URL with the flavor suffix (kept for existing callers/tests). */
-export function gatewayBaseUrl(flavor: GatewayFlavor, env: Record<string, string | undefined> = process.env): string | null {
-  const raw = (env.CLOUDFLARE_AI_GATEWAY_BASE_URL ?? "").trim();
-  if (!raw) return null;
-  const base = raw.replace(/\/+$/, "");
-  const suffix = flavor === "anthropic" ? "/anthropic" : "/openai";
-  return base.endsWith(suffix) ? base : `${base}${suffix}`;
-}
-
-/** Cloudflare gateway auth header (kept for existing callers/tests). */
-export function gatewayHeaders(_flavor: GatewayFlavor, env: Record<string, string | undefined> = process.env): Record<string, string> {
+/** Cloudflare gateway auth header, empty when no token is configured. */
+export function gatewayHeaders(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const token = (env.CLOUDFLARE_AI_GATEWAY_TOKEN ?? "").trim();
   if (!token) return {};
   return { "cf-aig-authorization": `Bearer ${token}` };

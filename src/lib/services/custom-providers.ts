@@ -112,7 +112,7 @@ export async function updateCustomProvider(
   const providerId = customProviderId(existing.providerKey);
   const { file } = await loadProviderConfigFile();
   const { entry } = getEntry(file, providerId);
-  const patch: { baseUrl?: string; selectedModel?: string; apiKey?: string } = {};
+  const patch: { baseUrl?: string; selectedModel?: string } = {};
   if (input.baseUrl !== undefined) patch.baseUrl = validateBaseUrl(input.baseUrl);
   const selectedModel = selectedModelOf(input);
   if (selectedModel !== undefined) patch.selectedModel = selectedModel;
@@ -124,7 +124,7 @@ export async function updateCustomProvider(
   if (input.removeApiKey === true || (typeof input.apiKey === "string" && input.apiKey.trim() !== "")) {
     setConnection(entry, "not_connected", "Custom provider credentials changed — fetch models or test connection.");
   }
-  if (updates.some((u) => u.field === "baseUrl" || u.field === "apiKey")) {
+  if (updates.some((u) => u.field === "baseUrl")) {
     entry.modelsCache = { syncedAt: null, source: null, models: [] };
     setConnection(entry, "not_connected", "Custom provider endpoint changed — fetch models or test connection.");
   }
@@ -150,9 +150,4 @@ export async function deleteCustomProvider(id: string, actor: ServiceActor): Pro
     message: `Custom AI provider "${record.displayName}" deleted by ${actor.name}`,
     meta: { id, providerId },
   });
-}
-
-/** Entry view with the decrypted custom key only for sanitizeEntry (never persisted). */
-export function customEntryWithSecret(entry: Parameters<typeof sanitizeEntry>[0], apiKey: string) {
-  return sanitizeEntry({ ...entry, apiKey });
 }

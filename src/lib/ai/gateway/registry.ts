@@ -11,10 +11,6 @@ const GATEWAY_ADAPTERS = new Map<string, GatewayAdapter>([["cloudflare", cloudfl
 
 export const DEFAULT_GATEWAY_ID = "cloudflare";
 
-export function listGateways(): { id: string; label: string }[] {
-  return [...GATEWAY_ADAPTERS.values()].map((adapter) => ({ id: adapter.id, label: adapter.label }));
-}
-
 export function getGatewayAdapter(id: string | null | undefined): GatewayAdapter | null {
   if (!id) return null;
   return GATEWAY_ADAPTERS.get(id) ?? null;

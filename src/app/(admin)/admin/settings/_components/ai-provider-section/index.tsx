@@ -1,11 +1,11 @@
 "use client";
 
-/** [INPUT]: depends on provider-config/models/test APIs, provider presets and customProviderPresetFrom
+/**
+ * [INPUT]: depends on provider-config/models/test APIs, provider presets and customProviderPresetFrom
  * [OUTPUT]: exports AiProviderSection for Settings → AI provider, supporting static and enabled custom providers
  * [POS]: settings UI shell; per-provider state and auto-save actions, custom provider selection/model fetch/test routing
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-/** AI provider section — main shell: config/usage loading, provider actions and section layout. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";

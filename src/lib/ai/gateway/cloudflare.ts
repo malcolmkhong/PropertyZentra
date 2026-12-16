@@ -28,7 +28,7 @@ export const cloudflareGateway: GatewayAdapter = {
     const env = input.env ?? process.env;
     const root = gatewayRoot(env);
     if (!root) return null;
-    const headers = gatewayHeaders(input.flavor, env);
+    const headers = gatewayHeaders(env);
     const chatPath = cleanPath(input.chatPath);
     const gatewayProviderPath = cleanPath(input.gatewayProviderPath ?? "").replace(/\/+$/, "");
     if (gatewayProviderPath) {

@@ -4,11 +4,8 @@
  * [POS]: assistant model discovery/selection layer; includes enabled custom providers alongside static providers with saved keys
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Assistant models — which models an assistant may offer (every provider with a saved key, DESIGN
- *
- * Assistant models — which models an assistant may offer (every provider with a saved key, DESIGN
- *  * owner decision 4: providers may be mixed), the model a reply runs on (a manual choice, the
- *  * remembered choice, the default, or Auto per question) and the options shown in the selector.
+ * Providers may be mixed. Model choices are `provider:model` refs; Auto routing
+ * uses each model's admin-set or derived tier.
  */
 import { loadProviderConfigFile, resolveProviderRuntime } from "@/lib/ai/provider-config";
 import {

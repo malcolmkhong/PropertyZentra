@@ -10,7 +10,6 @@ import {
   customProviderId,
   customProviderKeyFromId,
   customProviderPresetFrom,
-  isCustomProviderId,
   type AiProviderPreset,
 } from "./presets";
 import { decryptProviderSecret, encryptProviderSecret, maskProviderSecret } from "./secret-box";
@@ -71,16 +70,6 @@ export function normalizeApiType(value: unknown): CustomProviderApiType {
   const raw = String(value ?? "openai_compatible").trim().toLowerCase();
   if (raw === "anthropic" || raw === "anthropic_compatible") return "anthropic_compatible";
   return "openai_compatible";
-}
-
-function validateHttps(value: unknown, field: string, optional = false): string | null {
-  if (value === undefined || value === null || String(value).trim() === "") {
-    if (optional) return null;
-    throw new Error(`${field} is required`);
-  }
-  const text = String(value).trim();
-  if (!/^https:\/\/\S+$/i.test(text) || text.length > 500) throw new Error(`${field} must be a https URL (max 500 characters)`);
-  return text.replace(/\/+$/, "");
 }
 
 function validateOptionalPathOrUrl(value: unknown, field: string, allowUrl = true): string | null {
@@ -214,14 +203,13 @@ export async function setCustomProviderSyncResult(
 }
 
 export function customProviderPreset(record: CustomProviderRecord): AiProviderPreset {
-  const preset = customProviderPresetFrom({
+  return customProviderPresetFrom({
     providerKey: record.providerKey,
     displayName: record.displayName,
     apiType: record.apiType,
     gatewayProviderPath: record.gatewayProviderPath,
     discoveryEndpoint: record.discoveryEndpoint,
   });
-  return { ...preset, requiresApiKey: false };
 }
 
 export function customProviderRuntimeKey(record: CustomProviderRecord): string {
@@ -255,8 +243,4 @@ export function sanitizeCustomProvider(record: CustomProviderRecord): CustomProv
     lastSyncAt: record.lastSyncAt?.toISOString() ?? null,
     lastSyncError: record.lastSyncError,
   };
-}
-
-export function isCustomProviderProviderId(id: string): boolean {
-  return isCustomProviderId(id);
 }

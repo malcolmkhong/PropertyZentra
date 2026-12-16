@@ -69,7 +69,7 @@ When a task is completed here:
 - `tests/flows/admin/model-dashboard.flow.test.ts`: 3 pass.
 - `tests/flows/admin/ai-providers.flow.test.ts`: 10 pass (2026-12-16 AI provider upgrade).
 - `tests/integration/ai/custom-provider-runtime.integration.test.ts`: 5 pass (2026-12-16 AI provider upgrade).
-- `tests/phase0/ai-provider-upgrade.test.ts`: 11 pass (2026-12-16 AI provider upgrade).
+- `tests/phase0/ai-provider-upgrade.test.ts`: 12 pass (2026-12-16 AI provider upgrade, including custom-provider credit row).
 - `tests/flows/admin/dataset-governance.flow.test.ts`: 3 pass.
 - `tests/flows/agent/memory-isolation.flow.test.ts`: 2 pass.
 - `tests/flows/admin/governance.flow.test.ts`: 7 pass.
@@ -81,7 +81,7 @@ When a task is completed here:
 
 | Phase / area | Keys | Current wiring status | Tracker task |
 |---|---|---|---|
-| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Wired in gateway builder; production runtime uses Gateway and fails closed when missing. | R1 |
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Read by the Cloudflare gateway adapter (`src/lib/ai/gateway/cloudflare.ts`); production runtime uses the active gateway and fails closed when unconfigured. | R1 |
 | Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_TOKEN` | Wired in Cloudflare gateway adapter headers; adapters receive merged headers only. | R1 |
 | Phase 0.5 — Cloudflare discovery | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Wired in Cloudflare model discovery; Worker CI deploy uses the same secrets. | R1, R2, R6 |
 | Phase 0.5 — Gateway config | `CLOUDFLARE_GATEWAY_ID` | Declared but unused; base URL carries gateway id. Kept as deprecated/non-canonical. | R1, R12 |
@@ -96,25 +96,25 @@ When a task is completed here:
 
 ---
 
-## R1 — Verify Cloudflare AI Gateway as sole production runtime
+## R1 — Verify active AI Gateway as sole production runtime
 
-Status: partial (production fail-closed defect fixed 2026-12-16; production-path verification remains)  
-Verification: code audit 2026-12-16 confirms `aiRuntimeMode()` returns `gateway` in production, `withGatewayBaseUrl()` applies the Gateway URL, and dev-direct is limited to non-production. Fixed defect: `runAiCompletion()` now re-evaluates readiness through `runtimeReady()`, so a model override cannot bypass a missing production Gateway base URL. `tests/phase0/foundation.test.ts` covers the production Gateway + model-override fail-closed case and dev-direct split (24 pass on 2026-12-16).  
+Status: partial (production fail-closed defect fixed 2026-12-16; gateway adapter separation done 2026-12-16; production-path verification remains)
+Verification: `aiRuntimeMode()` returns `gateway` in production, `withGatewayRoute()` resolves routes through the active adapter (`AI_GATEWAY_ID`, default `cloudflare`; unknown ids fail closed), and dev-direct is limited to non-production. `runAiCompletion()` re-evaluates readiness through `runtimeReady()`, so a model override cannot bypass an unconfigured active gateway. `tests/phase0/foundation.test.ts` and `tests/phase0/ai-provider-upgrade.test.ts` cover production Gateway fail-closed, dev-direct split and adapter routing (36 pass together on 2026-12-16).
 Priority: high  
 Reference: old plan Phase 0.5, §5.6
 
 ### Remaining
 
-- prove every production completion path uses Cloudflare AI Gateway (assistants, copilots, custom providers);
+- prove every production completion path uses the active gateway (default Cloudflare AI Gateway) for assistants, copilots and custom providers;
 - verify server-side provider keys never reach browser bundles;
-- run production-mode end-to-end AI call check with Gateway config and logs.
+- run production-mode end-to-end AI call check with gateway config and logs.
 
 ### Acceptance
 
-- production request with missing Gateway config fails closed;
-- all assistant and copilot AI calls show Gateway usage;
-- no direct MiniMax provider call in production logs;
-- tests cover the production/dev split.
+- production request with missing active Gateway config fails closed;
+- all assistant and copilot completion calls use the active gateway;
+- no direct provider completion call in production logs;
+- tests cover the production/dev split and adapter combinations.
 
 ---
 
@@ -122,7 +122,7 @@ Reference: old plan Phase 0.5, §5.6
 
 Status: partial  
 Completed: 2026-12-16 (custom-provider CRUD/UI/discovery/encrypted credentials/runtime wiring)  
-Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-16. `tests/flows/admin/ai-providers.flow.test.ts` passed 10/10 on 2026-12-16 (custom provider admin auth, encrypted key storage, masked config responses, provider-config PUT/PATCH/remove-key, settings selection, model refresh failure status, test endpoint, delete, admin page render). `tests/integration/ai/custom-provider-runtime.integration.test.ts` passed 5/5 (direct + Cloudflare Gateway custom execution, fail-closed missing gateway, Anthropic protocol, `ai_provider_update` tool). `tests/phase0/ai-provider-upgrade.test.ts` passed 11/11 (gateway routing matrix, registry fail-closed/pluggable adapter, secret box, custom preset). Remaining audit gaps: assistant runtime does not read `AiModelCatalogue` defaults/enabled/assignedRoles; dashboard has no token usage metrics.  
+Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-16. `tests/flows/admin/ai-providers.flow.test.ts` passed 10/10 on 2026-12-16 (custom provider admin auth, encrypted key storage, masked config responses, provider-config PUT/PATCH/remove-key, settings selection, model refresh failure status, test endpoint, delete, admin page render). `tests/integration/ai/custom-provider-runtime.integration.test.ts` passed 5/5 (direct + Cloudflare Gateway custom execution, fail-closed missing gateway, Anthropic protocol, `ai_provider_update` tool). `tests/phase0/ai-provider-upgrade.test.ts` passed 12/12 (gateway routing matrix, registry fail-closed/pluggable adapter, secret box, custom preset, custom-provider credit rows). Remaining audit gaps: assistant runtime does not read `AiModelCatalogue` defaults/enabled/assignedRoles; dashboard has no token usage metrics.
 Priority: high  
 Reference: old plan §5.6.2, `/admin/ai/models`, `/admin/ai/providers`
 

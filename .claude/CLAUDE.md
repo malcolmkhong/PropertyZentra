@@ -54,16 +54,28 @@ Admin → Settings → AI provider (copilots: the platform provider; assistants:
 the Assistants page). Every call is recorded in the usage ledger (`AiUsageLog`).
 
 Provider and gateway layer:
-- `src/lib/ai/gateway/` owns Gateway routing through `GatewayAdapter` and a registry. `AI_GATEWAY_ID`
-  selects the active adapter (default `cloudflare`); the Cloudflare adapter owns all Cloudflare base
-  URL, prefix, `gatewayProviderPath` and auth-header rules. Wire adapters only merge `cfg.headers`
-  and use `cfg.chatPath`. Production fails closed when the active Gateway is not configured.
-- `src/lib/ai/providers/presets.ts` holds static presets; dynamic providers live in the
-  `AiCustomProvider` table as `custom_<providerKey>`, managed on Admin → AI & Automation →
-  AI Providers (`/admin/ai/providers`). Credentials are encrypted with
-  `PROVIDER_KEY_ENCRYPTION_SECRET` (`src/lib/ai/providers/secret-box.ts`) and never returned raw.
-- `POST /api/admin/ai/models` with `{ providerId }` refreshes that provider's models through
-  `services/ai-models.ts`; without a body it syncs the Cloudflare model catalogue.
+- Providers: static presets live in `src/lib/ai/providers/presets.ts` (plus the legacy `custom`
+  preset with its `aiCustomFlavor` setting). Dynamic providers live in the `AiCustomProvider`
+  table with ids `custom_<providerKey>` and are managed on Admin → AI & Automation → AI Providers
+  (`/admin/ai/providers`; `/api/admin/ai/custom-providers`). `src/lib/ai/provider-config.ts` stores
+  each provider's base URL, selected model, model cache and connection state in Setting
+  `aiProviderConfig`; custom provider CRUD and validation live in `providers/custom.ts` and
+  `services/custom-providers.ts`. Provider credentials (`aiProviderConfig` keys and
+  `AiCustomProvider.encryptedApiKey`) are AES-256-GCM encrypted with
+  `PROVIDER_KEY_ENCRYPTION_SECRET` (`providers/secret-box.ts`) and returned only as masked previews.
+- Model discovery and selection: `POST /api/admin/ai/models` with `{ providerId }` refreshes that
+  provider's live list through `services/ai-models.ts` → `syncAiModels` (discovery calls the provider
+  listing API directly); without a body it syncs the separate Cloudflare Workers AI
+  `AiModelCatalogue` shown at `/admin/ai/models`, which does not drive runtime model selection yet.
+  Assistant model choices include static providers with saved keys and enabled custom providers;
+  Settings → AI provider selects the platform provider and model. `POST /api/admin/ai/test`
+  runs the real completion probe for the selected or supplied provider.
+- Gateways: `src/lib/ai/gateway/` defines the `GatewayAdapter` contract (`isConfigured`, `resolve`)
+  and a registry. `AI_GATEWAY_ID` selects the active adapter (default `cloudflare`; unknown ids fail
+  closed). The Cloudflare adapter owns Cloudflare URL normalization, protocol-prefix handling,
+  custom `gatewayProviderPath` composition and `cf-aig-authorization`; wire adapters only merge
+  `cfg.headers` and use `cfg.chatPath`. Production always uses the active gateway and fails closed
+  when unconfigured; `AI_RUNTIME_MODE=dev-direct` applies to non-production only.
 
 1. **AI assistants (chat dock)** — three assistants for signed-in users on one engine: the
    Console Assistant (`/admin`, admins), the Agent Assistant (`/agent`, approved agents) and the

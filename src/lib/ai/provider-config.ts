@@ -4,20 +4,10 @@
  * [POS]: server-only configuration store for static and custom providers; admin routes, AI tools, runtime and assistant model lists read and write through it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Server-only per-provider AI configuration store.
- *
- * Server-only per-provider AI configuration store.
- *  *
- *  * Each provider keeps its OWN api key, base URL, selected model, model cache
- *  * and connection status — switching providers never mixes credentials or model
- *  * lists between providers. Everything lives in a single Setting row
- *  * (`aiProviderConfig`) that is managed exclusively through these helpers and
- *  * the /api/admin/ai/provider-config endpoints:
- *  *
- *  * - raw API keys are NEVER returned to the client (masked previews only)
- *  * - the row is excluded from the generic settings API responses
- *  * - legacy global keys (aiApiKey/aiBaseUrl/aiModel/aiModelsCache) are migrated
- *  *   into the store once, for the provider that was configured at migration time
+ * Each provider keeps its OWN api key, base URL, selected model, model cache and
+ * connection status — switching providers never mixes credentials or model lists.
+ * The store is one Setting row (`aiProviderConfig`); raw API keys are encrypted
+ * before write and never returned to the client.
  */
 import { db } from "@/lib/core/db";
 import {

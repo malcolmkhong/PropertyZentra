@@ -7,11 +7,8 @@
 export * from "./types";
 export { cloudflareGateway } from "./cloudflare";
 export {
-  DEFAULT_GATEWAY_ID,
   activeGatewayId,
-  getGatewayAdapter,
   isGatewayConfigured,
-  listGateways,
   registerGateway,
   resolveGatewayAdapter,
   resolveGatewayRoute,

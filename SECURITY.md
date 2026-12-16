@@ -39,11 +39,16 @@
 - Secrets in `.env` only; `.env.example` documents every variable without real values.
 - Client/server split: the AI provider runtime (`src/lib/ai/runtime.ts`) and the automation
   engine are imported exclusively in server code — no AI capabilities or API keys ship to the browser.
+- **AI provider credentials**: static provider keys in Setting `aiProviderConfig` and dynamic
+  provider keys in `AiCustomProvider.encryptedApiKey` are AES-256-GCM encrypted at rest
+  (`src/lib/ai/providers/secret-box.ts`, `PROVIDER_KEY_ENCRYPTION_SECRET`). Admin APIs return only
+  masked previews; write/remove routes require `requireAdminFresh()`. Gateway tokens are read only
+  by the gateway adapter and never by wire adapters or client code.
 - Rate limiting: light duplicate-inquiry throttling (429) is implemented; front the app with
   a reverse proxy (Caddy/Nginx) for production-grade limits and TLS.
 - **Audit logging** — admin mutations and agent runs write `AUDIT` rows (`SystemLog`) with
   actor, action and metadata.
-- Security headers/TLS are delegated to the gateway (Caddy config in this environment);
+- Security headers/TLS are delegated to the reverse proxy (Caddy config in this environment);
   enable HSTS + CSP at the edge in production.
 
 ## Reporting

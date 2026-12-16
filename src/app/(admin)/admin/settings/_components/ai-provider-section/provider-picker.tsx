@@ -1,11 +1,11 @@
 "use client";
 
-/** [INPUT]: depends on static provider presets, custom provider views and ProviderLogo
+/**
+ * [INPUT]: depends on static provider presets, custom provider views and ProviderLogo
  * [OUTPUT]: exports ProviderPicker with static presets and dynamic custom providers
  * [POS]: provider settings selector; links to /admin/ai/providers for custom provider management
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-/** AI provider section — provider selector (step 1). */
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AI_PROVIDER_PRESETS } from "@/lib/ai/providers";

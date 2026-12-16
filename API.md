@@ -46,6 +46,12 @@ All endpoints live under `/api`. Conventions:
 | `/api/admin/news` + `/[id]` | GET/POST, PATCH/DELETE | `sourceUrl` must be https; first publish sets `verifiedAt`. |
 | `/api/admin/ai-agents` + `/[id]` | GET, PATCH | PATCH limited to `instructions, model, status, costLimitUsd`. |
 | `/api/admin/ai-agents/[id]/run` | POST | **Real execution** via the automation engine; returns `{ok, items, logs}` or 400 `{error}`. |
+| `/api/admin/ai/provider-config` | GET / PUT | Per-provider config for static and custom providers. GET returns masked `providers`, `customProviders` and global AI settings; PUT `{providerId, patch: {baseUrl?, apiKey?, selectedModel?}}` writes through `provider-config.ts` or the custom-provider service. |
+| `/api/admin/ai/provider-config/remove-key` | POST | `{providerId}`; removes the encrypted credential and resets connection status. |
+| `/api/admin/ai/custom-providers` + `/[id]` | GET/POST, GET/PATCH/DELETE | Dynamic `custom_<providerKey>` providers backed by `AiCustomProvider`. Keys are encrypted and never returned; PATCH supports `removeApiKey: true`. |
+| `/api/admin/ai/models` | GET / POST / PUT / PATCH | GET catalogue rows; PATCH catalogue flags; POST `{providerId}` refreshes that provider's models through `services/ai-models.ts`; POST without body syncs Cloudflare `AiModelCatalogue`; PUT normalizes a raw Cloudflare preview. |
+| `/api/admin/ai/test` | POST | `{providerId?}`; runs `testAiConnection()` (one tiny completion through the active runtime/gateway) and returns the probe result without key material. |
+| `/api/admin/ai/usage` | GET | Recent `AiUsageLog` ledger: totals, per-provider rows and latest 12 entries. |
 | `/api/admin/sources` + `/[id]` | GET/POST, PATCH/DELETE | Status toggles; PK is `name` (URL-encoded). |
 | `/api/admin/sources/[id]/sync` | POST | Real HTTP reachability check (8s timeout) → updates lastChecked/lastSync/status + log. |
 | `/api/admin/workflows` + `/[id]` | GET(incl. runs)/POST, PATCH/DELETE | PATCH keeps `nextRunAt` aligned with interval for SCHEDULE workflows. |

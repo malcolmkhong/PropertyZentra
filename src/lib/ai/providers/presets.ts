@@ -4,17 +4,9 @@
  * [POS]: client-safe source of truth for provider metadata and request conventions; runtime and settings UI consume it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * AI provider registry — THE single source of truth for provider presets,
- *
- * AI provider registry — THE single source of truth for provider presets,
- *  * capabilities and request conventions.
- *  *
- *  * Adding a new provider = append one entry to AI_PROVIDER_PRESETS. The
- *  * settings UI (dropdown, dynamic fields, capability chips), the API
- *  * validators, the adapters and the usage/cost tracking all read from this
- *  * registry — no other code needs to change.
- *  *
- *  * Pure data + pure functions: safe on server and client.
+ * Pure data + pure functions: safe on server and client. Adding a static
+ * provider appends one entry to AI_PROVIDER_PRESETS; dynamic providers use
+ * persisted `custom_<providerKey>` records through customProviderPresetFrom.
  */
 import type { AiModelInfo } from "./models";
 

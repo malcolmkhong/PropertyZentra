@@ -4,12 +4,8 @@
  * [POS]: AI tool adapter layer; routes provider changes to the same services as admin screens
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * AI & automation configuration tools — workflows, copilots, research sources and the AI provider.
- *
- * AI & automation configuration tools — workflows, copilots, research sources and the AI provider.
- *  * Writes go through the same services as the admin routes (src/lib/services/workflows.ts,
- *  * copilots.ts, sources.ts, ai-models.ts); this file only translates names to ids and
- *  * everyday arguments to the services' body shape.
+ * This file only translates names to ids and everyday arguments to the services'
+ * body shape; writes go through the same services as the admin routes.
  */
 import { db } from "@/lib/core/db";
 import { auditSettingValue, validateSettingValue } from "@/lib/settings/settings-validation";

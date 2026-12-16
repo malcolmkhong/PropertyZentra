@@ -1,4 +1,5 @@
-/** [INPUT]: depends on AiModelInfo type
+/**
+ * [INPUT]: depends on AiModelInfo type
  * [OUTPUT]: exports ProviderState, CustomProviderState, GlobalState, status maps and model hint helpers
  * [POS]: shared types/helpers for the AI provider settings section
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md

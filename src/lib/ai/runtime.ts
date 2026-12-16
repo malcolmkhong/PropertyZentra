@@ -4,22 +4,11 @@
  * [POS]: single server-only AI execution entry point for chat, copilots, tests and model sync
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Central AI provider runtime (server-only).
- *
- * Central AI provider runtime (server-only).
- *  *
- *  * ONE entry point for every AI call in the platform:
- *  *   runAiCompletion()  — chat/text generation via the configured provider
- *  *   syncAiModels()     — model discovery against the configured provider
- *  *   testAiConnection() — end-to-end health check used by the settings UI
- *  *
- *  * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost,
- *  * duration, errors). Provider differences are isolated to the two wire
- *  * adapters in ./adapters (OpenAI chat-completions / Anthropic messages); both
- *  * read their configuration exclusively from the provider registry
- *  * (src/lib/ai/providers) and platform settings. There is no implicit
- *  * built-in provider: an unconfigured platform fails with a message that
- *  * points the admin to Admin → Settings → AI provider.
+ * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost, duration,
+ * errors). Provider differences are isolated to the two wire adapters in ./adapters
+ * (OpenAI chat-completions / Anthropic messages); both read configuration from the
+ * provider registry and effective gateway route. There is no implicit built-in
+ * provider: an unconfigured platform fails with an admin-facing setup message.
  */
 import { db } from "@/lib/core/db";
 import {
@@ -52,13 +41,10 @@ import {
 } from "./runtime-config";
 
 export {
-  aiRuntimeMode,
   describeAiSetupProblem,
-  isGatewayRuntime,
   readAiConfig,
   runtimeReady,
   type AiRuntimeConfig,
-  type AiRuntimeMode,
 } from "./runtime-config";
 
 // ---------------------------------------------------------------------------

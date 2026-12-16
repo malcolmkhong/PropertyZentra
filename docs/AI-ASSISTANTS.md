@@ -35,7 +35,7 @@ switch, models, price range, last 30 days: messages, tokens, credits, provider c
 | Tab | Fields (limits in `ASSISTANT_LIMITS`) |
 |---|---|
 | General | display name (2–40), greeting (≤ 200; empty = the dock's translated greeting), up to 4 suggested questions (empty = built-in) |
-| Models & prices | allowed models (1–8, from every provider with a saved key), label shown to users, price override (sen / 1K tokens, blank = platform price), Auto role (detected / fast / strong), default model (Auto when ≥ 2 models) |
+| Models & prices | allowed models (1–8, from every static provider with a saved key or enabled custom provider with fetched models), label shown to users, price override (sen / 1K tokens, blank = platform price), Auto role (detected / fast / strong), default model (Auto when ≥ 2 models) |
 | Tools | the role's tools grouped by permission category, on/off; the matrix decision of each is shown and linked to Settings → AI permissions. The assistant's GenUI components follow from its enabled tools and actor role (a tool switched off removes its components and their actions) |
 | Behaviour | assistant on/off, extra instructions (≤ 4,000), max steps (1–12, admin 1–16), time limit (30–240 s), ask before every change (`always` / `when_required`), charge credits |
 
@@ -46,11 +46,51 @@ validator, `validateProfilePatch` in `profiles.ts`). Every save writes an AUDIT 
 (`assistant_update`). The page links to `/admin/settings#settings-ai-provider`,
 `#settings-ai-permissions` and `#settings-credits`; the settings page opens the named section.
 
+## Providers, model discovery and gateways
+
+- **Provider registry:** static presets live in `src/lib/ai/providers/presets.ts` (`openai-compatible`,
+  `anthropic-compatible`, `openrouter`, `anthropic`, `chatgpt`, `google`, `minimax`, `deepseek`, and
+  the legacy `custom` preset whose wire protocol comes from Setting `aiCustomFlavor`). Dynamic
+  custom providers are `AiCustomProvider` rows with provider id `custom_<providerKey>`. Each row
+  stores display name, `apiType` (`openai_compatible` or `anthropic_compatible`),
+  `gatewayProviderPath`, optional `discoveryEndpoint` and `pricingEndpoint`, `isEnabled`, encrypted
+  API key, and sync status. Admins manage them on **AI & Automation → AI Providers**
+  (`/admin/ai/providers`; APIs under `/api/admin/ai/custom-providers`), and can select an enabled
+  custom provider as the platform provider in Settings → AI provider.
+- **Provider configuration store:** Setting `aiProviderConfig` holds one entry per static or custom
+  provider (`baseUrl`, `selectedModel`, `modelsCache`, `connection`, and encrypted `apiKey`).
+  `src/lib/ai/provider-config.ts` resolves runtime settings through `resolveProviderRuntime`;
+  custom providers read their key from `AiCustomProvider`. All provider credentials are encrypted at
+  rest with AES-256-GCM using `PROVIDER_KEY_ENCRYPTION_SECRET` (`src/lib/ai/providers/secret-box.ts`);
+  responses return only masked previews, and legacy plaintext keys are re-encrypted on save.
+- **Model discovery:** Settings → AI provider → Fetch models (or a custom provider row) calls
+  `POST /api/admin/ai/models` with `{ providerId }` → `refreshAiModels()` →
+  `syncAiModels()` → `listProviderModels()`. The result is cached in that provider's `modelsCache`
+  and connection/sync status. Custom providers can define a relative path or absolute `https` URL
+  in `discoveryEndpoint`; `pricingEndpoint` is stored for future pricing sync (current pricing uses
+  cached model metadata plus platform/assistant prices). `POST /api/admin/ai/test` runs a real
+  completion probe through `testAiConnection()`. The separate Cloudflare Workers AI
+  `AiModelCatalogue` dashboard at `/admin/ai/models` does not yet drive runtime model selection.
+- **Model selection:** `listModelChoices()` (`assistants/models.ts`) includes static providers with a
+  saved key and enabled custom providers with fetched/cached models. Assistants store allowed models
+  as `provider:model` refs; Settings → AI provider selects the platform provider/model used by
+  copilots and as the default. Credit-price rows include selected models of custom providers.
+- **Gateways:** completion calls go through `src/lib/ai/gateway/`. The `GatewayAdapter` contract
+  exposes `isConfigured` and `resolve`; the registry selects `AI_GATEWAY_ID` (default `cloudflare`;
+  unknown ids fail closed) and future gateways register through `registerGateway`. The Cloudflare
+  adapter normalizes `CLOUDFLARE_AI_GATEWAY_BASE_URL`, applies `openai`/`anthropic` protocol
+  prefixes, composes `gatewayProviderPath`, and adds `cf-aig-authorization` from
+  `CLOUDFLARE_AI_GATEWAY_TOKEN`. Wire adapters in `adapters/` receive only effective `baseUrl`,
+  `chatPath` and merged `headers`. Production always requires a configured active gateway and fails
+  closed otherwise; `AI_RUNTIME_MODE=dev-direct` is non-production only. Model discovery calls the
+  provider listing API directly, not through the gateway.
+
 ## Models and Auto
 
-- **Allowed models** are `provider:model` references (`ModelRef`) of any provider with a saved key
-  or any enabled custom provider (`custom_<providerKey>`; providers may be mixed). A model whose provider stops offering it stays allowed but is flagged
-  (`unavailableModels`).
+- **Allowed models** are `provider:model` references (`ModelRef`) of any static provider with a saved
+  key or any enabled custom provider (`custom_<providerKey>`; providers may be mixed). Custom
+  providers appear once their model list has been fetched. A model whose provider stops offering it
+  stays allowed but is flagged (`unavailableModels`).
 - **The user's choice** is stored on `ChatSession.model` (`"auto"` or a ref) and remembered for the
   next chat (`preferredModelOf`); `ChatMessage.model` is the model a reply actually ran on. A choice
   that is no longer allowed silently falls back to the default; an explicit invalid choice in a

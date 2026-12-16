@@ -17,7 +17,7 @@ while keeping the same architecture boundaries:
 | 3D | **Three.js via @react-three/fiber + drei** | Parametric building/house models with orbit controls and floor picking; lazy-loaded with `ssr:false` |
 | Charts | **Recharts** | Already integrated with the shadcn ecosystem; bronze/charcoal themed |
 | Markdown | **react-markdown + remark-gfm** | Tables/lists render correctly for seeded and AI-drafted articles |
-| AI | **Cloudflare AI Gateway in production**; existing MiniMax adapter remains dev/test fallback (`AI_RUNTIME_MODE=dev-direct`) | Admin picks models in internal dashboard. No direct provider runtime in production. |
+| AI | **Pluggable AI Gateway layer** (`src/lib/ai/gateway/`, Cloudflare adapter default) + **OpenAI/Anthropic-compatible wire adapters**; direct provider calls only in non-production (`AI_RUNTIME_MODE=dev-direct`) | Admin chooses the platform provider/model in Settings → AI provider and manages dynamic custom providers at `/admin/ai/providers`; `/admin/ai/models` manages the separate Cloudflare catalogue. Gateway URL/header rules stay in the gateway adapter; wire adapters are gateway-agnostic. Production fails closed if the active gateway is unconfigured. |
 | Validation | **Zod available; manual validation in API routes** | Every endpoint validates/clamps inputs (see `API.md`) |
 | Cache | **DB-backed quotas; no Redis at 100–500 DAU** | Neon tables hold usage, limits, and job claims. Add Redis only if DB counters become hot. |
 | Background jobs | **Cloudflare Workers Cron → protected `/api/jobs/tick` + DB job ledger** | Avoid Vercel Hobby once/day cron restriction and in-process scheduler limits at scale. |

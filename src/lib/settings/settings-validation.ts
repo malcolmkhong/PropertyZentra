@@ -4,11 +4,7 @@
  * [POS]: shared validation layer for settings API and AI tools; accepts static and custom_<providerKey> AI provider ids
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Shared settings rules — used by PUT /api/admin/settings and the AI
- *
- * Shared settings rules — used by PUT /api/admin/settings and the AI
- *  * settings_write / ai_provider_update tools (server-only). One copy so the
- *  * admin UI and the AI assistant always validate settings the same way.
+ * One copy so the admin UI and the AI assistant always validate settings the same way.
  */
 import { MAP_PROVIDER_IDS } from "@/lib/map/map-providers";
 import { AI_PROVIDER_IDS, DEFAULT_CREDIT_PRICE_KEY, MAX_SEN_PER_1K, MODEL_CREDIT_PRICES_KEY, isAiProviderId, modelCreditPricesViolation } from "@/lib/ai/providers";

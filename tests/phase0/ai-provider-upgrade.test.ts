@@ -21,6 +21,7 @@ import {
   maskProviderSecret,
 } from "@/lib/ai/providers/secret-box";
 import { runtimeReady } from "@/lib/ai/runtime-config";
+import { priceRows } from "@/app/(admin)/admin/settings/_components/ai-provider-section/credit-price-rows";
 
 const CLOUDFLARE_ENV = {
   CLOUDFLARE_AI_GATEWAY_BASE_URL: "https://gateway.ai.cloudflare.com/v1/acc/gw/",
@@ -200,5 +201,32 @@ describe("custom provider preset construction", () => {
     const preset = customProviderPresetFrom({ providerKey: "manual", displayName: "Manual AI", apiType: "openai_compatible" });
     expect(preset.discovery).toBe("none");
     expect(preset.modelsPath).toBeNull();
+  });
+});
+
+describe("credit price rows for custom providers", () => {
+  test("includes the selected model of an active custom provider", () => {
+    const rows = priceRows({
+      providers: {
+        custom_acme: {
+          hasApiKey: true,
+          apiKeyMasked: "sk-a…cdef",
+          baseUrl: "https://api.acme.test/v1",
+          selectedModel: "acme-model",
+          modelsCache: { syncedAt: null, source: null, models: [] },
+          connection: { status: "not_connected", checkedAt: null, message: null },
+        },
+      },
+      activeProviderId: "custom_acme",
+      assistants: [],
+      choices: [],
+      typedPrices: {},
+      fastSenPer1k: null,
+      usdToMyr: 4.7,
+      exemptRoles: [],
+    });
+    const row = rows.find((item) => item.ref === "custom_acme:acme-model");
+    expect(row?.inUse).toBe(true);
+    expect(row?.platform.senPer1k).toBeGreaterThan(0);
   });
 });
