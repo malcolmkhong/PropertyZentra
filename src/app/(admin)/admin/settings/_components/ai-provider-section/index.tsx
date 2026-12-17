@@ -1,6 +1,11 @@
 "use client";
 
-/** AI provider section — main shell: config/usage loading, provider actions and section layout. */
+/**
+ * [INPUT]: depends on provider-config/models/test APIs, provider presets and customProviderPresetFrom
+ * [OUTPUT]: exports AiProviderSection for Settings → AI provider, supporting static and enabled custom providers
+ * [POS]: settings UI shell; per-provider state and auto-save actions, custom provider selection/model fetch/test routing
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, RotateCcw, TriangleAlert } from "lucide-react";
@@ -10,8 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import type { SelectOption } from "@/components/shared/select-with-custom";
 import {
   DEFAULT_AI_PROVIDER,
+  customProviderPresetFrom,
   getAiProvider,
-  isAiProviderId,
   isTextModel,
   summarizeCapabilities,
   type AiModelInfo,
@@ -21,6 +26,7 @@ import { ApiError, apiJson, errorMessage } from "@/lib/core/api-client";
 import {
   emptyProvider,
   modelHint,
+  type CustomProviderState,
   type FetchErrorKind,
   type GlobalState,
   type ProviderState,
@@ -41,6 +47,7 @@ export function AiProviderSection() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [providers, setProviders] = useState<Record<string, ProviderState>>({});
+  const [customProviders, setCustomProviders] = useState<CustomProviderState[]>([]);
   const [global, setGlobal] = useState<GlobalState>({ aiProvider: DEFAULT_AI_PROVIDER, aiNetworkAccess: "false", aiCustomFlavor: "openai" });
 
   // API key editing (Replace flow)
@@ -58,17 +65,28 @@ export function AiProviderSection() {
   // auto-save state machine
   const { save, queueSave, retrySave } = useAutoSaveQueue({ setProviders, setKeyMode, setKeyDraft });
 
-  // false until the admin picks a supported provider (fresh install, or an
-  // old saved value that is no longer in the provider registry)
-  const providerChosen = isAiProviderId(global.aiProvider);
-  const preset = getAiProvider(global.aiProvider) ?? getAiProvider(DEFAULT_AI_PROVIDER)!;
+  const staticPreset = getAiProvider(global.aiProvider);
+  const selectedCustom = customProviders.find((provider) => provider.providerId === global.aiProvider);
+  // false until the admin picks a supported provider (fresh install, deleted custom provider, or old value)
+  const providerChosen = Boolean(staticPreset || selectedCustom?.isEnabled);
+  const preset = staticPreset
+    ?? (selectedCustom
+      ? customProviderPresetFrom({
+          providerKey: selectedCustom.providerKey,
+          displayName: selectedCustom.displayName,
+          apiType: selectedCustom.apiType,
+          gatewayProviderPath: selectedCustom.gatewayProviderPath,
+          discoveryEndpoint: selectedCustom.discoveryEndpoint,
+        })
+      : getAiProvider(DEFAULT_AI_PROVIDER)!);
   const entry = providers[preset.id] ?? emptyProvider();
 
   // --- initial load ---------------------------------------------------------
   const loadConfig = useCallback(async () => {
     try {
-      const data = await apiJson<{ providers: Record<string, ProviderState>; global: GlobalState }>("/api/admin/ai/provider-config");
+      const data = await apiJson<{ providers: Record<string, ProviderState>; customProviders?: CustomProviderState[]; global: GlobalState }>("/api/admin/ai/provider-config");
       setProviders(data.providers);
+      setCustomProviders(data.customProviders ?? []);
       setGlobal(data.global);
       setLoadError(null);
     } catch (error) {
@@ -152,7 +170,7 @@ export function AiProviderSection() {
     setTesting(true);
     setTestResult(null);
     try {
-      const data = await apiJson<TestResult & { ok: boolean }>("/api/admin/ai/test", { method: "POST" });
+      const data = await apiJson<TestResult & { ok: boolean }>("/api/admin/ai/test", { method: "POST", body: JSON.stringify({ providerId: preset.id }) });
       setTestResult(data);
       if (data.ok) toast.success(`${data.providerLabel} responded in ${data.latencyMs}ms`);
       else toast.error("Connection test failed — see details below");
@@ -225,7 +243,7 @@ export function AiProviderSection() {
   return (
     <div className="grid gap-5">
       {/* 1 — Provider selector */}
-      <ProviderPicker value={providerChosen ? preset.id : ""} providers={providers} onChange={switchProvider} />
+      <ProviderPicker value={providerChosen ? preset.id : ""} providers={providers} customProviders={customProviders} onChange={switchProvider} />
 
       {!providerChosen && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">

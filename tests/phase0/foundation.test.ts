@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 import { describe, expect, test } from "bun:test";
-import { gatewayBaseUrl, gatewayHeaders } from "@/lib/ai/gateway";
+import { cloudflareGateway, gatewayHeaders } from "@/lib/ai/gateway";
 import { runtimeReady } from "@/lib/ai/runtime";
 import { rankChunks } from "@/features/knowledge-base";
 import type { KnowledgeSource } from "@/features/knowledge-base";
@@ -20,15 +20,15 @@ import { sourceListSpec } from "@/components/genui/blocks/source-list/spec";
 import { componentSpec } from "@/lib/genui/registry";
 
 describe("Cloudflare AI Gateway config", () => {
-  test("builds flavor-specific base URL", () => {
+  test("builds flavor-specific routes through the Cloudflare adapter", () => {
     const env = { CLOUDFLARE_AI_GATEWAY_BASE_URL: "https://gateway.ai.cloudflare.com/v1/acc/gw/" };
-    expect(gatewayBaseUrl("openai", env)).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/openai");
-    expect(gatewayBaseUrl("anthropic", env)).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/anthropic");
+    expect(cloudflareGateway.resolve({ providerId: "openai", flavor: "openai", chatPath: "chat/completions", env })?.baseUrl).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/openai");
+    expect(cloudflareGateway.resolve({ providerId: "anthropic", flavor: "anthropic", chatPath: "messages", env })?.baseUrl).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw/anthropic");
   });
 
   test("adds gateway auth header only when token exists", () => {
-    expect(gatewayHeaders("openai", { CLOUDFLARE_AI_GATEWAY_TOKEN: "abc" })).toEqual({ "cf-aig-authorization": "Bearer abc" });
-    expect(gatewayHeaders("openai", {})).toEqual({});
+    expect(gatewayHeaders({ CLOUDFLARE_AI_GATEWAY_TOKEN: "abc" })).toEqual({ "cf-aig-authorization": "Bearer abc" });
+    expect(gatewayHeaders({})).toEqual({});
   });
 });
 

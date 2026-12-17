@@ -8,6 +8,7 @@ import {
   FAST_MODEL_SEN_PER_1K,
   MAX_SEN_PER_1K,
   getAiProvider,
+  isAiProviderId,
   pricingFromCache,
   resolveCreditPrice,
   toModelRef,
@@ -93,7 +94,7 @@ export function priceRows({
   const fast = fastSenPer1k ?? FAST_MODEL_SEN_PER_1K;
   const refs = new Map<ModelRef, boolean>();
   for (const [id, entry] of Object.entries(providers)) {
-    if (getAiProvider(id) && entry.selectedModel.trim()) refs.set(toModelRef(id, entry.selectedModel), id === activeProviderId);
+    if (isAiProviderId(id) && entry.selectedModel.trim()) refs.set(toModelRef(id, entry.selectedModel), id === activeProviderId);
   }
   for (const view of assistants) for (const model of view.profile.models) if (!refs.has(model.ref)) refs.set(model.ref, false);
 

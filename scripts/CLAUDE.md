@@ -12,5 +12,6 @@ Build and release-infrastructure entry points. These files run outside Next.js r
 - `verify-production.ts`: post-promotion checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets, deployment version, and runtime error log stream; writes `postdeploy.json`.
 - `security-audit-baseline.json`: accepted high/critical production advisory baseline (45 entries on 2026-12-16).
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
+- `env-contract.ts`: validates `.env.example`/`.env`/`.env.local` key parity, duplicates, canonical URL origins, and secret-template hygiene; `--vercel` checks required Production key metadata without reading values.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

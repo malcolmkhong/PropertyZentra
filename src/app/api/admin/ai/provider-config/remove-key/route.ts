@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on admin session, provider config store, custom provider service and audit log
+ * [OUTPUT]: exports POST /api/admin/ai/provider-config/remove-key for static and custom providers
+ * [POS]: admin API boundary; removes encrypted credentials and resets connection status
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { auditLog } from "@/lib/core/audit";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -8,7 +14,9 @@ import {
   sanitizeEntry,
   setConnection,
 } from "@/lib/ai/provider-config";
-import { AI_PROVIDER_IDS, getAiProvider } from "@/lib/ai/providers";
+import { isAiProviderId, isCustomProviderId } from "@/lib/ai/providers";
+import { getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
+import { updateCustomProvider } from "@/lib/services/custom-providers";
 
 export const dynamic = "force-dynamic";
 
@@ -22,16 +30,28 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as { providerId?: unknown };
     const providerId = typeof body.providerId === "string" ? body.providerId : "";
-    if (!(AI_PROVIDER_IDS as readonly string[]).includes(providerId)) {
+    if (!isAiProviderId(providerId)) {
       return NextResponse.json({ error: "Unknown providerId" }, { status: 400 });
     }
-    const preset = getAiProvider(providerId);
+    if (isCustomProviderId(providerId)) {
+      const record = await getCustomProviderRecordByProviderId(providerId);
+      if (!record) return NextResponse.json({ error: "Custom provider not found" }, { status: 404 });
+      const view = await updateCustomProvider(record.id, { removeApiKey: true }, { id: user.id, name: user.name });
+      return NextResponse.json({ ok: true, providerId, provider: {
+        hasApiKey: view.hasApiKey,
+        apiKeyMasked: view.apiKeyMasked,
+        baseUrl: view.baseUrl,
+        selectedModel: view.selectedModel,
+        modelsCache: view.modelsCache,
+        connection: view.connection,
+      } });
+    }
     const { file } = await loadProviderConfigFile();
     const { entry } = getEntry(file, providerId);
     entry.apiKey = "";
     setConnection(entry, "not_connected", "API key removed — connection not verified.");
     await persistProviderConfigFile(file);
-    await auditLog({ source: "admin", action: "ai_provider_config", message: `API key removed for ${preset?.vendor ?? providerId} by ${user.name}`, meta: { providerId, field: "apiKey", apiKeyMask: "(removed)" } });
+    await auditLog({ source: "admin", action: "ai_provider_config", message: `API key removed for ${providerId} by ${user.name}`, meta: { providerId, field: "apiKey", apiKeyMask: "(removed)" } });
     return NextResponse.json({ ok: true, providerId, provider: sanitizeEntry(entry) });
   } catch (e) {
     console.error("POST /api/admin/ai/provider-config/remove-key", e);

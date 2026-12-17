@@ -28,7 +28,7 @@ When a task is completed here:
 | Phase | Status | Basis |
 |---|---|---|
 | Phase 0 — Contracts, consent, schema | mostly done | Models, services, scope guards and consent rows exist; memory/feature-flag settings keys and non-mutating default-inactive test coverage are missing. |
-| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial | R1 production fail-open with model overrides fixed 2026-12-16; R2 gaps remain: catalogue does not drive runtime/killswitch, no custom-provider discovery or AES-256 key storage, dashboard lacks usage metrics. |
+| Phase 0.5 — Cloudflare AI Gateway and model dashboard | partial | R1 production fail-closed and gateway adapter separation done 2026-12-16; R2 custom-provider CRUD/UI/discovery/encrypted keys/status done 2026-12-16; remaining R2 gaps: catalogue does not drive runtime/killswitch, dashboard lacks usage metrics. |
 | Phase 1 — Member home-search memory | partial | Backend memory lifecycle and account UI work; chat badge/save-notice/Undo/context memory tab/chat forget missing; automatic useful-turn proposal is only explicit "remember that" regex. |
 | Phase 2 — Knowledge base and citations | partial | KB search tool, role filter, source-list block and fail-soft exist; no FTS5, no seed doc imports, admin archive/rollback/stale review missing, citation date and KB-unavailable/context-tab UI missing. |
 | Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; summaries never replay into chat history, no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
@@ -39,7 +39,7 @@ When a task is completed here:
 
 ## Priority order
 
-1. Finish model dashboard runtime wiring and verify production Gateway calls (R1, R2).
+1. Verify production Gateway calls (R1); finish remaining model catalogue runtime wiring and dashboard usage metrics (R2).
 2. Complete chat memory, KB and summary controls required by Phases 1–3.
 3. Close admin governance gaps: deletion fulfilment, consent propagation, retention jobs, cost metrics (R3, R4).
 4. Finish agent/agency memory sharing and UI indicators (R8).
@@ -50,7 +50,7 @@ When a task is completed here:
 ## Phase audit findings (2026-12-16)
 
 - **Phase 0:** schema models, feature services, scope guards and admin guards exist. Gaps: no memory/feature-flag settings keys; default-inactive test coverage is not isolated from live DB rows.
-- **Phase 0.5:** Gateway readiness defect fixed 2026-12-16 (`runtimeReady()` used for reads and model overrides; foundation tests 24 pass). Remaining: model catalogue does not drive runtime/killswitch; custom-provider discovery and AES-256 provider-key storage missing; dashboard lacks usage metrics. See R1/R2.
+- **Phase 0.5:** Gateway readiness defect fixed and gateway abstraction separated 2026-12-16 (`GatewayAdapter`/registry, Cloudflare adapter, adapters gateway-agnostic; production fails closed). Custom AI providers now have encrypted persistent CRUD, admin UI `/admin/ai/providers`, provider-config/runtime/model discovery/test wiring, model-refresh mode and connection/sync status; provider keys encrypt through `PROVIDER_KEY_ENCRYPTION_SECRET`. Remaining: model catalogue does not drive runtime/killswitch; dashboard lacks usage metrics; production Gateway call verification pending. See R1/R2.
 - **Phase 1:** backend memory lifecycle, audit rows, consent gating and account page work (`home-search-memory` flow 6/6 on 2026-12-16). Gaps: chat memory badge, save/update notice with Undo, context-panel memory tab and chat forget control missing; useful-turn proposal only handles explicit "remember that" text; one flow assertion is weak.
 - **Phase 2:** KB tables, `knowledge_search` (`KB1`, not plan `K1`), role filter, source-list block and fail-soft exist. Gaps: no FTS5 (in-memory scoring), no BUSINESS-PLAN/AI_AGENTS/help imports, admin archive/rollback/stale review missing, citation date missing, no knowledge unavailable/context-tab UI.
 - **Phase 3:** summary storage/API/panel exist. Gaps: summaries are never replayed into chat history; admin summary inspection/audit missing; no context usage tab/token split/retrieval failure state; no context metadata in reply meta.
@@ -59,7 +59,7 @@ When a task is completed here:
 - **Phase 6:** dataset governance flow 3/3 on 2026-12-16 (approval required, aggregate export, cohort suppression below 20; test does not assert a small cohort was actually suppressed). Gaps: `AnalyticsFact` has no reader/writer/aggregation job; `src/features/owner-analytics/aggregate.ts` live-queries tables and returns unsuppressed cohorts; no anonymization service or 7-day analytics copy cleanup; dataset export lacks audit trail, omits basis/approver/expiry, recomputes live data, same admin can create+approve, expiry optional/no default 30-day cleanup.
 - **Phase 7:** archive/retention/media tests pass on 2026-12-16. Policy/config gaps: plan §3.3 says MEMBER chats are local 90-day deletion with no cloud backup, but `archiveRoleForAssistant` archives MEMBER/INVESTOR to R2; tenant is user id not agency; one global encryption key; no gzip; 90-day cutoff hardcoded not in `Setting`; admin-only restore; no archive expiry/account-deletion cleanup; media has no delete/orphan cleanup and Preview bucket separation is doc-only. `test:integration` script omits retention/media tests.
 - **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; legal pages are not published in app and consent UI shows raw keys. Privacy policy mismatches code: says analysis copies cleaned within 7 days (no such job), omits 90-day R2 archive retention, and `MODEL_TRAINING` allows provider training while v1 plan says no training. Consent history/expiry claims also incomplete.
-- **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` protects chat archives only. `.env.example`/`DEPLOYMENT.md` previously claimed custom-provider encryption; corrected to archive-only, custom-provider key encryption remains under R2. Vercel/Cloudflare deployment state cannot be verified from repo; no code guard stops Preview using production R2 bucket.
+- **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` now protects chat archives and AI provider credentials (`aiProviderConfig` + `AiCustomProvider`). `AI_GATEWAY_ID` selects the gateway adapter (default `cloudflare`); `.env.example`/`DEPLOYMENT.md` updated. Vercel/Cloudflare deployment state cannot be verified from repo; no code guard stops Preview using production R2 bucket.
 
 ### Verification run (2026-12-16)
 
@@ -67,6 +67,9 @@ When a task is completed here:
 - `tests/phase0/foundation.test.ts`: 22 pass.
 - `tests/flows/account/home-search-memory.flow.test.tsx`: 6 pass.
 - `tests/flows/admin/model-dashboard.flow.test.ts`: 3 pass.
+- `tests/flows/admin/ai-providers.flow.test.ts`: 10 pass (2026-12-16 AI provider upgrade).
+- `tests/integration/ai/custom-provider-runtime.integration.test.ts`: 5 pass (2026-12-16 AI provider upgrade).
+- `tests/phase0/ai-provider-upgrade.test.ts`: 12 pass (2026-12-16 AI provider upgrade, including custom-provider credit row).
 - `tests/flows/admin/dataset-governance.flow.test.ts`: 3 pass.
 - `tests/flows/agent/memory-isolation.flow.test.ts`: 2 pass.
 - `tests/flows/admin/governance.flow.test.ts`: 7 pass.
@@ -78,12 +81,13 @@ When a task is completed here:
 
 | Phase / area | Keys | Current wiring status | Tracker task |
 |---|---|---|---|
-| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Wired in gateway builder; production runtime uses Gateway and fails closed when missing. | R1 |
-| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_TOKEN` | Wired in OpenAI/Anthropic gateway headers. | R1 |
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_BASE_URL` | Read by the Cloudflare gateway adapter (`src/lib/ai/gateway/cloudflare.ts`); production runtime uses the active gateway and fails closed when unconfigured. | R1 |
+| Phase 0.5 — AI Gateway | `CLOUDFLARE_AI_GATEWAY_TOKEN` | Wired in Cloudflare gateway adapter headers; adapters receive merged headers only. | R1 |
 | Phase 0.5 — Cloudflare discovery | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Wired in Cloudflare model discovery; Worker CI deploy uses the same secrets. | R1, R2, R6 |
 | Phase 0.5 — Gateway config | `CLOUDFLARE_GATEWAY_ID` | Declared but unused; base URL carries gateway id. Kept as deprecated/non-canonical. | R1, R12 |
 | Phase 0.5 — Model dashboard | `DEFAULT_FAST_MODEL`, `DEFAULT_STRONG_MODEL` | Inactive env keys; model defaults are DB settings. | R2, R12 |
-| Phase 0.5 — Provider keys | `PROVIDER_KEY_ENCRYPTION_SECRET` | Used by encrypted chat archive service; custom provider encryption still not implemented. | R2, R7, R12 |
+| Phase 0.5 — Provider keys | `PROVIDER_KEY_ENCRYPTION_SECRET` | Used by encrypted chat archives and provider credential encryption (`secret-box.ts` for `aiProviderConfig` and `AiCustomProvider`). | R2, R7, R12 |
+| Phase 0.5 — Gateway selection | `AI_GATEWAY_ID` | Selects gateway adapter from registry; default `cloudflare`; unknown ids fail closed. | R1, R12 |
 | Phase 1–3 — Map config | `MAP_PROVIDER_API_KEY`, `NEXT_PUBLIC_MAP_PROVIDER` | Env keys not read; code uses admin settings `mapProviderApiKey` and `mapProvider`. | R12 |
 | Phase 4 — Security controls | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Inactive; no Turnstile verification in app. | R4, R12 |
 | Phase 5 — Jobs | `CRON_SECRET` | Route auth wired; job registry live; Worker deployed with secret and schedule; Vercel Production rollout verification pending. | R5, R6 |
@@ -92,42 +96,41 @@ When a task is completed here:
 
 ---
 
-## R1 — Verify Cloudflare AI Gateway as sole production runtime
+## R1 — Verify active AI Gateway as sole production runtime
 
-Status: partial (production fail-closed defect fixed 2026-12-16; production-path verification remains)  
-Verification: code audit 2026-12-16 confirms `aiRuntimeMode()` returns `gateway` in production, `withGatewayBaseUrl()` applies the Gateway URL, and dev-direct is limited to non-production. Fixed defect: `runAiCompletion()` now re-evaluates readiness through `runtimeReady()`, so a model override cannot bypass a missing production Gateway base URL. `tests/phase0/foundation.test.ts` covers the production Gateway + model-override fail-closed case and dev-direct split (24 pass on 2026-12-16).  
+Status: partial (production fail-closed defect fixed 2026-12-16; gateway adapter separation done 2026-12-16; production-path verification remains)
+Verification: `aiRuntimeMode()` returns `gateway` in production, `withGatewayRoute()` resolves routes through the active adapter (`AI_GATEWAY_ID`, default `cloudflare`; unknown ids fail closed), and dev-direct is limited to non-production. `runAiCompletion()` re-evaluates readiness through `runtimeReady()`, so a model override cannot bypass an unconfigured active gateway. `tests/phase0/foundation.test.ts` and `tests/phase0/ai-provider-upgrade.test.ts` cover production Gateway fail-closed, dev-direct split and adapter routing (36 pass together on 2026-12-16).
 Priority: high  
 Reference: old plan Phase 0.5, §5.6
 
 ### Remaining
 
-- prove every production completion path uses Cloudflare AI Gateway (assistants, copilots, custom providers);
+- prove every production completion path uses the active gateway (default Cloudflare AI Gateway) for assistants, copilots and custom providers;
 - verify server-side provider keys never reach browser bundles;
-- run production-mode end-to-end AI call check with Gateway config and logs.
+- run production-mode end-to-end AI call check with gateway config and logs.
 
 ### Acceptance
 
-- production request with missing Gateway config fails closed;
-- all assistant and copilot AI calls show Gateway usage;
-- no direct MiniMax provider call in production logs;
-- tests cover the production/dev split.
+- production request with missing active Gateway config fails closed;
+- all assistant and copilot completion calls use the active gateway;
+- no direct provider completion call in production logs;
+- tests cover the production/dev split and adapter combinations.
 
 ---
 
 ## R2 — Complete model dashboard controls
 
 Status: partial  
-Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-16 for admin catalogue CRUD/auth, pricing and assignment fields. Audit found: assistant runtime does not read `AiModelCatalogue` defaults/enabled/assignedRoles, so dashboard changes do not affect runtime; `AiCustomProvider` is unused and custom-provider discovery is absent; provider API keys remain plaintext in settings rather than AES-256; dashboard has no token usage metrics or custom-provider sync status.  
+Completed: 2026-12-16 (custom-provider CRUD/UI/discovery/encrypted credentials/runtime wiring)  
+Verification: `tests/flows/admin/model-dashboard.flow.test.ts` passed 3/3 on 2026-12-16. `tests/flows/admin/ai-providers.flow.test.ts` passed 10/10 on 2026-12-16 (custom provider admin auth, encrypted key storage, masked config responses, provider-config PUT/PATCH/remove-key, settings selection, model refresh failure status, test endpoint, delete, admin page render). `tests/integration/ai/custom-provider-runtime.integration.test.ts` passed 5/5 (direct + Cloudflare Gateway custom execution, fail-closed missing gateway, Anthropic protocol, `ai_provider_update` tool). `tests/phase0/ai-provider-upgrade.test.ts` passed 12/12 (gateway routing matrix, registry fail-closed/pluggable adapter, secret box, custom preset, custom-provider credit rows). Remaining audit gaps: assistant runtime does not read `AiModelCatalogue` defaults/enabled/assignedRoles; dashboard has no token usage metrics.
 Priority: high  
-Reference: old plan §5.6.2, `/admin/ai/models`
+Reference: old plan §5.6.2, `/admin/ai/models`, `/admin/ai/providers`
 
 ### Remaining
 
 - wire catalogue `isEnabled`, fast/strong/role assignment and defaults into assistant runtime/model selection;
-- add custom-provider discovery (`src/lib/ai/discovery/custom-providers.ts`) and live MiniMax sync;
-- encrypt provider API tokens server-side with AES-256 and use `AiCustomProvider`;
-- add token usage metrics and custom-provider sync/status UI;
-- add runtime-behavior test proving a model change affects the next reply without code edit.
+- add token usage metrics to the `/admin/ai/models` dashboard;
+- add runtime-behavior test proving a catalogue model change affects the next reply without code edit.
 
 ### Acceptance
 
@@ -379,9 +382,9 @@ Reference: old plan file
 
 ## R12 — Environment key wiring and canonical source
 
-Status: done (docs corrected 2026-12-16; custom-provider encryption gap tracked in R2)  
+Status: done (docs corrected 2026-12-16; custom-provider encryption wired 2026-12-16)  
 Completed: 2026-12-15; verified 2026-12-16  
-Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVIDER_KEY_ENCRYPTION_SECRET` is wired into encrypted chat archives only; `R2_*` are used by the archive/media storage boundary; `MAP_PROVIDER_API_KEY` is a server fallback; Cloudflare Gateway discovery keys are wired; Turnstile and default-model env keys are inactive because DB/settings are canonical. Custom-provider keys remain plaintext (R2). Deployment state of Vercel/Cloudflare env cannot be verified from repo.  
+Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVIDER_KEY_ENCRYPTION_SECRET` is wired into encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider` via `src/lib/ai/providers/secret-box.ts`); `AI_GATEWAY_ID` selects the gateway adapter (default `cloudflare`); `R2_*` are used by the archive/media storage boundary; `MAP_PROVIDER_API_KEY` is a server fallback; Cloudflare Gateway discovery keys are wired; Turnstile and default-model env keys are inactive because DB/settings are canonical. Deployment state of Vercel/Cloudflare env cannot be verified from repo.  
 
 ### Related phases
 
@@ -397,7 +400,6 @@ Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVID
 - wire required env keys into actual runtime code, or delete the keys;
 - decide if `CLOUDFLARE_GATEWAY_ID` is redundant when `CLOUDFLARE_AI_GATEWAY_BASE_URL` includes gateway id;
 - decide if `DEFAULT_FAST_MODEL` / `DEFAULT_STRONG_MODEL` are env-driven or DB-setting-driven;
-- wire `PROVIDER_KEY_ENCRYPTION_SECRET` into custom-provider encryption or remove it;
 - align map config: env keys vs admin settings `mapProvider` and `mapProviderApiKey`;
 - wire Turnstile keys into real verification or remove keys and docs;
 - confirm all active server secrets exist in Vercel with correct environment scope;

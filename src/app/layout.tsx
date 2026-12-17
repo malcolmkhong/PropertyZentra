@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on Next.js fonts, global styles, auth provider and AI dock
- * [OUTPUT]: provides the root application layout for every route
+ * [INPUT]: depends on Next.js fonts, global styles, auth provider, AI dock, NEXT_PUBLIC_APP_URL and BETTER_AUTH_IDENTIFY_URL server env
+ * [OUTPUT]: provides the root application layout and public Sentinel identify URL metadata for every route
  * [POS]: app root shell; forces dynamic rendering so builds never query runtime data
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -40,6 +40,9 @@ export const metadata: Metadata = {
     "condominium subsale",
   ],
   authors: [{ name: "PropertyZentra" }],
+  other: {
+    "better-auth-identify-url": process.env.BETTER_AUTH_IDENTIFY_URL?.trim() || "",
+  },
   openGraph: {
     title: "PropertyZentra — Malaysian Subsale Property Intelligence",
     description: "Subsale listings, area guides, market analytics and financing tools for Malaysian property buyers.",

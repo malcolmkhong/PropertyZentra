@@ -63,7 +63,7 @@ SQLite has no native JSON/enum/list types, so:
 - **AiMemory / AiChatSummary** — centralized scoped memory facts (private by `scopeType`, `scopeId`, `assistant`, `namespace`) and rolling chat summaries.
 - **KbDocument / KbChunk / KbChange** — approved role-isolated knowledge documents, chunks, and version/approval history.
 - **AiDataConsent / AiMemoryEvent** — PDPA consent state and memory-specific audit events.
-- **AiModelCatalogue / AiCustomProvider** — Cloudflare-discovered models, pricing/capability metadata, assignments, and encrypted custom-provider credentials. `/admin/ai/models` reads and manages the catalogue.
+- **AiModelCatalogue / AiCustomProvider** — Cloudflare Workers AI model catalogue (pricing/capability metadata, assignments; managed at `/admin/ai/models`, separate from runtime model selection) and dynamic custom providers (`providerKey` unique, displayName, gatewayProviderPath, apiType `openai_compatible|anthropic_compatible`, encryptedApiKey, discoveryEndpoint, pricingEndpoint, isEnabled, syncStatus/lastSyncAt/lastSyncError; managed at `/admin/ai/providers`). Per-provider runtime configuration lives in Setting `aiProviderConfig` JSON (encrypted apiKey, baseUrl, selectedModel, modelsCache, connection status).
 - **AnalyticsFact / AiDatasetSnapshot / AiJobLedger** — anonymized aggregates, governed dataset candidates, and durable background-job claims.
 - **AiAgent** — key (primary key: news_research, blog_writer, …), name, type, description,
   instructions (system prompt), model, status `IDLE|RUNNING|PAUSED|ERROR`, costLimitUsd,

@@ -15,6 +15,14 @@
   redirected to `/account`). Verified in E2E: a USER session hitting `/admin/*` lands on `/account`.
 - **API guards** — every user-feature endpoint calls the compatibility guard wrappers in
   `src/lib/auth/server/session.ts`; every admin endpoint returns 401/403 JSON before any data access.
+- **Abuse protection (Better Auth Sentinel)** — `src/lib/auth/better.ts` registers `sentinel()` alongside
+  `dash()` using `BETTER_AUTH_API_KEY`; credential stuffing uses challenge/block thresholds `3`/`5`.
+  `src/lib/auth/client.ts` registers `sentinelClient()` with the project identify URL, sends browser
+  fingerprint headers and solves PoW challenges automatically. Risk checks fail open when hosted
+  Infra is unreachable or rejects the key; malformed enforcement responses still fail closed.
+  The legacy custom `POST /api/auth/register` route creates accounts directly and is not covered by
+  Better Auth sign-up security checks; migrate it to Better Auth sign-up when sign-up abuse controls
+  are required for that route.
 
 ## Input validation & injection safety
 
@@ -39,11 +47,16 @@
 - Secrets in `.env` only; `.env.example` documents every variable without real values.
 - Client/server split: the AI provider runtime (`src/lib/ai/runtime.ts`) and the automation
   engine are imported exclusively in server code — no AI capabilities or API keys ship to the browser.
+- **AI provider credentials**: static provider keys in Setting `aiProviderConfig` and dynamic
+  provider keys in `AiCustomProvider.encryptedApiKey` are AES-256-GCM encrypted at rest
+  (`src/lib/ai/providers/secret-box.ts`, `PROVIDER_KEY_ENCRYPTION_SECRET`). Admin APIs return only
+  masked previews; write/remove routes require `requireAdminFresh()`. Gateway tokens are read only
+  by the gateway adapter and never by wire adapters or client code.
 - Rate limiting: light duplicate-inquiry throttling (429) is implemented; front the app with
   a reverse proxy (Caddy/Nginx) for production-grade limits and TLS.
 - **Audit logging** — admin mutations and agent runs write `AUDIT` rows (`SystemLog`) with
   actor, action and metadata.
-- Security headers/TLS are delegated to the gateway (Caddy config in this environment);
+- Security headers/TLS are delegated to the reverse proxy (Caddy config in this environment);
   enable HSTS + CSP at the edge in production.
 
 ## Reporting

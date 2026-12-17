@@ -1,4 +1,9 @@
-/** AI provider section — shared types, status/label maps and small pure helpers. */
+/**
+ * [INPUT]: depends on AiModelInfo type
+ * [OUTPUT]: exports ProviderState, CustomProviderState, GlobalState, status maps and model hint helpers
+ * [POS]: shared types/helpers for the AI provider settings section
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { AiModelInfo } from "@/lib/ai/providers";
 
 export type ConnectionStatus = "not_connected" | "connected" | "invalid_key" | "error";
@@ -13,6 +18,23 @@ export type ProviderState = {
 };
 
 export type GlobalState = { aiProvider: string; aiNetworkAccess: string; aiCustomFlavor: string };
+
+export type CustomProviderState = {
+  id: string;
+  providerId: string;
+  providerKey: string;
+  displayName: string;
+  apiType: "openai_compatible" | "anthropic_compatible";
+  gatewayProviderPath: string;
+  discoveryEndpoint: string | null;
+  pricingEndpoint: string | null;
+  isEnabled: boolean;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  syncStatus: string;
+  lastSyncAt: string | null;
+  lastSyncError: string | null;
+} & ProviderState;
 
 export type FetchErrorKind = "auth" | "permission" | "rate_limit" | "network" | "server" | "request" | "config" | "empty";
 

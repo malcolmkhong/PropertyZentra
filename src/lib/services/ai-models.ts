@@ -33,7 +33,7 @@ export class ModelRefreshError extends ServiceError {
 /** Refresh the model list of providerId (default: the selected provider). Throws ModelRefreshError / ServiceError. */
 export async function refreshAiModels(providerId: string | undefined, actor: ServiceActor) {
   if (providerId !== undefined && !isAiProviderId(providerId)) {
-    throw new ServiceError(`Unknown AI provider "${providerId}" — use one of: ${AI_PROVIDER_IDS.join(", ")}`);
+    throw new ServiceError(`Unknown AI provider "${providerId}" — use one of: ${AI_PROVIDER_IDS.join(", ")}, or custom_<providerKey>`);
   }
   const result = await syncAiModels(providerId);
   if (!result.ok) throw new ModelRefreshError(result.error, result.kind);

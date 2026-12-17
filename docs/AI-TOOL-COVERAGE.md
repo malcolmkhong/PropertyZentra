@@ -43,7 +43,8 @@ destructive action that has no tool by policy (always FORBIDDEN); **not for AI**
 | Research sources | delete | — | S3 | human-only | human-only |
 | Settings — general, listings, data & maps, automation, credits, Stripe, iPay88 | every key the page edits (siteName … heroImage, listingExpiryDays, featuredSlots, aiAutoPublish + approvalPolicy, map*, credits*, payments*) | `setting_update` (site configuration), `settings_write` (service `settings.ts`, validators in `settings-validation.ts`) | O2, O3 | partial (O2 wrote without validation) | covered |
 | Settings — hero images | upload | `media_upload` then `setting_update heroImage` | T2, O2 | covered | covered |
-| Settings — AI provider | provider, model, base URL, API key, network access, custom protocol, remove key, fetch models | `ai_provider_update`, `ai_models_fetch` | P2 | partial (no fetch models) | covered |
+| Settings — AI provider | provider, model, base URL, API key, network access, custom protocol, remove key, fetch models | `ai_provider_update` (static and existing `custom_<providerKey>` providers), `ai_models_fetch` | P2 | partial (no fetch models) | covered |
+| AI Providers (`/admin/ai/providers`) | create, edit metadata/endpoints/key, enable/disable, delete custom providers; fetch models; test connection | `ai_provider_update` (model/base URL/API key of an existing custom provider), `ai_models_fetch`; create/edit metadata/delete/test are human-only (no catalog tool) | P2 | — | partial — runtime config and model fetch covered; lifecycle/test human-only |
 | Settings — AI permissions | the matrix itself | — | P5 | human-only | human-only |
 | Settings — remove demo data | delete demo records | — | W3 | human-only | human-only |
 | Credits | adjust a balance (+/− sen, note); balances and history | `credits_adjust`, `credits_read` | Y2, Y1 | missing | covered |

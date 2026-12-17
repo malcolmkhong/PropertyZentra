@@ -4,7 +4,7 @@
 
 Real local user-flow tests. Each test drives a rendered component or real route from a user action to the final visible result, database state, or error message.
 
-- `account/`: member home-search memory, consent, data rights, and account features.
+- `account/`: member home-search memory, consent, data rights, account features, and Better Auth Sentinel sign-in protection.
 - `admin/`: admin dashboards and governance screens.
 - `agent/`: agent memory isolation.
 

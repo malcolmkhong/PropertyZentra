@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on admin session, provider model refresh service, Cloudflare catalogue discovery and Prisma catalogue rows
+ * [OUTPUT]: exports GET/POST/PUT/PATCH /api/admin/ai/models for provider model refresh and Cloudflare catalogue management
+ * [POS]: dual-mode admin model endpoint; POST with providerId refreshes that provider, POST without body syncs the catalogue
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { normalizeCloudflareModel } from "@/lib/ai/discovery/cloudflare-workers-ai";
 import { listModelCatalogue, syncModelCatalogue } from "@/lib/ai/discovery/pricing-sync";
+import { refreshAiModels, ModelRefreshError } from "@/lib/services/ai-models";
 import { db } from "@/lib/core/db";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +20,24 @@ export async function GET() {
   return NextResponse.json({ models: await listModelCatalogue() });
 }
 
-/** POST /api/admin/ai/models/sync — real Cloudflare discovery; fails closed without keys. */
-export async function POST() {
-  const { error } = await requireAdminFresh();
+/**
+ * POST /api/admin/ai/models — two explicit modes:
+ * - body { providerId } → refresh that configured provider's own model list (Settings → AI provider)
+ * - no body → sync the Cloudflare model catalogue (Admin → AI Models dashboard)
+ */
+export async function POST(req: Request) {
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
+  const body = (await req.json().catch(() => ({}))) as { providerId?: unknown };
+  if (typeof body.providerId === "string" && body.providerId.trim()) {
+    try {
+      const refresh = await refreshAiModels(body.providerId.trim(), { id: user.id, name: user.name });
+      return NextResponse.json({ ok: true, ...refresh });
+    } catch (e) {
+      if (e instanceof ModelRefreshError) return NextResponse.json({ error: e.message, kind: e.kind }, { status: e.status });
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Model fetch failed" }, { status: 400 });
+    }
+  }
   const result = await syncModelCatalogue();
   return NextResponse.json(result, { status: result.error ? 400 : 200 });
 }

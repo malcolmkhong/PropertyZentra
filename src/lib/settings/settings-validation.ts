@@ -1,10 +1,13 @@
 /**
- * Shared settings rules — used by PUT /api/admin/settings and the AI
- * settings_write / ai_provider_update tools (server-only). One copy so the
- * admin UI and the AI assistant always validate settings the same way.
+ * [INPUT]: depends on map provider ids, AI provider id guards, provider config key and credit price rules
+ * [OUTPUT]: exports setting validators, blocked-key set, redaction and audit-value helpers
+ * [POS]: shared validation layer for settings API and AI tools; accepts static and custom_<providerKey> AI provider ids
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * One copy so the admin UI and the AI assistant always validate settings the same way.
  */
 import { MAP_PROVIDER_IDS } from "@/lib/map/map-providers";
-import { AI_PROVIDER_IDS, DEFAULT_CREDIT_PRICE_KEY, MAX_SEN_PER_1K, MODEL_CREDIT_PRICES_KEY, modelCreditPricesViolation } from "@/lib/ai/providers";
+import { AI_PROVIDER_IDS, DEFAULT_CREDIT_PRICE_KEY, MAX_SEN_PER_1K, MODEL_CREDIT_PRICES_KEY, isAiProviderId, modelCreditPricesViolation } from "@/lib/ai/providers";
 import { PROVIDER_CONFIG_KEY, maskApiKey } from "@/lib/ai/provider-config";
 import { DEMO_MANIFEST_SETTING_KEY } from "@/lib/services/demo-data-manifest";
 import { ASSISTANTS_SETTING_KEY } from "@/lib/ai/assistants/types";
@@ -73,9 +76,9 @@ export const SETTING_VALIDATORS: Record<string, (v: string) => string | null> = 
       : `Invalid mapProvider "${v}". Allowed values: ${MAP_PROVIDER_IDS.join(", ")}`,
   mapProviderApiKey: (v) => (v.length <= 200 ? null : "mapProviderApiKey must be at most 200 characters"),
   aiProvider: (v) =>
-    (AI_PROVIDER_IDS as readonly string[]).includes(v)
+    isAiProviderId(v)
       ? null
-      : `Invalid aiProvider "${v}". Allowed values: ${AI_PROVIDER_IDS.join(", ")}`,
+      : `Invalid aiProvider "${v}". Allowed values: ${AI_PROVIDER_IDS.join(", ")}, or a custom_<providerKey> custom provider`,
   aiApiKey: (v) => (v.length <= 500 ? null : "aiApiKey must be at most 500 characters"),
   aiBaseUrl: (v) =>
     (v === "" || (/^https:\/\/\S+$/i.test(v) && v.length <= 500))
