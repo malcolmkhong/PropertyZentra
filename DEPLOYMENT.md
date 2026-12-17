@@ -2,29 +2,45 @@
 
 ## Environment
 
-Copy `.env.example` to `.env` locally. Never commit `.env`.
+Environment ownership:
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | yes | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
-| `DIRECT_URL` | yes | Neon direct Postgres URL for Prisma schema operations and release migrations. |
-| `NEXT_PUBLIC_APP_URL` | yes | Canonical public origin used by sitemap, robots and the browser auth client. |
-| `BETTER_AUTH_URL` | yes | Canonical origin for Better Auth callbacks. |
-| `BETTER_AUTH_SECRET` | yes | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
-| `AUTH_MODE` | no | Legacy selector kept for rollback history. Current code uses Better Auth. |
-| `GOOGLE_CLIENT_ID` | yes | Google sign-in OAuth client ID. Google is the primary sign-in path; email/password remains a development and recovery fallback. |
-| `GOOGLE_CLIENT_SECRET` | yes | Google sign-in OAuth client secret. |
-| `MAP_PROVIDER_API_KEY` | no | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
-| `CLOUDFLARE_ACCOUNT_ID` | no | Cloudflare Workers AI model discovery. |
-| `CLOUDFLARE_API_TOKEN` | no | Cloudflare Workers AI model discovery. |
-| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | Cloudflare AI Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. Read only by `src/lib/ai/gateway/cloudflare.ts`; trailing `/openai` or `/anthropic` is normalized. |
-| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | Server-only Cloudflare Gateway token sent as `cf-aig-authorization: Bearer <token>`. |
-| `AI_GATEWAY_ID` | no | Active gateway adapter id from `src/lib/ai/gateway/registry.ts`; default `cloudflare`. Unknown ids fail closed. |
-| `AI_RUNTIME_MODE` | no | Non-production override only. Production always uses the active gateway and ignores this value. Set `dev-direct` locally to call provider URLs directly, or `gateway` to exercise the gateway locally. |
-| `CRON_SECRET` | no | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
-| `R2_*` | yes for archive/media | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
-| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider`). Server-only; minimum 16 characters. |
-| `TURNSTILE_*` | no | Declared but not wired. Turnstile stays inactive until visitor AI verification is implemented. |
+- `.env` — canonical local configuration for development and real integration tests. Copy from `.env.example`; never commit real values.
+- `.env.local` — machine-local overrides and personal tokens only (`VERCEL_TOKEN`, `VERCEL_OIDC_TOKEN`, machine-specific test paths). Do not duplicate normal app keys here.
+- Vercel Production — runtime-active values only. Keep `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` as the same canonical origin without a trailing slash.
+- Vercel Preview — runtime values for a working Preview, using an isolated database/bucket; do not assume Production parity.
+- GitHub Actions / Cloudflare — deployment-only secrets (`DIRECT_URL` for controlled migrations; Cloudflare Worker deploy credentials; Worker runtime `CRON_SECRET`).
+
+| Variable | Required | Scope | Purpose |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | yes | local, Vercel Production/Preview | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
+| `DIRECT_URL` | yes | local, GitHub Actions | Neon direct Postgres URL for Prisma schema operations and controlled release migrations; not used by runtime queries. |
+| `NEXT_PUBLIC_APP_URL` | yes | local, Vercel Production/Preview | Canonical public origin used by sitemap, robots, metadata and browser auth client; no trailing slash. |
+| `BETTER_AUTH_URL` | yes | local, Vercel Production/Preview | Canonical origin for Better Auth callbacks; no trailing slash. |
+| `BETTER_AUTH_SECRET` | yes | local, Vercel Production/Preview | Better Auth signing/encryption secret (`openssl rand -base64 32`). |
+| `BETTER_AUTH_API_KEY` | yes for Dash and Sentinel | local, Vercel Production/Preview | Better Auth Infra API key; required for `/api/auth/dash/*` validation and Sentinel security checks. |
+| `BETTER_AUTH_API_URL` | no | local, Vercel if custom | Infra API override; default `https://dash.better-auth.com`. |
+| `BETTER_AUTH_KV_URL` | no | local, Vercel if custom | Dash/Sentinel KV lookup override; default `https://kv.better-auth.com`. |
+| `BETTER_AUTH_IDENTIFY_URL` | yes for Sentinel browser identify | local, Vercel Production/Preview | Project-scoped identify ingestion URL from Better Auth dashboard (e.g. `https://kv.better-auth.com/api/v1/projects/<id>`). Layout renders it as the `better-auth-identify-url` meta tag; `sentinelClient` sends browser fingerprint/PoW headers to it. |
+| `AUTH_MODE` | no | local only | Legacy migration selector kept for rollback history. Current code uses Better Auth. |
+| `GOOGLE_CLIENT_ID` | yes | local, Vercel Production/Preview | Google sign-in OAuth client ID. Google is the primary sign-in path; email/password remains a development and recovery fallback. |
+| `GOOGLE_CLIENT_SECRET` | yes | local, Vercel Production/Preview | Google sign-in OAuth client secret. |
+| `MAP_PROVIDER_API_KEY` | no | local only | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
+| `NEXT_PUBLIC_MAP_PROVIDER` | no | local only (inactive) | Legacy map-provider env key; admin setting `mapProvider` is canonical. |
+| `CLOUDFLARE_ACCOUNT_ID` | no | local, Vercel Production | Cloudflare Workers AI model discovery. |
+| `CLOUDFLARE_API_TOKEN` | no | local, Vercel Production, GitHub Actions | Cloudflare Workers AI model discovery and Worker deploy CI. |
+| `CLOUDFLARE_AI_GATEWAY_BASE_URL` | yes in production | local, Vercel Production/Preview | Cloudflare AI Gateway origin, e.g. `https://gateway.ai.cloudflare.com/v1/<account>/<gateway>`. Read only by `src/lib/ai/gateway/cloudflare.ts`; trailing `/openai` or `/anthropic` is normalized. |
+| `CLOUDFLARE_AI_GATEWAY_TOKEN` | yes in production | local, Vercel Production/Preview | Server-only Cloudflare Gateway token sent as `cf-aig-authorization: Bearer <token>`. |
+| `CLOUDFLARE_GATEWAY_ID` | no | deprecated | Not read; the gateway id is part of `CLOUDFLARE_AI_GATEWAY_BASE_URL`. Kept for reference. |
+| `AI_GATEWAY_ID` | no | local, Vercel if non-default | Active gateway adapter id from `src/lib/ai/gateway/registry.ts`; default `cloudflare`. Unknown ids fail closed. |
+| `AI_RUNTIME_MODE` | no | local only | Non-production override only. Production always uses the active gateway and ignores this value. Set `dev-direct` locally to call provider URLs directly, or `gateway` to exercise the gateway locally. |
+| `DEFAULT_FAST_MODEL`, `DEFAULT_STRONG_MODEL` | no | inactive | Legacy model env defaults; runtime uses DB settings/assistant profiles. |
+| `CRON_SECRET` | no | local, Vercel Production, Cloudflare Worker | Bearer token for `/api/jobs/tick`. Same value must be a Cloudflare Worker secret when cron is enabled. |
+| `R2_*` | yes for archive/media | local, Vercel Production/Preview | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
+| `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | local, Vercel Production/Preview | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider`). Server-only; minimum 16 characters. |
+| `TURNSTILE_*` | no | local reference; Vercel only after wiring | Reserved for future visitor AI verification. Do not remove the credential from secure storage; inactive until verification code ships. |
+| `NEXTAUTH_URL`, `NEXTAUTH_SECRET` | no | local legacy | Legacy NextAuth compatibility; no runtime URL references; remove only after legacy auth cleanup. |
+| `MAP_TEST_BASE_URL`, `MAP_TEST_DATABASE_URL` | no | `.env.local` only | Local external map/chat test overrides; never sync to Vercel. |
+| `VERCEL_TOKEN`, `VERCEL_OIDC_TOKEN` | no | `.env.local` only | Personal Vercel CLI/REST tokens; never commit or sync to Vercel env. |
 
 ## Production release architecture
 

@@ -11,6 +11,7 @@
     "start": "NODE_ENV=production bun .next/standalone/server.js",
     "verify:compat": "bun scripts/deployment-compat.ts",
     "verify:security": "bun scripts/security-audit.ts",
+    "verify:env": "bun scripts/env-contract.ts",
     "lint": "eslint .",
     "test": "bun run test:flow",
     "test:flow": "bun tests/support/run-local-flows.ts",

@@ -46,6 +46,15 @@ External workspaces:
 
 ---
 
+## Authentication
+
+Better Auth runtime lives in `src/lib/auth/better.ts` with `dash()` and `sentinel()` from
+`@better-auth/infra`; `src/lib/auth/client.ts` adds `sentinelClient()` (fingerprint headers and
+automatic PoW solving). `BETTER_AUTH_API_KEY` is required; `BETTER_AUTH_IDENTIFY_URL` is rendered
+as layout metadata for the browser identify URL. Sentinel risk checks fail open on Infra outages;
+the custom `/api/auth/register` route creates accounts directly and is outside Better Auth sign-up checks.
+Details: `SECURITY.md`.
+
 # AI Agents
 
 AI works in two places, both server-side and both through the AI provider runtime
