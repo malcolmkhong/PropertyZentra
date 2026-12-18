@@ -1,28 +1,44 @@
+/**
+ * [INPUT]: depends on cached published news and blog queries
+ * [OUTPUT]: NewsAndBlogSection and its fallback
+ * [POS]: homepage editorial section; reads the tagged content cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Property news" + "Knowledge hub" two-column section (server), its rows and Suspense fallback. */
 import Link from "next/link";
 import Image from "next/image";
 import type { BlogPost, NewsArticle } from "@prisma/client";
 import { ArrowRight, BookOpen, Newspaper } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatDate, labelize } from "@/lib/core/format";
 
+const getHomeNewsAndBlog = cachedPublicQuery(
+  async () => {
+    const [news, posts] = await Promise.all([
+      db.newsArticle.findMany({
+        where: { status: "PUBLISHED" },
+        orderBy: { publishedAt: "desc" },
+        take: 3,
+      }),
+      db.blogPost.findMany({
+        where: { status: "PUBLISHED" },
+        orderBy: { publishedAt: "desc" },
+        take: 3,
+      }),
+    ]);
+    return { news, posts };
+  },
+  ["public-home-content"],
+  { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content] },
+);
+
 export async function NewsAndBlogSection() {
-  const [news, posts] = await Promise.all([
-    db.newsArticle.findMany({
-      where: { status: "PUBLISHED" },
-      orderBy: { publishedAt: "desc" },
-      take: 3,
-    }),
-    db.blogPost.findMany({
-      where: { status: "PUBLISHED" },
-      orderBy: { publishedAt: "desc" },
-      take: 3,
-    }),
-  ]);
+  const { news, posts } = await getHomeNewsAndBlog();
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-10 lg:px-8" aria-label="Latest news and articles">

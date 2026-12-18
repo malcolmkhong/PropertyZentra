@@ -161,6 +161,7 @@ model Project {
 
   @@index([status, type])
   @@index([areaId])
+  @@index([status, name])
 }
 
 // ============ Properties (subsale listings) ============
@@ -228,6 +229,10 @@ model Property {
   @@index([propertyType, price])
   @@index([areaId])
   @@index([featured, postedAt])
+  @@index([status, listingType, postedAt])
+  @@index([areaId, status, postedAt])
+  @@index([agentId, status, postedAt])
+  @@index([projectId, status, postedAt])
 }
 
 // ============ Transactions ============
@@ -255,6 +260,8 @@ model Transaction {
 
   @@index([areaId, date])
   @@index([propertyType, date])
+  @@index([projectId, date])
+  @@index([date])
 }
 
 // ============ Market statistics ============
@@ -318,6 +325,7 @@ model BlogPost {
   versions ArticleVersion[]
 
   @@index([status, category])
+  @@index([status, publishedAt])
 }
 
 model ArticleVersion {
@@ -353,6 +361,7 @@ model NewsArticle {
   updatedAt         DateTime  @updatedAt
 
   @@index([status, category, publishedAt])
+  @@index([status, publishedAt])
 }
 
 // ============ User saves ============

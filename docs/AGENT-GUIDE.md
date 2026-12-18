@@ -127,3 +127,9 @@ Transactions have `isSample: true` and MarketStatistic `source: "NAPIC (sample)"
 - Admin: admin@propertyzentra.my / Admin123!
 - Agent: sarah.lim@propertyzentra.my / Agent123!
 - User: user@propertyzentra.my / User123!
+
+## External workspaces
+
+- `A:\rq-work` is the external planning, design, QA, and work-board folder. Use it for briefs, task boards, design notes, historical test scripts, and coordination files. Key files: `TASKBOARD.md` for work status, `PROJECT-FACTS.md` for old workspace facts, and brief files such as `QA-BRIEF.md` or `REALCASE-BRIEF.md`. Treat it as historical/context material, not as current source code unless the owner asks.
+- `A:\rq-chat-test` is the external isolated chat/map testing folder. Use it for real browser/CDP test scripts, test logs, screenshots, and the copied database `chat-test.db`. It is for testing on the test server, not for production code or live data. The old rule was: use `http://127.0.0.1:3001` and `chat-test.db`; never touch `localhost:3000` live dev DB. Confirm current server/db details before use because this folder is outside the repository and may drift.
+- Neither folder is part of this repository. Do not assume files there are current. Read only when the task needs briefs, historical QA evidence, or isolated test fixtures. Do not copy old brand names, old auth names, old paths, or stale decisions from those folders into the repository.

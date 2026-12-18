@@ -150,7 +150,7 @@ GitHub is the source of truth.
   - `bun run build` — standalone production build without migrations.
   - `bun run db:migrate:controlled` / `bun run db:migrate:verify` — controlled migration and verification (requires `DIRECT_URL`).
   - `bun run test:flow` — one real app server, real user-flow tests.
-  - `bun run test:integration` — job and encrypted-storage integration tests. Authenticated cron cases skip visibly when `CRON_SECRET` is absent.
+  - `bun run test:integration` — all critical integration tests (AI runtime, deployment checks, cron jobs, encrypted R2 storage and media). Required credentials must be present; tests fail loudly when `CRON_SECRET` or R2 credentials are missing.
   - `bun run test:components` — retained component and critical contract tests.
 
 ## Cloudflare

@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma Setting, audit logging and public cache invalidation
+ * [OUTPUT]: validated settings save service
+ * [POS]: settings write service; invalidates the public settings cache after saves
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Platform settings writes — one rule for PUT /api/admin/settings and the AI settings
  * tools (settings_write, setting_update): only existing keys, never the rows owned by
  * the AI provider section, every value through the shared validators, one AUDIT row
@@ -6,6 +12,7 @@
  */
 import { ServiceError } from "./service-utils";
 import { db } from "@/lib/core/db";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { auditLog } from "@/lib/core/audit";
 import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, auditSettingValue, validateSettingValue } from "@/lib/settings/settings-validation";
 
@@ -36,6 +43,7 @@ export async function saveSettings(list: { key?: unknown; value?: unknown }[], a
   for (const item of requested) {
     await db.setting.update({ where: { key: item.key }, data: { value: item.value } });
   }
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.settings);
   await auditLog({
     source: "admin",
     action: "settings_update",

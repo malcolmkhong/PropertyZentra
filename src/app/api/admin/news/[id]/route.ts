@@ -1,8 +1,15 @@
+/**
+ * [INPUT]: depends on admin auth, news content services and public cache invalidation
+ * [OUTPUT]: PATCH and DELETE admin news handlers
+ * [POS]: admin news write route; invalidates the public content cache after deletes
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { ContentError, NEWS_EDIT_FIELDS, checkNewsArticleUpdate, checkNewsStatus, setNewsStatus, updateNewsArticle } from "@/lib/services/content";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +50,7 @@ export async function DELETE(_req: NextRequest, ctx: RouteContext) {
     await db.newsArticle.delete({ where: { id } });
 
     await auditLog({ source: "admin", action: "news_delete", message: `News entry deleted: ${existing.title} (${existing.publisher})`, meta: { id, by: user.name } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
 
     return NextResponse.json({ ok: true });
   } catch (e) {

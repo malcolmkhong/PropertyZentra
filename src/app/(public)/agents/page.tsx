@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on cached agent directory loader and filter helpers
+ * [OUTPUT]: agents directory page with filters
+ * [POS]: public agent directory; reads the tagged properties/areas cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -13,6 +19,7 @@ import {
   TrendingUp,
   UsersRound,
 } from "lucide-react";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -29,6 +36,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/agents" },
 };
 
+const getAgentDirectory = cachedPublicQuery(loadAgentDirectory, ["public-agent-directory"], {
+  revalidate: 60,
+  tags: [PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.areas],
+});
+
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
   const params = await searchParams;
   const listingType = searchParamValue(params, "listingType");
@@ -41,7 +53,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     sort: ["listings", "newest"].includes(sort) ? sort : "",
   };
 
-  const { profiles: allProfiles, stats, states } = await loadAgentDirectory();
+  const { profiles: allProfiles, stats, states } = await getAgentDirectory();
   const profiles = filterAgents(allProfiles, query);
 
   const activeFilterCount = [query.q, query.state, query.listingType, query.verified, query.sort].filter(Boolean).length;

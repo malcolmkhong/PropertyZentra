@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached national market statistics and trend chart
+ * [OUTPUT]: MarketSnapshotSection and its fallback
+ * [POS]: homepage market snapshot; reads the tagged market cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Market snapshot" section (server: national stats + trend chart) and its Suspense fallback. */
 import Link from "next/link";
 import { Activity, ArrowRight, BarChart3, Home, Percent } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/layout/section";
@@ -11,12 +18,19 @@ import { formatRM, formatPeriod } from "@/lib/core/format";
 import { MarketTrendChart } from "../market-trend-chart";
 import type { MarketTrendPoint } from "../market-trend-chart";
 
+const getMarketSnapshot = cachedPublicQuery(
+  () =>
+    db.marketStatistic.findMany({
+      where: { scope: "NATIONAL" },
+      orderBy: { period: "desc" },
+      take: 12,
+    }),
+  ["public-home-market"],
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.market] },
+);
+
 export async function MarketSnapshotSection() {
-  const stats = await db.marketStatistic.findMany({
-    where: { scope: "NATIONAL" },
-    orderBy: { period: "desc" },
-    take: 12,
-  });
+  const stats = await getMarketSnapshot();
   const latest = stats[0];
   const trend: MarketTrendPoint[] = [...stats]
     .reverse()

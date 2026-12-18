@@ -20,6 +20,7 @@ import { db } from "@/lib/core/db";
 import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { notifyUser } from "@/lib/notifications/notify";
 import { auditLog } from "@/lib/core/audit";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 export type AgentAction = "approve" | "reject" | "suspend" | "reinstate";
 export type AgentRole = "USER" | "AGENT" | "ADMIN";
@@ -87,6 +88,7 @@ export async function decideAgent(
   }
 
   const verb = { approve: "Approved agent account", reject: "Rejected agent application", suspend: "Suspended agent", reinstate: "Reinstated agent" }[action];
+  if (listingsDeactivated > 0) invalidatePublicCache(PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.areas);
   await auditLog({
     source: "admin",
     action: AUDIT_ACTION[action],
@@ -173,6 +175,7 @@ export async function setUserRole(userId: string, role: AgentRole, actor: Lifecy
     where: { id: userId },
     data: { role, agentStatus, ...(agentStatus !== target.agentStatus && agentStatus === "APPROVED" ? { agentReviewedAt: new Date() } : {}) },
   });
+  if (listingsDeactivated > 0) invalidatePublicCache(PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.areas);
   await notifyUser(userId, "Your account role changed", `An administrator set your account role to ${role}.`, undefined, "ACCOUNT");
   await auditLog({
     source: "admin",

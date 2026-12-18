@@ -1,8 +1,17 @@
+/**
+ * [INPUT]: depends on request-deduped cached blog lookup, areas and related posts
+ * [OUTPUT]: blog detail page and metadata with deferred view counting
+ * [POS]: public blog detail; shares one cached post read between metadata and page
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
+import { cache } from "react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { recordBlogPostView } from "@/lib/services/view-counter";
 import { formatDate, parseList } from "@/lib/core/format";
 import {
@@ -20,13 +29,21 @@ import { extractHeadings, ArticleMarkdown } from "./_components/markdown";
 import { TableOfContents } from "./_components/toc";
 import { ShareButtons } from "./_components/share-buttons";
 
+const getBlogPost = cache(
+  cachedPublicQuery(
+    (slug: string) => db.blogPost.findUnique({ where: { slug } }),
+    ["public-blog-detail"],
+    { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content] },
+  ),
+);
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const post = await db.blogPost.findUnique({ where: { slug } });
+  const post = await getBlogPost(slug);
   if (!post) return { title: "Article not found" };
   const title = post.seoTitle || post.title;
   const description = post.seoDescription || post.excerpt.slice(0, 155);
@@ -48,25 +65,26 @@ export async function generateMetadata({
 
 export default async function BlogDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const post = await db.blogPost.findUnique({ where: { slug } });
+  const post = await getBlogPost(slug);
   if (!post || post.status !== "PUBLISHED") notFound();
 
   // Fire-and-forget view counter (shown to admins only, never on the public site)
-  void recordBlogPostView(post.id);
+  after(() => recordBlogPostView(post.id));
 
   const headings = extractHeadings(post.content);
   const tocItems = headings.filter((heading) => heading.text);
   const references = parseList<{ label: string; url: string }>(post.references);
   const areaSlugs = parseList<string>(post.relatedAreas);
-  const areas = areaSlugs.length
-    ? await db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
-    : [];
-
-  const related = await db.blogPost.findMany({
-    where: { status: "PUBLISHED", category: post.category, id: { not: post.id } },
-    orderBy: [{ publishedAt: "desc" }],
-    take: 3,
-  });
+  const [areas, related] = await Promise.all([
+    areaSlugs.length
+      ? db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
+      : Promise.resolve([]),
+    db.blogPost.findMany({
+      where: { status: "PUBLISHED", category: post.category, id: { not: post.id } },
+      orderBy: [{ publishedAt: "desc" }],
+      take: 3,
+    }),
+  ]);
 
   const showUpdated =
     post.publishedAt && post.updatedAt.getTime() - post.publishedAt.getTime() > 24 * 60 * 60 * 1000;

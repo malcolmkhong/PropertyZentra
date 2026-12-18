@@ -1,35 +1,18 @@
-import { db } from "@/lib/core/db";
-import { resolveMapStyle, type ResolvedMapStyle } from "@/lib/map/map-providers";
+/**
+ * [INPUT]: depends on MapStyleProvider, SiteHeader and SiteFooter
+ * [OUTPUT]: provides the public layout shell with no database work on the render path
+ * [POS]: public route-group boundary; map settings load through the cached /api/map/style endpoint instead of blocking the shell
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { MapStyleProvider } from "@/components/map/map-style-context";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Resolves the admin-selected map provider (Settings → Maps) once per request
- * and supplies it to every MapView rendered on public pages. A database
- * problem must never take the whole site down, so any failure falls back to
- * the default style.
- */
-async function getResolvedMapStyle(): Promise<ResolvedMapStyle | null> {
-  try {
-    const rows = await db.setting.findMany({
-      where: { key: { in: ["mapProvider", "mapProviderApiKey"] } },
-      select: { key: true, value: true },
-    });
-    const value = (key: string) => rows.find((r) => r.key === key)?.value ?? "";
-    return resolveMapStyle(value("mapProvider"), value("mapProviderApiKey"));
-  } catch {
-    return null;
-  }
-}
-
-export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const mapStyle = await getResolvedMapStyle();
-
+export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
-    <MapStyleProvider value={mapStyle}>
+    <MapStyleProvider>
       <div className="flex min-h-screen flex-col">
         <SiteHeader />
         <main className="flex-1">{children}</main>

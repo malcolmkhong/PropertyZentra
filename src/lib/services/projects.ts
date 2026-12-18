@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma Project, audit logging and public cache invalidation
+ * [OUTPUT]: project validation, create, update and moderation services
+ * [POS]: project write service; invalidates the public projects cache after mutations
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * New-development projects — create, edit details and moderate (status / verified), shared by
  * /api/admin/projects(/[id]) and the AI project tools.
  *
@@ -14,6 +20,7 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { ALLOWED_PROJECT_STATUS, ALLOWED_PROJECT_TYPES, ALLOWED_TENURE, CHOICE_SYNONYMS, intOrNull, numberOrNull, textOrNull, uniqueProjectSlug } from "@/lib/property/server/listing-fields";
 import { ServiceError, parseChoice, parseFlag, toStringList } from "./service-utils";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
 export class ProjectError extends ServiceError {}
@@ -115,6 +122,7 @@ export async function createProject(body: Body, actor: ProjectActor) {
     include: PROJECT_INCLUDE,
   });
   await auditLog({ source: "admin", action: "create", message: `Project created by ${actor.name}`, meta: { id: created.id, name: created.name, slug: created.slug, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
   return created;
 }
 
@@ -159,6 +167,7 @@ export async function updateProjectDetails(id: string, body: Body, actor: Projec
   const data = await detailChanges(project, body);
   const updated = await db.project.update({ where: { id }, data, include: PROJECT_INCLUDE });
   await auditLog({ source: "admin", action: "update", message: `Project updated by ${actor.name}`, meta: { id, name: updated.name, fields: Object.keys(data), ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
   return { item: updated, fields: Object.keys(data) };
 }
 
@@ -179,5 +188,6 @@ export async function moderateProject(id: string, input: ProjectModeration, acto
   const { project, data } = await checkProjectModeration(id, input);
   const updated = await db.project.update({ where: { id }, data, include: PROJECT_INCLUDE });
   await auditLog({ source: "admin", action: "update", message: `Project moderated by ${actor.name}`, meta: { id, name: updated.name, status: updated.status, verified: updated.verified, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
   return { item: updated, previous: { status: project.status, verified: project.verified } };
 }

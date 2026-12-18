@@ -1,6 +1,13 @@
+/**
+ * [INPUT]: depends on cached paginated blog list query and article components
+ * [OUTPUT]: blog listing page with category and pagination
+ * [POS]: public blog list; reads the tagged content cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { ArrowRight, BookOpen, GraduationCap } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -20,6 +27,34 @@ export const metadata: Metadata = {
 const PAGE_SIZE = 9;
 const ROADMAP_SLUG = "first-time-homebuyer-roadmap-malaysia";
 
+const getBlogList = cachedPublicQuery(
+  async (category: string | undefined, page: number) => {
+    const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
+    const [featured, total] = await Promise.all([
+      category
+        ? Promise.resolve(null)
+        : db.blogPost.findFirst({ where: { status: "PUBLISHED" }, orderBy: [{ publishedAt: "desc" }] }),
+      db.blogPost.count({ where: listWhere }),
+    ]);
+    const showFeatured = Boolean(featured) && !category && page === 1;
+    const gridTotal = featured && !category ? total - 1 : total;
+    const totalPages = Math.max(1, Math.ceil(gridTotal / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const gridItems = await db.blogPost.findMany({
+      where: {
+        ...listWhere,
+        ...(featured && !category ? { id: { not: featured.id } } : {}),
+      },
+      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+      skip: (safePage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    });
+    return { featured, total, showFeatured, gridTotal, totalPages, safePage, gridItems };
+  },
+  ["public-blog-list"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.content] },
+);
+
 export default async function BlogPage({
   searchParams,
 }: {
@@ -30,30 +65,7 @@ export default async function BlogPage({
   const category = BLOG_CATEGORIES.includes(rawCategory as string) ? rawCategory : undefined;
   const page = Math.max(1, Number.parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1);
 
-  const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
-
-  const [featured, total] = await Promise.all([
-    category
-      ? Promise.resolve(null)
-      : db.blogPost.findFirst({ where: { status: "PUBLISHED" }, orderBy: [{ publishedAt: "desc" }] }),
-    db.blogPost.count({ where: listWhere }),
-  ]);
-
-  // The featured article sits outside the paginated grid on the unfiltered view.
-  const showFeatured = Boolean(featured) && !category && page === 1;
-  const gridTotal = featured && !category ? total - 1 : total;
-  const totalPages = Math.max(1, Math.ceil(gridTotal / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-
-  const gridItems = await db.blogPost.findMany({
-    where: {
-      ...listWhere,
-      ...(featured && !category ? { id: { not: featured.id } } : {}),
-    },
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-    skip: (safePage - 1) * PAGE_SIZE,
-    take: PAGE_SIZE,
-  });
+  const { featured, total, showFeatured, gridTotal, totalPages, safePage, gridItems } = await getBlogList(category, page);
 
   return (
     <>

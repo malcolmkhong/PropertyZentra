@@ -1,99 +1,171 @@
 # Testing & Verification
 
-Manual-but-rigorous verification was performed (no automated test suites ship with this
-repository per project policy). Repeat these checks after any change.
+## Purpose
 
-## Automated static checks
+Testing produces trustworthy evidence that required behaviour works. A passing test proves only
+what that test actually executed. Passing isolated logic, mocked transport, or a component in
+isolation does not prove that a feature works end to end.
 
-```bash
-bun run lint          # eslint — 0 problems
-bunx tsc --noEmit     # TypeScript — 0 errors
-```
+Optimise for evidence quality, not test count or coverage percentage.
 
-## Database checks
+## Core standards
 
-```bash
-bun run db:push                     # schema in sync
-bun prisma/seed.ts --yes                  # reseeds; prints per-table counts
-```
+### 1. User-side correctness
+The verification target is observable behaviour from the user's or external caller's perspective:
+a user action or API call through the real application path to the expected visible result,
+database state, response, or error.
 
-Expected seed: 5 users · 16 areas · 20 projects · 54 properties · 176 transactions ·
-324 market stats · 12 blog posts · 13 news · 10 banks · 13 products · 11 agents ·
-12 sources · 8 workflows · approvals ≥ 10 · 28+ logs.
+- User-flow tests start with the real entry point and follow the real auth, route, service, data
+  and storage path.
+- Isolated tests never substitute for feature verification when the real path is testable.
+- If a feature has a UI entry point, its primary verification must exercise that UI path.
 
-## Route smoke test (all must return 200)
+### 2. Complete verification
+Cover the behaviour that matters for the change:
 
-```
-/  /properties  /areas  /projects  /market-intelligence  /home-loan  /banking
-/investment  /news  /blog  /about-us  /contact-us  /compare  /login  /register
-/sitemap.xml  /robots.txt
-/areas/klcc  /areas/mont-kiara  /projects/setia-sky-residences  /blog/subsale-vs-new-launch-2025
-/news/bnm-holds-opr-2-75-nov-2025  /property/<slug>
-/account /admin → 307 when unauthenticated (guard check)
-```
+- relevant business logic and edge cases
+- integration across components, routes, services and database
+- data operations and migration behaviour
+- error handling and recovery
+- authentication, authorization and security boundaries
+- user workflows and visible outcomes
 
-## Golden paths verified in a real browser (agent-browser E2E)
+Trace the user/system path and list failure modes before choosing tests. Do not omit important
+verification because individual pieces look correct.
 
-1. **Homepage** — hero renders with real photography; search bar routes to `/properties?…`.
-2. **Discovery** — filters update the URL and results (e.g. `area=mont-kiara&type=CONDOMINIUM`
-   → 5 results + removable chips); grid/list toggle; sort; pagination.
-3. **Property detail** — gallery + lightbox, agent card (call/WhatsApp/viewing dialog →
-   `/api/inquiries`), 3D building viewer (floor select, rotate), grey-and-white vector map
-   with amenity markers + legend, price intelligence (history + psf vs area median + area
-   transactions), mortgage estimate recalculates.
-4. **Compare** — `?ids=` boots 3-way comparison with BEST-value highlighting; picker search
-   works; "3 max" enforced.
-5. **Areas/Projects** — vector map renders tiles + markers; amenities accordion; trend
-   charts; 3D visualiser on project pages.
-6. **Market intelligence** — KPIs, national/state/area/type analytics, transaction table,
-   **CSV download** produces a real file.
-7. **Home loan** — BNM OPR/SBR card from `RateRecord`; amortisation math checked numerically
-   (RM850k @10% dp, 4%, 35y → RM3,387/mo, RM657,635 interest); DSR/stamp-duty calculators.
-8. **Banking** — filter chips, sort, compare checkboxes → sticky compare panel; "Official
-   bank page" external links.
-9. **Investment** — all four calculators compute (gross/net yield, cash flow, appreciation,
-   buy-vs-rent crossover).
-10. **Auth** — register → auto sign-in → `/account`; login as each role; admin lands on
-    `/admin`; wrong password shows inline error.
-11. **Account** — saved properties (with seeded items), saved searches (run → prefilled
-    /properties URL), alerts (toggle/delete/create with target validation).
-12. **Admin CRUD** — properties/projects/areas/transactions/market-data create/edit/delete
-    with validation + 409-on-protected-delete.
-13. **AI pipeline (real execution)** — admin clicks "Run" on *Malaysian Property News
-    Research* → web search + LLM draft + fact-check → run marked SUCCESS with items; approval
-    center shows the new entries; approving a NEWS approval publishes it; the article
-    immediately appears on the public `/news` page. Scheduler independently executed
-    scheduled workflows (Blog Research & Draft) without manual triggers.
-14. **RBAC** — USER session blocked from `/admin/*` (redirect), admin-only APIs return 403.
-15. **Mobile** — 390px viewport: hamburger drawer, stacked hero/search, single-column cards,
-    Filters sheet.
-16. **Console** — zero page errors / console errors on every route after fixes (verified via
-    `agent-browser errors` + `console`).
+### 3. Purpose-driven testing
+Every test states the observable behaviour or critical contract it protects. Test only when the
+result gives meaningful evidence about correctness, reliability, performance, security, or
+usability.
 
-## Financial formula spot checks
+Avoid duplicates, artificial coverage targets, and unnecessary test layers. Remove tests once
+they stop providing ongoing value.
 
-- Instalment `M = P·i/(1−(1+i)^−n)` — verified against reference values.
-- MOT stamp duty tiers (1/2/3/4%) — RM650k → RM13,500; RM1.5m → RM44,000.
-- DSR — (commitments + instalment) / gross income with 70% cap messaging.
-- Gross/net yield with vacancy weeks; FV = P(1+g)^n.
+### 4. Behavioural accuracy
+Verify actual execution outcomes against expected behaviour. Use real dependencies when their
+behaviour is part of what is being verified: real app server, real Better Auth session, real
+database, real storage.
 
-## Follow-up build (security, RBAC viewer, leads, notification prefs)
+Mock only an external boundary that is not the subject of the test (for example a third-party
+transport or provider endpoint). Mocked evidence is partial evidence and must be labelled as such.
+A successful intermediate step is not proof of the final outcome.
 
-Verified 30 Nov (dev runtime + production build):
+### 5. Risk-based depth
+Verification depth follows complexity, impact, dependencies, and failure risk. Do not use a fixed
+test quantity or identical process for every change.
 
-- **Account-block auditing** — Better Auth `session.create.before` writes `signin.blocked` WARN entries
-  for suspended accounts; confirmed via real failed Better Auth attempts.
-- **Admin → Logs → Security view** — stat cards (failed 24h, blocked 24h, non-active accounts, last
-  auth event) + filtered event table (`source=auth`, `action=signin.*` prefix filter added to the API).
-- **Admin → Permissions** — read-only matrix page renders all 37 permissions × 3 roles from
-  `ROLE_PERMISSION_MATRIX`; nav entry under System.
-- **Agent leads pipeline** — `/agent/leads` CRUD verified in browser (create dialog, quick status
-  change, tab counts, 5 seeded leads). API ownership: cross-agent GET/PATCH → 403, anon → 401;
-  `lead.create` / `lead.status` / `lead.delete` audit-logged.
-- **Granular notification preferences** — 4 category toggles in ProfileForm, persisted via
-  `PATCH /api/account`; enforced centrally in `notify.ts` (SYSTEM always delivered).
-- **Sitemap/robots origin** — request-origin fallback when `NEXT_PUBLIC_APP_URL` is unset
-  (verified `/sitemap.xml` renders with request host; production domain picked up automatically).
-- **Seed hardening** — wipe order now includes `notification`, `appointment`, `inquiryMessage`,
-  `lead` (fixed latent FK failures once those tables have rows); 5 demo leads seeded for the demo agent.
-- `bun run lint`, `tsc --noEmit` and `bun run build` (standalone) all pass.
+| Risk level | Examples | Minimum evidence |
+| --- | --- | --- |
+| High | auth, payments, migrations, security boundaries, data loss, AI write actions, cache invalidation, cross-user access | Real user-flow or real-route integration covering success, failure, permissions and boundary cases; inspect resulting data/state |
+| Medium | new endpoint, admin page, workflow, search/filtering, background job | Real integration/user-flow for the main path plus relevant error and edge cases |
+| Low | copy change, styling-only adjustment, static config, small isolated helper with no integration impact | Static checks plus targeted check when behavior is not obvious |
+
+Simple, low-risk changes stay lightweight. Critical functionality gets strong evidence.
+
+### 6. Evidence integrity
+Every verification report distinguishes:
+
+- **Verified:** executed test or check directly proves the claim.
+- **Partially verified:** covered some layers; state exactly what was not covered (for example
+  mocked external service, no UI interaction, not run under production build).
+- **Not verified:** not executed, or prerequisites missing.
+
+Report failures, skipped tests, missing prerequisites, and execution limitations accurately.
+Never claim complete verification from partial evidence.
+
+**No silent skips.** Any test included in a command must fail loudly when a required prerequisite
+is missing; do not use skip mechanisms to turn missing prerequisites into passing runs. A test
+intentionally excluded from a command is not run and must be reported as not verified. Missing
+prerequisites and skipped tests cannot produce a green result.
+
+### 7. Maintainability and lifecycle
+Temporary tests are removed after the task. Long-term tests remain only when they protect
+meaningful behaviour or critical contracts with ongoing value.
+
+Tests must be deterministic, self-contained, create unique data, clean up rows/objects they
+create, and avoid relying on an externally started server or stale external workspace data.
+Test infrastructure stays small and shared.
+
+## Verification layers
+
+Keep verification responsibilities separate. Do not force every check into one category and do
+not misrepresent a lower layer as proof of a higher one.
+
+| Layer | Location / command | Entry point and real dependencies | Proves | Does not prove |
+| --- | --- | --- | --- | --- |
+| User-flow | `tests/flows/` · `bun run test:flow` | Real local Next server, real Better Auth sessions, real DB; rendered UI interactions where a UI entry point exists, or real route calls for API-only flows | User action reaches expected visible result, response, DB state, or error through the real app path | Long-term production operations or post-deploy behavior |
+| Integration | `tests/integration/` · `bun run test:integration` | Real local Next server or real services, real DB/storage; external transport may be mocked only when explicitly documented | Critical non-UI paths: cron authentication, job transitions, encrypted storage, media delivery, provider runtime wiring, deployment health/auth endpoints | UI interactions unless explicitly rendered |
+| Component / contract | `tests/calendar/`, `tests/genui/`, `tests/map/`, `tests/phase0/`, `tests/refactor/` · `bun run test:components` | Rendered components in happy-dom/server markup, pure protocol/contract checks, map cache/DB integration cases | Critical user-visible rendering, AI protocol/security contracts, pure calculations and map domain behavior | Full feature correctness across the real app path |
+| Static checks | `bun run lint`, `bunx tsc --noEmit`, production build validation | Real repository toolchain | Syntax, types, buildability, dependency and deployment compatibility | Runtime behavior |
+
+**Flow suite note:** `tests/flows/` contains both rendered UI flows and API-entry flows. API-entry
+flows are valid user-facing route verification; they are not browser UI E2E coverage. When a
+feature changes UI behavior, require a rendered UI flow, not only API calls.
+
+## Commands and prerequisites
+
+### `bun run test:flow` (alias: `bun run test`)
+- Runs every `.flow.test.ts(x)` under `tests/flows/` through
+  `tests/support/run-local-flows.ts`.
+- Starts one deterministic LPEPH BIS fixture and one real local Next dev server.
+- Injects `LOCAL_APP_URL`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `LPEPH_BIS_BASE_URL`.
+- Each test file runs in its own Bun process.
+- Requires local database/runtime env from `.env` / `.env.local`.
+- Test files must not start their own server or depend on a fixed port or manually started server.
+
+### `bun run test:integration`
+- Runs all critical integration files via the same shared runner:
+  - `tests/integration/ai/custom-provider-runtime.integration.test.ts`
+  - `tests/integration/deployment/release-pipeline.integration.test.ts`
+  - `tests/integration/jobs/job-registry.integration.test.ts`
+  - `tests/integration/storage/r2-archive-retention.integration.test.ts`
+  - `tests/integration/storage/r2-archive.integration.test.ts`
+  - `tests/integration/storage/r2-media.integration.test.ts`
+- Requires local DB and credentials:
+  - `CRON_SECRET` for job-registry tests
+  - R2 credentials and `PROVIDER_KEY_ENCRYPTION_SECRET` for storage/media tests
+- Missing credentials throw a clear error; tests do not skip silently.
+- Never runs in GitHub CI.
+
+### `bun run test:components`
+- Runs `bun test --timeout 30000 --max-concurrency=1` over `tests/calendar`, `tests/genui`,
+  `tests/map`, `tests/phase0`, `tests/refactor`.
+- Some map tests touch the local database; they require local DB env.
+- These are retained component/contract/domain tests, not the primary feature pass gate.
+
+### Static and CI checks
+`bun run lint`, `bunx tsc --noEmit`, and
+`env -u DATABASE_URL -u DIRECT_URL bun scripts/build-production.ts` must pass locally.
+
+GitHub CI runs lightweight checks only:
+
+- frozen Bun install
+- typecheck
+- lint
+- standalone production build validation without database credentials
+- dependency security audit gate
+- deployment compatibility validation
+
+CI uses no production database, R2, auth credentials, or workflow tests. Local verification is
+the primary pass gate before pushing; targeted local checks run before every push.
+
+## Verification reporting
+
+When reporting results, use:
+
+- **Verified:** exact commands/tests run and their outcome.
+- **Partially verified:** what was checked and what remains unchecked.
+- **Not verified:** missing prerequisites, untested layers, or post-deploy checks.
+
+Include failures and skipped tests explicitly. Do not claim a full suite or production
+verification from targeted checks.
+
+## Post-push and release rules
+
+- Do not verify tracked files after changes.
+- Do not check push results, CI runs, or deployment status after pushing unless the owner asks
+  for final verification.
+- A human handles post-deploy verification and reports issues back to the AI.
+
+Historical manual browser checklists are not current policy and live in git history; browser
+automation, Playwright, and screenshots remain prohibited.

@@ -10,8 +10,9 @@ progress reaches the screen.
 
 | File | Responsibility |
 |---|---|
-| `ai-dock.tsx` | Single mount in the root layout: picks the page's assistant (`assistantForPath`), loads its capabilities (none = hidden: guest, not eligible, assistant off) and mounts a fresh `assistant-dock` per assistant + user. |
-| `assistant-dock.tsx` | One assistant's window: floating, draggable, resizable on desktop; a 92 dvh bottom sheet (vaul) below 640 px. The launcher button sits above fixed bottom bars (`--dock-bottom-offset`, below). |
+| `ai-dock-loader.tsx` | Root-layout mount: picks the page's assistant (`assistantForPath`), renders the small launcher, and dynamically imports `ai-dock.tsx` only on first open or `?aiChat=<sessionId>`; keeps chat chunks out of public initial JS. See `docs/PERFORMANCE.md`. |
+| `ai-dock.tsx` | Loaded by `ai-dock-loader.tsx`: loads the assistant's capabilities (none = hidden: guest, not eligible, assistant off) and mounts a fresh `assistant-dock` per assistant + user with `hideLauncher` when the loader owns the launcher. |
+| `assistant-dock.tsx` | One assistant's window: floating, draggable, resizable on desktop; a 92 dvh bottom sheet (vaul) below 640 px. The launcher button sits above fixed bottom bars (`--dock-bottom-offset`, below); hidden when `hideLauncher` is set. |
 | `dock-header.tsx`, `dock-menu.tsx`, `dock-popover.tsx` | Header: name + model selector, context meter, New chat, History, More (language, help, clear this assistant's history), Close. Header panels are a Popover on desktop and a nested Drawer on a phone. |
 | `model-picker.tsx` | Auto (when > 1 model) + the allowed models with label, price per 1K tokens and ≈ per question; for a user who pays nothing here (exempt role, credits off) only ≈ tokens per question and "Free for you". |
 | `usage-meter.tsx`, `chat-usage.ts` | Context meter: chat credits (paying users) or tokens (free use — admins and agents), details popover with "Free today: X of N messages left" for members with a daily free allowance, 402 balance warning with Top up. |

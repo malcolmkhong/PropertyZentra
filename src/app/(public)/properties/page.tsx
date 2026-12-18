@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached filter areas and property search query
+ * [OUTPUT]: property search page with filter panel and suspended results
+ * [POS]: public listing search; reads the tagged areas/properties cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SearchX } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination, PageSizeSelect } from "@/components/shared/pagination";
@@ -25,16 +32,28 @@ export const metadata: Metadata = {
   alternates: { canonical: "/properties" },
 };
 
+const getFilterAreas = cachedPublicQuery(
+  () =>
+    db.area.findMany({
+      orderBy: { name: "asc" },
+      select: { slug: true, name: true, state: true },
+    }),
+  ["public-property-filter-areas"],
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.areas] },
+);
+
+const queryPublicProperties = cachedPublicQuery(queryProperties, ["public-property-search"], {
+  revalidate: 30,
+  tags: [PUBLIC_CACHE_TAGS.properties],
+});
+
 export default async function PropertiesPage({ searchParams }: { searchParams: Promise<RawSearchParams> }) {
   const rawParams = await searchParams;
   const filters = parsePropertyFilters(rawParams);
   const plainParams = toPlainParams(rawParams);
   const view = plainParams.view === "list" ? "list" : "grid";
 
-  const areas: AreaOption[] = await db.area.findMany({
-    orderBy: { name: "asc" },
-    select: { slug: true, name: true, state: true },
-  });
+  const areas: AreaOption[] = await getFilterAreas();
   const states = Array.from(new Set(areas.map((area) => area.state))).sort();
 
   const activeFilterCount = FILTER_KEYS.filter((key) => Boolean(plainParams[key])).length;
@@ -82,7 +101,7 @@ async function Results({
   areas: AreaOption[];
   view: "grid" | "list";
 }) {
-  const { items, total, page, pageSize } = await queryProperties(filters);
+  const { items, total, page, pageSize } = await queryPublicProperties(filters);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (

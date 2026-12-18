@@ -7,7 +7,6 @@ import { db } from "@/lib/core/db";
 import { anonymousFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
 
 const CRON_SECRET_VALUE = (process.env.CRON_SECRET ?? "").trim();
-const cronAuth = test.skipIf(!CRON_SECRET_VALUE);
 const JOB_KEY = `WORKFLOW_UNKNOWN_${Date.now()}`;
 const SCOPE = `workflow-${JOB_KEY}`;
 
@@ -15,6 +14,7 @@ let server: LocalApp;
 let jobId = "";
 
 beforeAll(async () => {
+  if (!CRON_SECRET_VALUE) throw new Error("CRON_SECRET is required for job-registry integration tests");
   server = await connectLocalApp();
   const created = await db.aiJobLedger.create({
     data: {
@@ -46,7 +46,7 @@ describe("cron job runner", () => {
     expect(response.status).toBe(401);
   });
 
-  cronAuth("an authenticated tick dead-letters an unapproved job key", async () => {
+  test("an authenticated tick dead-letters an unapproved job key", async () => {
     const response = await fetch(`${server.origin}/api/jobs/tick`, {
       method: "POST",
       headers: { Authorization: `Bearer ${CRON_SECRET_VALUE}` },
@@ -62,7 +62,7 @@ describe("cron job runner", () => {
     expect(row?.error).toContain("No approved handler");
   });
 
-  cronAuth("a second tick does not rerun the dead-lettered job", async () => {
+  test("a second tick does not rerun the dead-lettered job", async () => {
     const before = await db.aiJobLedger.findUnique({ where: { id: jobId } });
     const response = await fetch(`${server.origin}/api/jobs/tick`, {
       method: "POST",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on real Better Auth endpoints, Prisma DB and LOCAL_APP_URL
- * [OUTPUT]: provides app origin, real session cookies and app-fetch routing helpers
+ * [OUTPUT]: provides app origin, shared or signed-in session cookies, per-file client IP and app-fetch routing helpers
  * [POS]: local test support; connects test files to the one server started by run-local-flows
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -12,7 +12,8 @@ export type LocalApp = {
 const TEST_EMAIL = "workflow-test@gmail.com";
 const TEST_PASSWORD = "WorkflowTest2026!";
 
-const TEST_CLIENT_IP = `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
+const TEST_CLIENT_IP =
+  (process.env.LOCAL_TEST_CLIENT_IP ?? "").trim() || `198.51.100.${Math.floor(Math.random() * 200) + 1}`;
 
 export function testClientIp(): string {
   return TEST_CLIENT_IP;
@@ -88,6 +89,8 @@ export async function signInWithPassword(email: string, password: string): Promi
 }
 
 export async function connectLocalApp(): Promise<LocalApp> {
+  const sharedCookie = (process.env.LOCAL_TEST_COOKIE ?? "").trim();
+  if (sharedCookie) return { origin: appOrigin(), cookie: sharedCookie };
   await ensureTestUser();
   return { origin: appOrigin(), cookie: await signInWithPassword(TEST_EMAIL, TEST_PASSWORD) };
 }

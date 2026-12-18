@@ -1,8 +1,15 @@
+/**
+ * [INPUT]: depends on cached public project query and project card helpers
+ * [OUTPUT]: FeaturedProjectsSection and its fallback
+ * [POS]: homepage project section; reads the tagged projects cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Featured projects" section (server), its project card and Suspense fallback. */
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Box, Building2, MapPin } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,13 +18,20 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { formatPsfShort, parseList } from "@/lib/core/format";
 import type { ProjectWithArea } from "./home-types";
 
+const getFeaturedProjects = cachedPublicQuery(
+  () =>
+    db.project.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: [{ verified: "desc" }, { name: "asc" }],
+      take: 4,
+      include: { area: { select: { name: true, slug: true } } },
+    }),
+  ["public-home-projects"],
+  { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.projects] },
+);
+
 export async function FeaturedProjectsSection() {
-  const projects = await db.project.findMany({
-    where: { status: "ACTIVE" },
-    orderBy: [{ verified: "desc" }, { name: "asc" }],
-    take: 4,
-    include: { area: { select: { name: true, slug: true } } },
-  });
+  const projects = await getFeaturedProjects();
 
   return (
     <Section

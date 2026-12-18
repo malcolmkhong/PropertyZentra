@@ -1,8 +1,15 @@
+/**
+ * [INPUT]: depends on admin auth, transaction list/create and public cache invalidation
+ * [OUTPUT]: GET and POST admin transaction handlers
+ * [POS]: admin transaction route; invalidates the public market cache after creates
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { errorMessage } from "@/lib/core/api-client";
 import { readPagination } from "@/lib/core/pagination";
 import { malaysiaDayRange } from "@/lib/core/format";
@@ -119,6 +126,7 @@ export async function POST(req: NextRequest) {
     });
 
     await auditLog({ source: "admin", action: "create", message: `Transaction created by ${user.name}`, meta: { id: created.id, date: created.date.toISOString(), price: created.price } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.market);
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

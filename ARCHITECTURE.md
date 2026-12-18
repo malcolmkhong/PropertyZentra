@@ -44,6 +44,9 @@
 
 1. **Server components read the DB directly** for SEO-critical pages (listings, areas,
    projects, articles, market pages). `params`/`searchParams` are awaited (Next 16).
+   Public routes stay dynamic but read through `src/lib/core/public-cache.ts` tagged caches
+   (`cachedPublicQuery`) with `after()` for view counters, and root layouts use route-group
+   `loading.tsx` boundaries; see `docs/PERFORMANCE.md`.
 2. **Client interactions use API routes** (`/api/**`) — filters that mutate URL state use
    SSR round-trips; saves/alerts/inquiries/admin CRUD use JSON endpoints.
 3. **AI output is approval-gated.** Copilots write `PENDING` records + `Approval` rows;
@@ -102,7 +105,12 @@
   `src/lib/ai/tools/gate.ts`. Credit prices: `src/lib/credits.ts` + `src/lib/ai/providers/credit-pricing.ts`.
   See `docs/AI-ASSISTANTS.md` and `.claude/CLAUDE.md`.
 - `src/components/chat/` — AI assistant dock on the prompt-kit kit (one root mount, one window per
-  assistant); streamed progress, thinking process, cards and kit wiring audit in `docs/AI-CHAT-UI.md`.
+  assistant). `ai-dock-loader.tsx` is the root-layout mount: it renders the launcher and lazily
+  imports `ai-dock.tsx` on first open so chat chunks stay out of public initial JS. Streamed
+  progress, thinking process, cards and kit wiring audit in `docs/AI-CHAT-UI.md`.
+- `src/lib/core/public-cache.ts` — public read cache boundary: encodes `Date` values into
+  `unstable_cache`, exposes tagged invalidation (`PUBLIC_CACHE_TAGS`) used by write services;
+  details and tag writers in `docs/PERFORMANCE.md`.
 - GenUI (`docs/AI-GENUI.md`): `src/lib/genui/` (contract `types.ts`, React-free `registry.ts`,
   pipeline `present.ts`, `ChatBlock` store, interactions, legacy adapter, prompt section) and
   `src/components/genui/` (renderer, lazy `views.ts`, one folder per component under `blocks/<id>/`

@@ -1,16 +1,10 @@
 /**
- * Shared property listing query logic.
- * Used by the GET /api/properties and /api/v1/properties routes, the /properties discovery page
- * (server component) and the new-match notifications (services/search-matches.ts), so filters,
- * sorting and pagination behave identically. The URL params are parsed by the pure
- * parsePropertyFilters in src/lib/property/client/property-filters.ts.
- *
- * NOTE: SQLite + Prisma cannot do case-insensitive `contains`, and `reduced`
- * (originalPrice > price) needs a column-vs-column comparison. At this dataset
- * scale (tens of listings) we fetch the candidate set with structured filters
- * and apply q / reduced / psf sorting in memory — predictable and correct.
+ * [INPUT]: depends on Prisma tagged SQL, the shared property filter contract, and Postgres Property/Area/Project tables
+ * [OUTPUT]: exports PropertyListItem and queryProperties with DB-level filtering, sorting, counting and pagination
+ * [POS]: shared public listing query used by discovery pages and API routes; returns page DTOs without loading every matching row into memory
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import type { PropertyFilters } from "@/lib/property/client/property-filters";
 
@@ -21,107 +15,141 @@ export type PropertyListItem = Prisma.PropertyGetPayload<{
   };
 }> & { psf: number | null };
 
-function sortItems(items: PropertyListItem[], sort: string | undefined) {
-  switch (sort) {
+type PropertyRow = Prisma.PropertyGetPayload<object> & {
+  areaName: string | null;
+  areaSlug: string | null;
+  areaState: string | null;
+  projectName: string | null;
+  projectSlug: string | null;
+  projectFloors: number | null;
+  totalCount?: number;
+};
+
+function likePattern(value: string): string {
+  // Escape LIKE metacharacters so search terms match literally (ESCAPE '!' below).
+  return `%${value.replace(/!/g, "!!").replace(/%/g, "!%").replace(/_/g, "!_")}%`;
+}
+
+function buildWhere(filters: PropertyFilters): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [];
+
+  if (filters.slugs && filters.slugs.length > 0) {
+    conditions.push(Prisma.sql`p.slug IN (${Prisma.join(filters.slugs)})`);
+  } else {
+    const statuses = filters.status && filters.status.length > 0 ? filters.status : ["ACTIVE"];
+    conditions.push(Prisma.sql`p.status IN (${Prisma.join(statuses)})`);
+  }
+
+  if (filters.area) conditions.push(Prisma.sql`a.slug = ${filters.area}`);
+  if (filters.state) conditions.push(Prisma.sql`a.state = ${filters.state}`);
+  if (filters.agent) conditions.push(Prisma.sql`p."agentId" = ${filters.agent}`);
+  if (filters.type) conditions.push(Prisma.sql`p."propertyType" = ${filters.type}`);
+  if (filters.listingType) conditions.push(Prisma.sql`p."listingType" = ${filters.listingType}`);
+  if (filters.featured) conditions.push(Prisma.sql`p.featured = true`);
+  if (filters.minPrice != null) conditions.push(Prisma.sql`p.price >= ${filters.minPrice}`);
+  if (filters.maxPrice != null) conditions.push(Prisma.sql`p.price <= ${filters.maxPrice}`);
+  if (filters.beds != null && filters.beds > 0) conditions.push(Prisma.sql`p.bedrooms >= ${Math.floor(filters.beds)}`);
+  if (filters.baths != null && filters.baths > 0) conditions.push(Prisma.sql`p.bathrooms >= ${Math.floor(filters.baths)}`);
+  if (filters.parking != null && filters.parking > 0) conditions.push(Prisma.sql`p."carParks" >= ${Math.floor(filters.parking)}`);
+  if (filters.tenure) conditions.push(Prisma.sql`p.tenure = ${filters.tenure}`);
+  if (filters.furnish) conditions.push(Prisma.sql`p.furnish = ${filters.furnish}`);
+  if (filters.condition) conditions.push(Prisma.sql`p.condition = ${filters.condition}`);
+  if (filters.minBuiltUp != null) conditions.push(Prisma.sql`p."builtUp" >= ${filters.minBuiltUp}`);
+  if (filters.maxBuiltUp != null) conditions.push(Prisma.sql`p."builtUp" <= ${filters.maxBuiltUp}`);
+  if (filters.q) {
+    const pattern = likePattern(filters.q);
+    conditions.push(
+      Prisma.sql`(p.title ILIKE ${pattern} ESCAPE '!' OR p.address ILIKE ${pattern} ESCAPE '!' OR COALESCE(p.city, '') ILIKE ${pattern} ESCAPE '!' OR COALESCE(a.name, '') ILIKE ${pattern} ESCAPE '!')`,
+    );
+  }
+  if (filters.reduced) conditions.push(Prisma.sql`p."originalPrice" IS NOT NULL AND p."originalPrice" > p.price`);
+
+  return conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
+}
+
+function buildOrder(filters: PropertyFilters): Prisma.Sql {
+  if (filters.slugs && filters.slugs.length > 0) {
+    const cases = filters.slugs.map((slug, index) => Prisma.sql`WHEN ${slug} THEN ${index}`);
+    return Prisma.sql`ORDER BY CASE p.slug ${Prisma.join(cases, " ")} ELSE 99 END ASC, p."postedAt" DESC`;
+  }
+  switch (filters.sort) {
     case "price_asc":
-      items.sort((a, b) => a.price - b.price);
-      break;
+      return Prisma.sql`ORDER BY p.price ASC, p."postedAt" DESC`;
     case "price_desc":
-      items.sort((a, b) => b.price - a.price);
-      break;
+      return Prisma.sql`ORDER BY p.price DESC, p."postedAt" DESC`;
     case "psf_asc":
-      items.sort((a, b) => (a.psf ?? Number.POSITIVE_INFINITY) - (b.psf ?? Number.POSITIVE_INFINITY));
-      break;
+      return Prisma.sql`ORDER BY (p.price / NULLIF(p."builtUp", 0)) ASC NULLS LAST, p."postedAt" DESC`;
     case "psf_desc":
-      items.sort((a, b) => (b.psf ?? Number.NEGATIVE_INFINITY) - (a.psf ?? Number.NEGATIVE_INFINITY));
-      break;
+      return Prisma.sql`ORDER BY (p.price / NULLIF(p."builtUp", 0)) DESC NULLS LAST, p."postedAt" DESC`;
     case "size_desc":
-      items.sort((a, b) => b.builtUp - a.builtUp);
-      break;
+      return Prisma.sql`ORDER BY p."builtUp" DESC, p."postedAt" DESC`;
     default:
-      items.sort((a, b) => new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime());
+      return Prisma.sql`ORDER BY p."postedAt" DESC`;
   }
 }
 
+const FROM_SQL = Prisma.sql`
+  FROM "Property" p
+  LEFT JOIN "Area" a ON p."areaId" = a.id
+  LEFT JOIN "Project" pr ON p."projectId" = pr.id
+`;
+
+function toListItem(row: PropertyRow): PropertyListItem {
+  const {
+    areaName,
+    areaSlug,
+    areaState,
+    projectName,
+    projectSlug,
+    projectFloors,
+    totalCount: _totalCount,
+    ...property
+  } = row;
+  const psf = property.builtUp > 0 ? Math.round(property.price / property.builtUp) : null;
+  return {
+    ...property,
+    psf,
+    area: areaName != null && areaSlug != null && areaState != null ? { name: areaName, slug: areaSlug, state: areaState } : null,
+    project: projectName != null && projectSlug != null ? { name: projectName, slug: projectSlug, floors: projectFloors } : null,
+  };
+}
+
+async function fetchPage(filters: PropertyFilters, start: number): Promise<PropertyRow[]> {
+  return db.$queryRaw<PropertyRow[]>`
+    SELECT p.*, a.name AS "areaName", a.slug AS "areaSlug", a.state AS "areaState",
+           pr.name AS "projectName", pr.slug AS "projectSlug", pr.floors AS "projectFloors",
+           COUNT(*) OVER()::int AS "totalCount"
+    ${FROM_SQL}
+    ${buildWhere(filters)}
+    ${buildOrder(filters)}
+    LIMIT ${filters.pageSize} OFFSET ${start}
+  `;
+}
+
 export async function queryProperties(
-  filters: PropertyFilters
+  filters: PropertyFilters,
 ): Promise<{ items: PropertyListItem[]; total: number; page: number; pageSize: number }> {
-  const where: Prisma.PropertyWhereInput = {};
+  const start = (filters.page - 1) * filters.pageSize;
+  let rows = await fetchPage(filters, start);
 
-  // Compare fetches by slug: allow any status. Normal browsing: ACTIVE only,
-  // or an explicit status list via the `status` param.
-  if (filters.slugs && filters.slugs.length > 0) {
-    where.slug = { in: filters.slugs };
-  } else {
-    where.status = filters.status && filters.status.length > 0 ? { in: filters.status } : "ACTIVE";
+  // Normal path: window count rides along with the page rows in one round trip.
+  if (rows.length > 0) {
+    const total = rows[0].totalCount ?? rows.length;
+    return { items: rows.map(toListItem), total, page: filters.page, pageSize: filters.pageSize };
   }
 
-  const areaWhere: Prisma.AreaWhereInput = {};
-  if (filters.area) areaWhere.slug = filters.area;
-  if (filters.state) areaWhere.state = filters.state;
-  if (Object.keys(areaWhere).length > 0) where.area = areaWhere;
-
-  // Deep-link from the agent directory (/agents → "View listings")
-  if (filters.agent) where.agentId = filters.agent;
-
-  if (filters.type) where.propertyType = filters.type;
-  if (filters.listingType) where.listingType = filters.listingType;
-  if (filters.featured) where.featured = true;
-  if (filters.minPrice != null || filters.maxPrice != null) {
-    where.price = {
-      ...(filters.minPrice != null ? { gte: filters.minPrice } : {}),
-      ...(filters.maxPrice != null ? { lte: filters.maxPrice } : {}),
-    };
-  }
-  if (filters.beds != null && filters.beds > 0) where.bedrooms = { gte: Math.floor(filters.beds) };
-  if (filters.baths != null && filters.baths > 0) where.bathrooms = { gte: Math.floor(filters.baths) };
-  if (filters.parking != null && filters.parking > 0) where.carParks = { gte: Math.floor(filters.parking) };
-  if (filters.tenure) where.tenure = filters.tenure;
-  if (filters.furnish) where.furnish = filters.furnish;
-  if (filters.condition) where.condition = filters.condition;
-  if (filters.minBuiltUp != null || filters.maxBuiltUp != null) {
-    where.builtUp = {
-      ...(filters.minBuiltUp != null ? { gte: filters.minBuiltUp } : {}),
-      ...(filters.maxBuiltUp != null ? { lte: filters.maxBuiltUp } : {}),
-    };
-  }
-
-  const rows = (await db.property.findMany({
-    where,
-    include: {
-      area: { select: { name: true, slug: true, state: true } },
-      project: { select: { name: true, slug: true, floors: true } },
-    },
-  })) as PropertyListItem[];
-
-  // In-memory refinement (case-insensitive q; reduced = column comparison).
-  let items = rows;
-  const searchText = filters.q?.toLowerCase();
-  if (searchText) {
-    items = items.filter(
-      (property) =>
-        property.title.toLowerCase().includes(searchText) ||
-        property.address.toLowerCase().includes(searchText) ||
-        (property.city ?? "").toLowerCase().includes(searchText) ||
-        (property.area?.name ?? "").toLowerCase().includes(searchText)
-    );
-  }
-  if (filters.reduced) {
-    items = items.filter((property) => property.originalPrice != null && property.originalPrice > property.price);
-  }
-
-  for (const property of items) property.psf = property.builtUp > 0 ? Math.round(property.price / property.builtUp) : null;
-
-  sortItems(items, filters.sort);
-  if (filters.slugs && filters.slugs.length > 0) {
-    const slugOrder = new Map(filters.slugs.map((slug, index) => [slug, index]));
-    items.sort((a, b) => (slugOrder.get(a.slug) ?? 99) - (slugOrder.get(b.slug) ?? 99));
-  }
-
-  const total = items.length;
+  // No rows: either no matches or the requested page is past the last page; clamp like the old loader did.
+  const countRows = await db.$queryRaw<{ count: number }[]>`SELECT COUNT(*)::int AS count ${FROM_SQL} ${buildWhere(filters)}`;
+  const total = countRows[0]?.count ?? 0;
   const maxPage = Math.max(1, Math.ceil(total / filters.pageSize));
   const page = Math.min(filters.page, maxPage);
-  const start = (page - 1) * filters.pageSize;
+  if (total === 0) return { items: [], total, page, pageSize: filters.pageSize };
 
-  return { items: items.slice(start, start + filters.pageSize), total, page, pageSize: filters.pageSize };
+  if (page !== filters.page) rows = await fetchPage(filters, (page - 1) * filters.pageSize);
+  return {
+    items: rows.map(toListItem),
+    total,
+    page,
+    pageSize: filters.pageSize,
+  };
 }

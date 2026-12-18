@@ -1,7 +1,15 @@
+/**
+ * [INPUT]: depends on cached property detail lookup from public-cache, view counter after(), and property detail sections
+ * [OUTPUT]: renders one listing detail page with shared metadata/page lookup and deferred view counting
+ * [POS]: public property detail route; metadata and page share one cached request so each navigation performs one property read
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { after } from "next/server";
+import { cache, Suspense } from "react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { recordPropertyView } from "@/lib/services/view-counter";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import type { MapMarker } from "@/components/map/map-view";
@@ -21,12 +29,36 @@ import type { Amenity } from "./_components/property-detail-types";
 
 const LANDED_TYPES = new Set(["TERRACE", "SEMI_DETACHED", "BUNGALOW", "TOWNHOUSE"]);
 
+const getPropertyDetail = cache(
+  cachedPublicQuery(
+    (slug: string) =>
+      db.property.findUnique({
+        where: { slug },
+        include: {
+          area: true,
+          project: true,
+          agent: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              avatar: true,
+              bio: true,
+              agency: true,
+              license: true,
+            },
+          },
+        },
+      }),
+    ["public-property-detail"],
+    { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.properties] },
+  ),
+);
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const property = await db.property.findUnique({
-    where: { slug },
-    include: { area: { select: { name: true, state: true } } },
-  });
+  const property = await getPropertyDetail(slug);
   if (!property) return { title: "Property not found" };
 
   const summary = `${property.bedrooms} bed, ${property.bathrooms} bath, ${formatSqft(property.builtUp)} ${
@@ -49,29 +81,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function PropertyDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
 
-  const property = await db.property.findUnique({
-    where: { slug },
-    include: {
-      area: true,
-      project: true,
-      agent: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          avatar: true,
-          bio: true,
-          agency: true,
-          license: true,
-        },
-      },
-    },
-  });
+  const property = await getPropertyDetail(slug);
   if (!property) notFound();
 
   // View counter for the page render (API route counts its own calls too); admin/agent dashboards only.
-  await recordPropertyView(property.id);
+  after(() => recordPropertyView(property.id));
 
   const images = parseList<string>(property.images);
   const isRent = property.listingType === "RENT";

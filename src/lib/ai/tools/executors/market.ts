@@ -1,5 +1,12 @@
+/**
+ * [INPUT]: depends on Prisma transactions, listing validation and public cache invalidation
+ * [OUTPUT]: market data AI tool executors
+ * [POS]: AI market write path; invalidates the public market cache after transaction writes
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Market data tools — transactions, market statistics and banking. */
 import { db } from "@/lib/core/db";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import type { Prisma } from "@prisma/client";
 import { ALLOWED_PROPERTY_TYPES, ALLOWED_TENURE, CHOICE_SYNONYMS, DEFAULT_MARKET_DATA_SOURCE, MARKET_STAT_SCOPES, intOrNull, isMarketPeriod, numberOrNull, textOrNull } from "@/lib/property/server/listing-fields";
 import { formatRM, malaysiaIsoDate } from "@/lib/core/format";
@@ -112,6 +119,7 @@ export const marketExecutors: ExecutorMap = {
       if (ctx.dryRun) return preflightPassed({ target: { label: "New transaction record" } });
       const created = await db.transaction.create({ data: record });
       await auditAdmin(ctx, "create", `Transaction created by ${ctx.userName} (AI assistant)`, { id: created.id, date: created.date.toISOString(), price: created.price });
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.market);
       return {
         summary: `Transaction recorded: ${created.propertyType} ${formatRM(created.price)} on ${malaysiaIsoDate(created.date)}, ${created.size} sqft (RM ${created.psf.toFixed(0)} psf)${created.isSample ? " — labelled as sample data" : ""}.`,
         data: { kind: "summary", item: { id: created.id, date: malaysiaIsoDate(created.date), price: formatRM(created.price), psf: Math.round(created.psf) } },
@@ -152,6 +160,7 @@ export const marketExecutors: ExecutorMap = {
     if (ctx.dryRun) return preflightPassed({ target: { label: `Transaction ${id}` }, before: tx });
     const updated = await db.transaction.update({ where: { id }, data });
     await auditAdmin(ctx, "update", `Transaction updated by ${ctx.userName} (AI assistant)`, { id, date: updated.date.toISOString(), price: updated.price });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.market);
     return {
       summary: `Transaction ${id} updated (${Object.keys(data).join(", ")}): ${updated.propertyType} ${formatRM(updated.price)} on ${malaysiaIsoDate(updated.date)}, RM ${updated.psf.toFixed(0)} psf.`,
       link: "/admin/transactions",
@@ -183,6 +192,7 @@ export const marketExecutors: ExecutorMap = {
     const created = valid.length > 0 ? await db.$transaction(valid.map((data) => db.transaction.create({ data, select: { id: true } }))) : [];
     if (created.length > 0) {
       await auditAdmin(ctx, "import", `${created.length} transaction(s) imported by ${ctx.userName} (AI assistant)`, { created: created.length, rejected: rejected.length, ids: created.map((c) => c.id) });
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.market);
     }
     return {
       summary: `Imported ${created.length} of ${records.length} transaction record(s).${rejected.length ? ` Rejected ${rejected.length}: ${rejected.map((r) => `#${r.index} ${r.reason}`).join("; ")}.` : ""}`,

@@ -1,6 +1,13 @@
 "use client";
 
 /**
+ * [INPUT]: depends on pathname, client session, assistant routing and AssistantDock
+ * [OUTPUT]: AiDock with optional hidden launcher
+ * [POS]: chat dock bootstrap; loaded lazily by AiDockLoader instead of the root initial bundle
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
+/**
  * The AI dock's single mount (root layout). It picks the assistant of the current page —
  * Console Assistant in /admin, Agent Assistant in /agent, PropertyZentra Assistant everywhere else for
  * signed-in users, none for guests and sign-in pages (`assistantForPath`, DESIGN B3) — and renders
@@ -17,7 +24,7 @@ import type { Capabilities } from "./chat-types";
 import { AssistantDock } from "./assistant-dock";
 import { fetchCapabilities } from "./assistant-api";
 
-export function AiDock() {
+export function AiDock({ hideLauncher = false }: { hideLauncher?: boolean }) {
   const pathname = usePathname() ?? "/";
   const { data: session, status } = useSession();
   const role = session?.user?.role;
@@ -26,11 +33,11 @@ export function AiDock() {
   const hydrated = useHydrated();
 
   if (!hydrated || !assistant) return null;
-  return <AssistantBootstrap key={`${assistant}:${session?.user?.email ?? ""}`} assistant={assistant} />;
+  return <AssistantBootstrap key={`${assistant}:${session?.user?.email ?? ""}`} assistant={assistant} hideLauncher={hideLauncher} />;
 }
 
 /** Loads the assistant's capabilities first: the server has the last word on eligibility and on/off. */
-function AssistantBootstrap({ assistant }: { assistant: AssistantKey }) {
+function AssistantBootstrap({ assistant, hideLauncher }: { assistant: AssistantKey; hideLauncher: boolean }) {
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -39,5 +46,5 @@ function AssistantBootstrap({ assistant }: { assistant: AssistantKey }) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [assistant]);
-  return capabilities ? <AssistantDock assistant={assistant} initialCapabilities={capabilities} /> : null;
+  return capabilities ? <AssistantDock assistant={assistant} initialCapabilities={capabilities} hideLauncher={hideLauncher} /> : null;
 }
