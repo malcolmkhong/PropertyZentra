@@ -1,7 +1,21 @@
 # Testing & Verification
 
-Manual-but-rigorous verification was performed (no automated test suites ship with this
-repository per project policy). Repeat these checks after any change.
+## Current verification policy
+
+- **Local verification** runs real integration and E2E-like user workflows against actual flows: database, storage, authentication, UI interactions, success results, and error handling.
+- **GitHub CI** runs lightweight checks only: frozen Bun install, lint, typecheck, build-only standalone validation, dependency security audit gate, and deployment compatibility validation. CI does not run heavy workflow tests already passed locally.
+- **CI credentials:** CI uses no production database, R2, or authentication credentials. `next build` must pass without `DATABASE_URL`/`DIRECT_URL`; `scripts/build-production.ts` removes database credentials from the build environment.
+- **Required tests:** every new endpoint, admin page, workflow, migration behavior, or auth change must include a real integration or user-flow test before it is marked done.
+- **Local gate:** run the targeted local test suite before pushing; fix failures before pushing.
+- **No fake coverage:** do not write meaningless unit-only tests or isolated function tests when a real user workflow test is possible. Do not treat isolated backend tests as E2E coverage.
+- **Tracker rule:** do not mark a tracker task done until its test exists and passes.
+- **Test lifecycle:** temporary tests must be removed after the task; long-term tests stay only when they provide ongoing value.
+- **Post-push:** do not verify tracked files after changes. Do not check push results, CI runs, or deployment status after pushing unless the owner explicitly asks for final verification. A human handles post-deploy verification and reports issues back to the AI.
+- **Test types:** integration tests verify connected components, APIs, services, and database operations. E2E tests are the primary pass gate: start with actual UI interactions such as button clicks and form submissions, then follow the complete execution pipeline to the final UI result. No browser automation, Playwright, or screenshots.
+
+Run through `bun run test:flow` (one local Next server + fixture, then each flow file in its own process). Test structure and ownership: `tests/CLAUDE.md`.
+
+The sections below record historical manual/browser checks from before the current flow-test policy.
 
 ## Automated static checks
 

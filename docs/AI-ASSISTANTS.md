@@ -251,4 +251,51 @@ gets one nudge; the call does not run. The gate still decides permission, approv
 6. To show its result as a GenUI block, return an additive raw `data` object (summary unchanged) and
    bind it in a component spec (`docs/AI-GENUI.md`, "How to add a component"); without one, a result
    table still shows as `data-table`.
-7. Document it in `docs/AI-TOOL-COVERAGE.md` and `.claude/CLAUDE.md` (tool count).
+7. Document it in `docs/AI-TOOL-COVERAGE.md` (tool count and coverage).
+
+## Copilots (background agents)
+
+Eleven automated workers run on demand or by workflow schedule. Code: `src/lib/automation/`
+(`engine.ts` runs workflows, `copilots/` holds each copilot, `research.ts` holds sources and feeds,
+`scheduler.ts` is the every-minute check). Each copilot can override the model and add standing
+instructions (Admin → Copilots → Configure); an empty model follows the platform model, and extra
+instructions follow the built-in prompt.
+
+Research copilots (news, blog, market) use the provider's live web search when it has one and
+Network access is on (OpenRouter, Anthropic); otherwise they read the Feed URL of the active
+sources in Admin → Sources (Malaysian property feeds such as EdgeProp.my and The Malaysian Reserve
+Property).
+
+### Roster (11)
+
+| Key | Name | Type | Responsibility |
+| --- | --- | --- | --- |
+| `orchestrator` | Orchestrator | ORCHESTRATION | Reviews the queue (approvals, drafts, workflows) and keeps the pipeline warm by delegating when idle. |
+| `property_data` | Property Data Agent | RESEARCH | Portal listing collection. **Compliance mode:** portal access requires a licensed data agreement, so runs log a WARN and perform no crawl. |
+| `news_research` | News Research Agent | RESEARCH | Web-searches Malaysian property news, drafts attributed summary entries (`aiSummary=true`, `status=PENDING`) with original publisher + sourceUrl. Duplicate URLs skipped. |
+| `market_research` | Market Research Agent | RESEARCH | Produces research digests (NAPIC releases, banking rates, weekly) as `MARKET_DATA` approvals — informational, only states what sources state. |
+| `blog_writer` | Blog Writer Agent | CONTENT | Researches a topic, drafts a markdown article with references → `IN_REVIEW` post + approval. |
+| `seo_optimizer` | SEO Agent | CONTENT | Generates SEO title/description for published posts missing metadata (low-risk auto update). |
+| `geo_aeo` | GEO/AEO Agent | CONTENT | Audits published articles for answer-engine readiness (headings, direct answers, citations) and logs scores/advice. |
+| `fact_checker` | Fact-Checking Agent | QUALITY | Reviews `IN_REVIEW` drafts for unsupported claims; appends flags to the matching approval notes. |
+| `content_editor` | Content Editor Agent | QUALITY | Revises drafts for clarity WITHOUT changing facts; bumps `version` and snapshots the prior text to `ArticleVersion`. |
+| `publisher` | Publishing Agent | PUBLISHING | Publishes `APPROVED` posts; honours the `aiAutoPublish` setting for pending news (default OFF — nothing publishes silently). |
+| `monitoring` | Monitoring Agent | MONITORING | Real HTTP reachability checks against research sources; updates `lastCheckedAt/lastSyncAt/status` and raises WARN logs. |
+
+### Execution guarantees
+
+- Every run updates the agent's stats (`runCount`, success/failure, tokensUsed, costUsd, `lastRunAt`, `lastError`) so the admin console shows real accounting.
+- `PAUSED` agents refuse runs; `costLimitUsd` is enforced.
+- Agent output is reviewable: news/blog drafts and digests land in **Admin → Approval Center**; admin approval applies the real state transition (see API.md approvals semantics).
+- Manual runs: `POST /api/admin/copilots/{key}/run` (admin only), or ask the AI assistant ("run the news copilot").
+- The orchestrator's log stream is journalled into `WorkflowRun.logs` (JSON) and visible in run history in the admin UI.
+
+## Engine module map
+
+- `prompts/` — `index.ts`; `core/` universal protocol, tool policy, grouped tool list, honesty, confirmation, refusal, facts, presentation and context rules; `member/`, `agent/`, `admin/` persona, scope, facts and rules. Also house rules, user name, enabled tools, human-only actions with screens, pages the role can open (`page-links.ts`), platform facts, today's date/time in Malaysia, honesty and refusal rules.
+- `chat-history.ts` — latest 10 messages within ~10K characters replayed as an action trace (tool calls, results, cards with CURRENT state, decisions as updates, latest reply blocks as one "UI shown: b1 …" line; reasoning, failures and block props are not replayed).
+- `chat-guards.ts` — claimed change/look-up without a tool call or dangling "I'll look it up…" ending → one re-prompt, then safe answer; refusals and negated clauses are never claims.
+- `chat-language.ts` — reply language per message; unclear message inherits previous language; restated after latest message.
+- `chat-answer.ts` — site links made relative; listings named in the answer.
+- `chat-replies.ts`, `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules, `ui_show`), `chat-blocks.ts` (turn GenUI blocks), `chat-stop.ts` (running turns, Stop), `chat-posts.ts` (platform posts into chat, incl. started-run progress), `chat-assistant.ts` (assistant, eligibility, on/off), `chat-turn.ts` (session, model, billing incl. daily free messages, charge, stored reply).
+- `chat-policy.ts` — valid intent/reason pair before permission gate; `chat-protocol.ts` — tool-call/batch parsing.
