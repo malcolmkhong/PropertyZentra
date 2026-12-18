@@ -21,8 +21,7 @@ Environment ownership:
 | `BETTER_AUTH_API_URL` | no | local, Vercel if custom | Infra API override; default `https://dash.better-auth.com`. |
 | `BETTER_AUTH_KV_URL` | no | local, Vercel if custom | Dash/Sentinel KV lookup override; default `https://kv.better-auth.com`. |
 | `BETTER_AUTH_IDENTIFY_URL` | yes for Sentinel browser identify | local, Vercel Production/Preview | Project-scoped identify ingestion URL from Better Auth dashboard (e.g. `https://kv.better-auth.com/api/v1/projects/<id>`). Layout renders it as the `better-auth-identify-url` meta tag; `sentinelClient` sends browser fingerprint/PoW headers to it. |
-| `AUTH_MODE` | no | local only | Legacy migration selector kept for rollback history. Current code uses Better Auth. |
-| `GOOGLE_CLIENT_ID` | yes | local, Vercel Production/Preview | Google sign-in OAuth client ID. Google is the primary sign-in path; email/password remains a development and recovery fallback. |
+| `GOOGLE_CLIENT_ID` | yes | local, Vercel Production/Preview | Google sign-in OAuth client ID. Google is the primary sign-in path; email/password is optional and uses Better Auth. |
 | `GOOGLE_CLIENT_SECRET` | yes | local, Vercel Production/Preview | Google sign-in OAuth client secret. |
 | `MAP_PROVIDER_API_KEY` | no | local only | Server fallback for TomTom key. Admin setting `mapProviderApiKey` is canonical; the browser never receives either value. |
 | `NEXT_PUBLIC_MAP_PROVIDER` | no | local only (inactive) | Legacy map-provider env key; admin setting `mapProvider` is canonical. |
@@ -38,7 +37,6 @@ Environment ownership:
 | `R2_*` | yes for archive/media | local, Vercel Production/Preview | Cloudflare R2 credentials (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`) for encrypted chat archives and runtime media uploads (admin hero, agent listing photos, AI `media_upload`). Production has all R2 keys; Preview needs a separate bucket/prefix before uploads are enabled there. |
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | local, Vercel Production/Preview | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`aiProviderConfig` and `AiCustomProvider`). Server-only; minimum 16 characters. |
 | `TURNSTILE_*` | no | local reference; Vercel only after wiring | Reserved for future visitor AI verification. Do not remove the credential from secure storage; inactive until verification code ships. |
-| `NEXTAUTH_URL`, `NEXTAUTH_SECRET` | no | local legacy | Legacy NextAuth compatibility; no runtime URL references; remove only after legacy auth cleanup. |
 | `MAP_TEST_BASE_URL`, `MAP_TEST_DATABASE_URL` | no | `.env.local` only | Local external map/chat test overrides; never sync to Vercel. |
 | `VERCEL_TOKEN`, `VERCEL_OIDC_TOKEN` | no | `.env.local` only | Personal Vercel CLI/REST tokens; never commit or sync to Vercel env. |
 
@@ -144,7 +142,7 @@ GitHub is the source of truth.
 - Pull requests and pushes to `main` run `.github/workflows/verify.yml` (`Mandatory checks`): frozen install, typecheck, lint, production build validation, dependency security check, deployment compatibility validation.
 - GitHub CI uses no production database, R2, or authentication credentials in verify/auto-promote. The release job receives `DIRECT_URL` only for its explicit migration steps; Docker image construction never receives database credentials.
 - CI builds must not require `DATABASE_URL`: `src/lib/core/db.ts` initializes lazily and uses a non-connecting placeholder only during `next build`.
-- Dependency audit baseline: `scripts/security-audit-baseline.json` records 45 accepted high/critical production advisories present on 2026-12-16 (6 critical, 39 high). `scripts/security-audit.ts` fails on any new high/critical advisory and prints accepted counts. Update the baseline only with an owner decision. Existing advisories remain tracked as dependency remediation work.
+- Dependency audit baseline: `scripts/security-audit-baseline.json` records accepted high/critical production advisories; the current gate reports 43 (5 critical, 38 high). `scripts/security-audit.ts` fails on any new high/critical advisory and prints accepted counts. Update the baseline only with an owner decision. Existing advisories remain tracked as dependency remediation work.
 - Local verification runs real integration and E2E-like user workflows through actual UI entry points, API routes, services, database, auth, storage, and error states. E2E-like flows are the primary pass gate. A change is not complete until its real user workflow passes locally and any failure is fixed and rerun.
 - Local commands:
   - `bun run verify:compat` — deployment compatibility validation.
@@ -161,19 +159,19 @@ Cloudflare Worker source lives at `workers/cron-tick` for the daily `/api/jobs/t
 
 ## Better Auth
 
-Authentication is Better Auth with database sessions and Prisma adapter. The route path is still `/api/auth/[...nextauth]` for URL compatibility, but the handler is the canonical Better Auth handler.
+Authentication is Better Auth with database sessions and Prisma adapter. `src/app/api/auth/[...all]/route.ts` serves every Better Auth endpoint, including email sign-up and sign-in, Google callbacks, session reads and Dash.
 
 Required behavior:
 
 - Google must be configured in production. Missing keys are a configuration error, not the intended public mode.
 - Local dev may use seeded email/password demo accounts while Google OAuth is unavailable.
 - Existing user passwords remain valid through bcrypt-compatible Better Auth hash/verify.
-- Credential accounts live in the `Account` table.
-- Run `bun run auth:backfill` once for databases created before credential account rows existed.
+- Credential accounts live in the `Account` table; public sign-up, admin user creation and seed users write that row.
+- Suspended accounts cannot create a Better Auth session.
 
 ## Google sign-in
 
-Google is the primary sign-in path in the product. Email/password stays available for local development, seeded demo accounts and recovery. The UI keeps Google as the main action where credentials exist.
+Google is the primary sign-in path in the product. Email/password is optional and uses Better Auth for sign-in and sign-up. The UI keeps Google as the main action where credentials exist.
 
 1. Open Google Cloud console → select or create a project.
 2. APIs & Services → OAuth consent screen → user type *External*, app name *PropertyZentra*, authorised domain = production domain. Scopes: `openid`, `email`, `profile`.
@@ -183,7 +181,7 @@ Google is the primary sign-in path in the product. Email/password stays availabl
    - `http://localhost:3000/api/auth/callback/google`
    - `https://<your-vercel-domain>/api/auth/callback/google`
 6. Put credentials in local `.env` and Vercel Production/Preview as needed.
-7. Verify with `GET /api/auth/get-session` and a real Google sign-in. Do not use `/api/auth/providers`; that was the old NextAuth endpoint.
+7. Verify with `GET /api/auth/get-session` and a real Google sign-in. `/api/auth/providers` is not a Better Auth endpoint.
 
 ## Build & run
 

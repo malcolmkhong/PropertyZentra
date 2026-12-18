@@ -7,10 +7,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
 import { decryptProviderSecret, maskProviderSecret } from "@/lib/ai/providers/secret-box";
-import { connectLocalApp, type LocalApp } from "../../support/app-client";
+import { connectLocalApp, signUpWithPassword, testClientIp, type LocalApp } from "../../support/app-client";
 
 const PROVIDER_CONFIG_KEY = "aiProviderConfig";
-const ADMIN_EMAIL = "workflow-admin-ai-providers@propertyzentra.test";
+const ADMIN_EMAIL = "workflow-admin-ai-providers@gmail.com";
 const ADMIN_PASSWORD = "WorkflowAdmin!2345";
 const SUFFIX = Date.now().toString(36);
 const PROVIDER_KEY = `flow${SUFFIX}`;
@@ -35,14 +35,13 @@ beforeAll(async () => {
     await db.aiDataConsent.deleteMany({ where: { userId: existing.id } });
     await db.user.delete({ where: { id: existing.id } });
   }
-  const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
-  await createUserAccount({ name: "Workflow Admin", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+  await signUpWithPassword({ origin: server.origin, name: "Workflow Admin", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
   await db.user.update({ where: { email: ADMIN_EMAIL }, data: { role: "ADMIN" } });
   adminUserId = (await db.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL }, select: { id: true } })).id;
 
   const signIn = await fetch(`${server.origin}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: server.origin },
+    headers: { "Content-Type": "application/json", Origin: server.origin, "X-Forwarded-For": testClientIp() },
     body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
   });
   if (!signIn.ok) throw new Error(`admin sign-in failed: ${signIn.status}`);

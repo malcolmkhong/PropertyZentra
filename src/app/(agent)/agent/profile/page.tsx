@@ -12,7 +12,12 @@ export default async function AgentProfilePage() {
   const [profile, stats] = await Promise.all([
     db.user.findUnique({
       where: { id: user.id },
-      select: { name: true, email: true, phone: true, bio: true, agency: true, license: true, avatar: true, agentStatus: true, createdAt: true },
+      select: {
+        name: true, email: true, phone: true, bio: true, agency: true, license: true, avatar: true, agentStatus: true, createdAt: true,
+        licenseVerificationStatus: true, licenseVerificationCategory: true, licenseVerifiedAt: true,
+        licenseVerificationExpiresAt: true, licenseVerifiedName: true, licenseVerifiedFirm: true,
+        licenseVerifiedFirmNo: true, licenseVerifiedPhotoUrl: true, licenseVerificationReason: true,
+      },
     }),
     db.property.count({ where: { agentId: user.id, status: "ACTIVE" } }),
   ]);
@@ -32,9 +37,19 @@ export default async function AgentProfilePage() {
           email: profile.email,
           phone: profile.phone ?? "",
           bio: profile.bio ?? "",
-          agency: profile.agency ?? "",
-          license: profile.license ?? "",
           avatar: profile.avatar ?? "",
+        }}
+        verification={{
+          status: profile.licenseVerificationStatus,
+          category: profile.licenseVerificationCategory,
+          registrationNumber: profile.license,
+          verifiedName: profile.licenseVerifiedName,
+          verifiedFirm: profile.licenseVerifiedFirm,
+          verifiedFirmNo: profile.licenseVerifiedFirmNo,
+          verifiedAt: profile.licenseVerifiedAt,
+          expiresAt: profile.licenseVerificationExpiresAt,
+          photoUrl: profile.licenseVerifiedPhotoUrl,
+          reason: profile.licenseVerificationReason,
         }}
         activeListings={stats}
       />

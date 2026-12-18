@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { saveWebpUpload } from "@/lib/media/media";
 import { UPLOAD_FILES_PER_REQUEST } from "@/lib/media/media-rules";
 import { serviceErrorBody } from "@/lib/services/service-utils";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * 200 -> { urls: ["/api/media/..."] }
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
 
   try {

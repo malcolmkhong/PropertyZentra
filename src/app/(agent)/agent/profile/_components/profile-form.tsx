@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { LpephVerificationCard, type LpephVerificationData } from "@/components/agent/lpeph-verification-card";
 import { Loader2, ExternalLink, Building2 } from "lucide-react";
 import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
@@ -16,12 +17,18 @@ type ProfileValues = {
   email: string;
   phone: string;
   bio: string;
-  agency: string;
-  license: string;
   avatar: string;
 };
 
-export function AgentProfileForm({ profile, activeListings }: { profile: ProfileValues; activeListings: number }) {
+export function AgentProfileForm({
+  profile,
+  verification,
+  activeListings,
+}: {
+  profile: ProfileValues;
+  verification: LpephVerificationData;
+  activeListings: number;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(profile);
   const [saving, startTransition] = useTransition();
@@ -74,6 +81,8 @@ export function AgentProfileForm({ profile, activeListings }: { profile: Profile
         </a>
       </div>
 
+      <LpephVerificationCard data={verification} />
+
       <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="name">Display name *</Label>
@@ -82,14 +91,6 @@ export function AgentProfileForm({ profile, activeListings }: { profile: Profile
         <div className="grid gap-2">
           <Label htmlFor="phone">Contact phone</Label>
           <Input id="phone" maxLength={40} value={values.phone} onChange={(event) => setField("phone", event.target.value)} placeholder="+6012-345 6789" />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="agency">Agency / company</Label>
-          <Input id="agency" maxLength={120} value={values.agency} onChange={(event) => setField("agency", event.target.value)} placeholder="e.g. Hartanah Realty" />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="license">REN/REA registration no.</Label>
-          <Input id="license" maxLength={40} value={values.license} onChange={(event) => setField("license", event.target.value)} placeholder="e.g. REN 12345" />
         </div>
         <div className="grid gap-2 sm:col-span-2">
           <Label htmlFor="bio">About you</Label>

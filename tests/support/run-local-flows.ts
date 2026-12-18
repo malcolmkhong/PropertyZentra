@@ -7,6 +7,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { startLocalAppServer } from "./app-server";
+import { startLpephBisFixture } from "./lpeph-bis-fixture";
 
 function listFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -20,6 +21,9 @@ const requested = process.argv.slice(2);
 const files = requested.length ? requested : listFiles("tests/flows").sort();
 if (files.length === 0) throw new Error("No local flow tests found");
 
+const lpephFixture = await startLpephBisFixture();
+const previousBisUrl = process.env.LPEPH_BIS_BASE_URL;
+process.env.LPEPH_BIS_BASE_URL = `${lpephFixture.origin}/search`;
 const server = await startLocalAppServer();
 let failed = false;
 
@@ -42,6 +46,9 @@ try {
   }
 } finally {
   await server.stop();
+  await lpephFixture.stop();
+  if (previousBisUrl === undefined) delete process.env.LPEPH_BIS_BASE_URL;
+  else process.env.LPEPH_BIS_BASE_URL = previousBisUrl;
 }
 
 if (failed) process.exit(1);

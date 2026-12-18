@@ -13,9 +13,11 @@ export type AgentProfile = {
   id: string;
   name: string;
   avatar: string | null;
+  verifiedPhoto: string | null;
   bio: string | null;
   agency: string | null;
   license: string | null;
+  verifiedAt: Date | null;
   memberSince: Date;
   verified: boolean;
   forSale: number;
@@ -44,15 +46,18 @@ export async function loadAgentDirectory(): Promise<{
   states: string[];
 }> {
   const agents = await db.user.findMany({
-    where: { role: "AGENT", agentStatus: "APPROVED" },
+    where: { role: "AGENT", agentStatus: "APPROVED", licenseVerificationStatus: "VERIFIED", licenseVerificationExpiresAt: { gt: new Date() } },
     orderBy: { name: "asc" },
     select: {
       id: true,
       name: true,
       avatar: true,
+      licenseVerifiedPhotoUrl: true,
       bio: true,
       agency: true,
       license: true,
+      licenseVerifiedFirm: true,
+      licenseVerifiedAt: true,
       createdAt: true,
     },
   });
@@ -117,11 +122,13 @@ export async function loadAgentDirectory(): Promise<{
       id: agent.id,
       name: agent.name,
       avatar: agent.avatar,
+      verifiedPhoto: agent.licenseVerifiedPhotoUrl,
       bio: agent.bio,
-      agency: agent.agency,
+      agency: agent.agency ?? agent.licenseVerifiedFirm,
       license: agent.license,
+      verifiedAt: agent.licenseVerifiedAt,
       memberSince: agent.createdAt,
-      verified: Boolean(agent.license?.trim()),
+      verified: true,
       forSale,
       forRent,
       total: agentListings.length,

@@ -4,10 +4,10 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
+import { anonymousFetch, connectLocalApp, signUpWithPassword, testClientIp, type LocalApp } from "../../support/app-client";
 
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
-const ADMIN_EMAIL = "workflow-admin-datasets@propertyzentra.test";
+const ADMIN_EMAIL = "workflow-admin-datasets@gmail.com";
 const DATASET_NAME = `Workflow Dataset ${Date.now()}`;
 
 let server: LocalApp;
@@ -23,13 +23,12 @@ beforeAll(async () => {
     await db.aiDataConsent.deleteMany({ where: { userId: existing.id } });
     await db.user.delete({ where: { id: existing.id } });
   }
-  const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
-  await createUserAccount({ name: "Workflow Admin", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+  await signUpWithPassword({ origin: server.origin, name: "Workflow Admin", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
   await db.user.update({ where: { email: ADMIN_EMAIL }, data: { role: "ADMIN" } });
 
   const signIn = await fetch(`${server.origin}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000" },
+    headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000", "X-Forwarded-For": testClientIp() },
     body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
   });
   if (!signIn.ok) throw new Error(`admin sign-in failed: ${signIn.status} ${await signIn.text()}`);

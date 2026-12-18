@@ -26,6 +26,15 @@ type AgentRow = {
   agentAppliedAt: Date | string | null;
   agentReviewedAt: Date | string | null;
   agentReviewNote: string | null;
+  licenseVerificationStatus: string;
+  licenseVerificationCategory: string | null;
+  licenseVerifiedAt: Date | string | null;
+  licenseVerificationExpiresAt: Date | string | null;
+  licenseVerifiedName: string | null;
+  licenseVerifiedFirm: string | null;
+  licenseVerifiedFirmNo: string | null;
+  licenseVerifiedPhotoUrl: string | null;
+  licenseVerificationReason: string | null;
   _count: { listings: number; inquiriesAsAgent: number; appointmentsAsAgent: number };
 };
 
@@ -34,6 +43,14 @@ const STATUS_BADGE: Record<string, string> = {
   APPROVED: "border-emerald-200 bg-emerald-50 text-emerald-800",
   SUSPENDED: "border-destructive/40 bg-destructive/10 text-destructive",
   REJECTED: "border-transparent bg-muted text-muted-foreground",
+};
+
+const VERIFICATION_BADGE: Record<string, string> = {
+  VERIFIED: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  PENDING: "border-bronze-light bg-bronze-100 text-bronze-dark",
+  REJECTED: "border-destructive/40 bg-destructive/10 text-destructive",
+  ERROR: "border-destructive/40 bg-destructive/10 text-destructive",
+  UNVERIFIED: "border-transparent bg-muted text-muted-foreground",
 };
 
 const TABS = ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"] as const;
@@ -66,6 +83,23 @@ export function AgentsManager({
       setBusyId(null);
     }
     toast.success(successMessage);
+    startTransition(() => router.refresh());
+  }
+
+  async function recheckLicense(agent: AgentRow) {
+    setBusyId(agent.id);
+    try {
+      const response = await apiJson<{ result?: { status?: string; reason?: string | null } }>(
+        `/api/admin/agents/${agent.id}/verify-license`,
+        { method: "POST" },
+        "LPEPH recheck failed.",
+      );
+      toast.success(`LPEPH verification: ${labelize(response.result?.status ?? "done")}`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "LPEPH recheck failed."));
+    } finally {
+      setBusyId(null);
+    }
     startTransition(() => router.refresh());
   }
 
@@ -103,14 +137,24 @@ export function AgentsManager({
                     <Badge variant="outline" className="text-[10px]">
                       {agent.role}
                     </Badge>
+                    <Badge variant="outline" className={`text-[10px] ${VERIFICATION_BADGE[agent.licenseVerificationStatus] ?? ""}`}>
+                      LPEPH {labelize(agent.licenseVerificationStatus)}
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">{agent.email}{agent.phone ? ` · ${agent.phone}` : ""}</p>
                   <div className="mt-2 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
                     <p><span className="font-medium text-foreground">Agency:</span> {agent.agency ?? "—"}</p>
                     <p><span className="font-medium text-foreground">License:</span> {agent.license ?? "—"}</p>
+                    <p><span className="font-medium text-foreground">LPEPH profile:</span> {agent.licenseVerifiedName ?? "—"}</p>
+                    <p><span className="font-medium text-foreground">LPEPH firm:</span> {agent.licenseVerifiedFirm ?? "—"}{agent.licenseVerifiedFirmNo ? ` · ${agent.licenseVerifiedFirmNo}` : ""}</p>
+                    <p><span className="font-medium text-foreground">LPEPH checked:</span> {agent.licenseVerifiedAt ? formatDate(agent.licenseVerifiedAt) : "—"}</p>
+                    <p><span className="font-medium text-foreground">LPEPH expires:</span> {agent.licenseVerificationExpiresAt ? formatDate(agent.licenseVerificationExpiresAt) : "—"}</p>
                     <p><span className="font-medium text-foreground">Applied:</span> {agent.agentAppliedAt ? formatDate(agent.agentAppliedAt) : "—"}</p>
                     <p><span className="font-medium text-foreground">Reviewed:</span> {agent.agentReviewedAt ? formatDateTime(agent.agentReviewedAt) : "—"}</p>
                   </div>
+                  {agent.licenseVerificationReason && (
+                    <p className="mt-2 max-w-prose text-xs text-destructive">LPEPH note: {agent.licenseVerificationReason}</p>
+                  )}
                   {agent.bio && <p className="mt-2 max-w-prose text-xs text-muted-foreground">{agent.bio.slice(0, 220)}{agent.bio.length > 220 ? "…" : ""}</p>}
                   {agent.agentStatus === "REJECTED" && agent.agentReviewNote && (
                     <p className="mt-2 max-w-prose text-xs text-destructive">Last rejection note: {agent.agentReviewNote}</p>
@@ -123,6 +167,16 @@ export function AgentsManager({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap gap-2">
+                  {agent.license && agent.licenseVerificationCategory && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === agent.id}
+                      onClick={() => void recheckLicense(agent)}
+                    >
+                      <ShieldCheck className="mr-1.5 h-4 w-4" /> Recheck LPEPH
+                    </Button>
+                  )}
                   {agent.agentStatus === "PENDING" && (
                     <>
                       <Button

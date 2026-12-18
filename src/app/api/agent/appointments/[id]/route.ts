@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
 import {
   AppointmentError,
@@ -22,7 +22,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * For a row already PROPOSED, SCHEDULED/DECLINED/CANCELLED respond to that proposal.
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 

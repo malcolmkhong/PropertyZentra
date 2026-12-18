@@ -22,8 +22,29 @@ export type ConsentView = {
   expiresAt: string | null;
 };
 
-function store() {
-  return (db as unknown as { aiDataConsent?: any }).aiDataConsent ?? null;
+function store(client: unknown = db) {
+  return (client as { aiDataConsent?: any }).aiDataConsent ?? null;
+}
+
+/** Create the default active consent rows for a new account; existing rows are kept. */
+export async function ensureDefaultConsents(
+  userId: string,
+  source = "registration",
+  client: unknown = db
+): Promise<void> {
+  const table = store(client);
+  if (!table || !userId) return;
+  await table.createMany({
+    data: CONSENT_TYPES.map((consentType) => ({
+      userId,
+      consentType,
+      status: "ACTIVE",
+      policyVersion: CONSENT_POLICY_VERSION,
+      source,
+      grantedAt: new Date(),
+    })),
+    skipDuplicates: true,
+  });
 }
 
 function toView(row: any): ConsentView {

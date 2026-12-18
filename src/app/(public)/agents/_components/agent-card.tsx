@@ -17,6 +17,8 @@ function initials(name: string): string {
 }
 
 export function AgentCard({ agent, className }: { agent: AgentProfile; className?: string }) {
+  const photo = agent.avatar ?? agent.verifiedPhoto;
+
   return (
     <article
       className={cn(
@@ -26,9 +28,9 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
     >
       <div className="p-5 pb-4">
         <div className="flex items-start gap-3.5">
-          {agent.avatar ? (
+          {photo ? (
             <Image
-              src={agent.avatar}
+              src={photo}
               alt={`Portrait of ${agent.name}`}
               width={56}
               height={56}
@@ -52,7 +54,7 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
                   className="gap-1 border-bronze/40 bg-bronze-50 px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wide text-bronze-dark"
                 >
                   <BadgeCheck className="size-3" aria-hidden="true" />
-                  Verified
+                  LPEPH checked
                 </Badge>
               )}
             </div>
@@ -63,6 +65,11 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
             {agent.license && (
               <p className="mt-0.5 font-mono text-[11px] tracking-wide text-muted-foreground/80">
                 {agent.license}
+              </p>
+            )}
+            {agent.verified && (
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                Registration checked against LPEPH public register{agent.verifiedAt ? ` — ${formatDate(agent.verifiedAt)}` : ""}
               </p>
             )}
           </div>

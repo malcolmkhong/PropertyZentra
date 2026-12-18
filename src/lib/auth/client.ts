@@ -5,7 +5,9 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createAuthClient } from "better-auth/react";
+import { inferAdditionalFields } from "better-auth/client/plugins";
 import { sentinelClient } from "@better-auth/infra/client";
+import type { betterAuthServer } from "@/lib/auth/better";
 
 const baseURL = process.env.NEXT_PUBLIC_APP_URL?.trim() || undefined;
 const DEFAULT_IDENTIFY_URL = "https://kv.better-auth.com/api/v1/projects/617hzy5iZXEvEkiwhBew0B0KZ1xaEQ5q";
@@ -23,6 +25,7 @@ function resolveIdentifyUrl(): string {
 export const authClient = createAuthClient({
   ...(baseURL ? { baseURL } : {}),
   plugins: [
+    inferAdditionalFields<typeof betterAuthServer>(),
     sentinelClient({
       identifyUrl: resolveIdentifyUrl(),
       autoSolveChallenge: true,

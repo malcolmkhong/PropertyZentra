@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { EnquiryError, staffReply } from "@/lib/services/enquiries";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * Replies to registered customers also create an in-portal notification (rules in services/enquiries).
  */
 export async function POST(req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 

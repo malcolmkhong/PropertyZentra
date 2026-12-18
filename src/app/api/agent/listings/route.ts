@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireAgent, requireVerifiedAgent } from "@/lib/auth/server/session";
 import { ListingError, agentCreateListing } from "@/lib/services/listings";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
  * moderation queue (PENDING / AGENT_SUBMITTED); rules in src/lib/services/listings.ts.
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
 
   try {

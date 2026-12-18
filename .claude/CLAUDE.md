@@ -10,10 +10,32 @@ Source-of-truth documents:
 - `SECURITY.md` — auth, PDPA, and data handling rules.
 - `docs/CRON-JOB-DECISIONS.md` — dynamic cron decision protocol.
 - `docs/REMAINING-TASKS.md` — active tracker for all remaining implementation work.
+- `docs/LPEPH-VERIFICATION-PLAN.md` — active LPEPH license verification plan and handoff notes.
 - `docs/AI-ASSISTANTS.md` — assistant behavior details.
 - `docs/AI-TOOL-COVERAGE.md` — tool coverage.
 
 When a rule changes, update this file and the linked source-of-truth document in the same change.
+
+Automation principle:
+- Always prioritize automation, including decisions, verification, validation, risk controls, and exception handling.
+- Do not recommend human review simply because a process involves risk, uncertainty, or authority. First determine whether code, deterministic rules, APIs, AI, audit logs, confidence thresholds, or other technical controls can manage that risk.
+- Human intervention is permitted only when the task genuinely requires human judgment, legal authorization, consent, or physical action that cannot be replaced by automation.
+- If automation is possible but not yet reliable, identify and solve the technical limitations. Do not automatically downgrade the architecture to manual workflows.
+- **Default principle: Automate everything technically possible. Humans handle only what genuinely requires humans.**
+
+Evidence-First Principle:
+- Prove before recommending or claiming. Validate new solutions before adoption.
+- Match testing effort to risk and complexity.
+- Keep small changes lightweight.
+
+Test Lifecycle Principle:
+- Temporary tests must be removed after the task.
+- Long-term tests must be retained only when they provide ongoing value.
+
+Release trigger:
+- When the owner says **“ship it”**, run the full release workflow without asking separately for commit/push approval: commit the current relevant changes (never `.env*` or secrets), push the current branch, let auto-promote run CI checks and merge to `main`, let the release workflow build the staged container, run the controlled `prisma migrate deploy` with the advisory lock, promote the deployment, and run post-deploy verification.
+- If the branch is not eligible for auto-promote (`fix/**`, `feat/**`, or `auto/**`), create/follow the correct release path rather than pushing a random branch.
+- “ship it and verify” additionally asks for final CI/deployment status verification; otherwise do not poll status.
 
 Verification rule:
 - Local verification runs real integration and E2E-like user workflows against actual flows. These cover database, storage, authentication, UI interactions, success results, and error handling.
@@ -51,9 +73,23 @@ External workspaces:
 Better Auth runtime lives in `src/lib/auth/better.ts` with `dash()` and `sentinel()` from
 `@better-auth/infra`; `src/lib/auth/client.ts` adds `sentinelClient()` (fingerprint headers and
 automatic PoW solving). `BETTER_AUTH_API_KEY` is required; `BETTER_AUTH_IDENTIFY_URL` is rendered
-as layout metadata for the browser identify URL. Sentinel risk checks fail open on Infra outages;
-the custom `/api/auth/register` route creates accounts directly and is outside Better Auth sign-up checks.
-Details: `SECURITY.md`.
+as layout metadata for the browser identify URL. Sentinel risk checks fail open on Infra outages.
+Better Auth owns Google sign-in (primary), optional email/password sign-in and sign-up, credential
+accounts and database sessions. `databaseHooks` creates default consent rows and blocks suspended
+sessions; `src/lib/auth/google.ts` is the shared Google-provider capability check. Details: `SECURITY.md`.
+
+## LPEPH verification
+
+Agent, Member and Firm registrations verify automatically against the LPEPH BIS public search
+through `src/lib/services/license-verification.ts` (`POST /api/agent/license-verification`; admin
+recheck `POST /api/admin/agents/[id]/verify-license`). The user picks one criteria and enters only
+the registration number; the service fetches the profile, name, firm and status, stores the
+snapshot on `User` (`licenseVerificationStatus`, `licenseVerificationCategory`,
+`licenseVerificationExpiresAt`, `licenseVerifiedName`, `licenseVerifiedFirm`,
+`licenseVerifiedFirmNo`, `licenseVerifiedPhotoUrl`, `licenseVerificationReason`), and resets
+verification when license or agency changes. `requireVerifiedAgent()` plus the AI/API gates require
+`VERIFIED` and an unexpired expiry on top of approved AGENT status. The public directory shows only
+verified agents. Plan and handoff notes: `docs/LPEPH-VERIFICATION-PLAN.md`.
 
 # AI Agents
 

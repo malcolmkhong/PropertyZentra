@@ -4,7 +4,7 @@ All endpoints live under `/api`. Conventions:
 
 - List responses: `{ items, total, page, pageSize }`.
 - Errors: JSON `{ error: string }` with status `400 | 401 | 403 | 404 | 409 | 429 | 500`.
-- Auth via NextAuth session cookie. Guards: `requireAdmin()` (ADMIN), `requireAnyUser()` (any session).
+- Auth via Better Auth session cookie. Guards in `src/lib/auth/server/session.ts`: `requireAdminFresh()` (ADMIN), `requireAgent()` (approved AGENT), `requireVerifiedAgent()` (approved AGENT + unexpired LPEPH verification), `requireActiveUser()` (active session).
 - Inputs are validated and clamped (page >= 1, pageSize caps, enum whitelists).
 
 ## Public
@@ -22,8 +22,8 @@ All endpoints live under `/api`. Conventions:
 
 | Endpoint | Methods | Notes |
 | --- | --- | --- |
-| `/api/auth/[...nextauth]` | GET/POST | Canonical Better Auth handler. Legacy path name kept for callback compatibility. `/get-session`, `/ok`, Google callbacks and Dash endpoints live here. |
-| `/api/auth/register` | POST | `{name, email, password(≥8), phone?, newsletter?}` → 201; duplicate email → 409. |
+| `/api/auth/*` | GET/POST | Canonical Better Auth handler (`src/app/api/auth/[...all]/route.ts`). `/sign-up/email`, `/sign-in/email`, `/get-session`, `/ok`, Google callbacks and Dash endpoints live here. |
+| `/api/auth/sign-up/email` | POST | Better Auth email sign-up: `{name, email, password(8-72), phone?, newsletter?}` → 200 with user and session cookie; duplicate email → 422. |
 | `/api/account` | GET / PATCH | Profile + activity counts / whitelisted profile fields only. |
 | `/api/saved-properties` | GET / POST / DELETE | POST `{propertyId}` (409 if saved); DELETE `?propertyId=`. |
 | `/api/saved-areas` | GET / POST / DELETE | Same pattern, `?areaId=`. |
@@ -31,6 +31,10 @@ All endpoints live under `/api`. Conventions:
 | `/api/alerts` | GET / POST / PATCH / DELETE | POST requires exactly one target (`propertyId` or `propertySlug` or `areaId`) + `targetPrice>0` + `condition BELOW|ABOVE`; PATCH `{id, active?, targetPrice?}`. |
 | `/api/account/data-export` | GET | PDPA access request. Own data only: profile, saves, alerts, chats/messages, memory facts, consents. JSON attachment, no-store. AUDIT-logged. |
 | `/api/account/delete` | POST | PDPA deletion request, request-only. Requires `{confirmation: "DELETE MY DATA"}`; suspends the account, AUDIT-logs the request and notifies admins. 202; no hard delete. |
+| `/api/agent/license-verification` | POST | Signed-in account sends `{category: "FIRM"|"MEMBER"|"NEGOTIATOR", registrationNumber}`; fetches LPEPH BIS profile, saves verification snapshot on `User`, returns `{result}` with status `VERIFIED|REJECTED|ERROR`. |
+| `/api/agent/apply` | POST | Requires current unexpired LPEPH verification; sends `{phone, bio?}`; enters admin queue as `PENDING`. |
+| `/api/agent/profile` | GET / PUT | Own business profile; license or agency changes reset LPEPH verification to `UNVERIFIED`. |
+| `/api/admin/agents/[id]/verify-license` | POST | ADMIN; rechecks the agent's saved LPEPH category + registration number; returns `{ok, result}` and writes audit. |
 
 ## Admin (ADMIN role — every endpoint guarded + AUDIT-logged)
 

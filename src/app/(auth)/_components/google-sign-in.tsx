@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { LOGIN_ERROR_CODES, type LoginMethodKey } from "@/lib/auth/permissions";
 
-/** `/login?error=` codes (ours + NextAuth's) → user-facing text. */
+/** `/login?error=` codes (ours + Better Auth OAuth callbacks) → user-facing text. */
 const GOOGLE_ERRORS: Record<string, string> = {
   [LOGIN_ERROR_CODES.googleUnverified]: "Your Google account's email address is not verified. Verify it with Google, or use email instead.",
   [LOGIN_ERROR_CODES.suspended]: "This account has been suspended. Contact support if you think this is a mistake.",
@@ -46,7 +46,7 @@ export function GoogleSignInGate({ enabled, label, callbackUrl, error, children 
 
   const start = () => {
     setRedirecting(true);
-    // Full-page OAuth redirect; on failure NextAuth returns to /login?error=…
+    // Full-page OAuth redirect; Better Auth returns to the error callback on failure.
     void authClient.signIn.social({ provider: "google", callbackURL: callbackUrl }).catch(() => setRedirecting(false));
   };
 

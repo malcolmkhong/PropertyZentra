@@ -112,6 +112,17 @@ const MATRIX: Record<Role, readonly Permission[]> = {
 /** Read-only view of the matrix for the Admin permission viewer (/admin/permissions). */
 export const ROLE_PERMISSION_MATRIX = MATRIX;
 
+/** True when the LPEPH verification snapshot is VERIFIED and not expired. */
+export function isLicenseVerificationActive(
+  user: { licenseVerificationStatus?: string | null; licenseVerificationExpiresAt?: Date | string | null },
+  now = new Date(),
+): boolean {
+  if (user.licenseVerificationStatus !== "VERIFIED") return false;
+  const expires = user.licenseVerificationExpiresAt;
+  if (!expires) return false;
+  return new Date(expires).getTime() > now.getTime();
+}
+
 /** Central check — use this for coarse permission tests. */
 export function can(role: Role, permission: Permission): boolean {
   return (MATRIX[role] ?? []).includes(permission);
@@ -163,7 +174,7 @@ export const LOGIN_METHODS = [
 
 export type LoginMethodKey = (typeof LOGIN_METHODS)[number]["key"];
 
-/** `/login?error=` codes set by the server-side Google sign-in checks (src/lib/auth/server/auth-google.ts). */
+/** `/login?error=` codes set by Better Auth session guards and OAuth callbacks. */
 export const LOGIN_ERROR_CODES = {
   googleUnverified: "GoogleEmailUnverified",
   suspended: "AccountSuspended",

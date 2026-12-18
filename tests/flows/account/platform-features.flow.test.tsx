@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db } from "@/lib/core/db";
-import { anonymousFetch, installAppFetch, restoreAppFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
+import { anonymousFetch, installAppFetch, restoreAppFetch, connectLocalApp, testClientIp, type LocalApp } from "../../support/app-client";
 
 const WAIT = { timeout: 20_000, interval: 250 };
 const ADMIN_PASSWORD = "workflow-admin-pass-2026";
@@ -19,7 +19,7 @@ beforeAll(async () => {
   server = await connectLocalApp();
   installAppFetch(server);
   const { db: dbClient } = await import("@/lib/core/db");
-  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@propertyzentra.test" }, select: { id: true } });
+  const user = await dbClient.user.findUnique({ where: { email: "workflow-test@gmail.com" }, select: { id: true } });
   userId = user?.id ?? "";
 }, 240_000);
 
@@ -100,7 +100,7 @@ describe("Data rights: a member exports their own data", () => {
     });
     expect(response.status).toBe(200);
     const body = (await response.json()) as { account?: { email?: string }; consents?: unknown[] };
-    expect(body.account?.email).toBe("workflow-test@propertyzentra.test");
+    expect(body.account?.email).toBe("workflow-test@gmail.com");
     expect(Array.isArray(body.consents)).toBe(true);
 
     // another member's email never appears in the export
@@ -203,21 +203,21 @@ describe("Owner analytics: the admin sees the platform numbers", () => {
     const admin = await dbClient.user.findFirst({ where: { role: "ADMIN" }, select: { id: true, email: true } });
     expect(admin).toBeTruthy();
 
-    const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
-    const { betterAuthServer } = await import("@/lib/auth/better");
-    const email = "workflow-admin@propertyzentra.test";
+    const { signUpWithPassword } = await import("../../support/app-client");
+    const email = "workflow-admin@gmail.com";
     const existing = await dbClient.user.findUnique({ where: { email }, select: { id: true } });
     if (existing) {
+      await dbClient.session.deleteMany({ where: { userId: existing.id } });
       await dbClient.account.deleteMany({ where: { userId: existing.id } });
       await dbClient.aiDataConsent.deleteMany({ where: { userId: existing.id } });
       await dbClient.user.delete({ where: { id: existing.id } });
     }
-    await createUserAccount({ name: "Workflow Admin", email, password: ADMIN_PASSWORD });
+    await signUpWithPassword({ origin: server.origin, name: "Workflow Admin", email, password: ADMIN_PASSWORD });
     await dbClient.user.update({ where: { email }, data: { role: "ADMIN" } });
 
     const signIn = await fetch(`${server.origin}/api/auth/sign-in/email`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000" },
+      headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000", "X-Forwarded-For": testClientIp() },
       body: JSON.stringify({ email, password: ADMIN_PASSWORD }),
     });
     if (!signIn.ok) throw new Error(`admin sign-in failed: ${signIn.status} ${await signIn.text()}`);

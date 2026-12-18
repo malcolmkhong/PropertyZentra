@@ -9,8 +9,15 @@
  *   APPROVED  → suspend → SUSPENDED  (listings set INACTIVE, portal access revoked)
  *   SUSPENDED → reinstate → APPROVED (listings stay INACTIVE)
  */
+/**
+ * [INPUT]: depends on Prisma User/Property, auditLog, notifyUser, and isLicenseVerificationActive
+ * [OUTPUT]: exports agent lifecycle decisions, applyAsAgent, setUserRole, and lifecycle error types
+ * [POS]: agent lifecycle and application boundary shared by admin routes, account AI tools, and verification gate
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { ServiceError } from "./service-utils";
 import { db } from "@/lib/core/db";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { notifyUser } from "@/lib/notifications/notify";
 import { auditLog } from "@/lib/core/audit";
 
@@ -94,7 +101,7 @@ export class AgentApplicationError extends ServiceError {}
 
 /**
  * Submit an agent application for the applicant's OWN account (POST /api/agent/apply and the
- * AI agent_apply tool): agency 2-120, license (REN/REA) 3-40, phone 6-40, bio optional.
+ * AI agent_apply tool). The LPEPH registration must already be verified; phone 6-40, bio optional.
  * Enters the admin queue as PENDING — the role only changes when an admin approves it.
  */
 export async function applyAsAgent(
@@ -102,20 +109,27 @@ export async function applyAsAgent(
   body: { agency?: unknown; license?: unknown; phone?: unknown; bio?: unknown },
   via?: "ai_chat",
 ): Promise<{ agentStatus: "PENDING" }> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, role: true, agentStatus: true } });
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true, name: true, email: true, role: true, agentStatus: true, agency: true, license: true,
+      licenseVerificationStatus: true, licenseVerificationExpiresAt: true, licenseVerifiedFirm: true,
+    },
+  });
   if (!user) throw new AgentApplicationError("Account not found.", 404);
   if (user.role === "ADMIN") throw new AgentApplicationError("Administrators do not apply for agent accounts.");
   if (user.role === "AGENT" && user.agentStatus === "APPROVED") throw new AgentApplicationError("Your account is already an approved agent.");
   if (user.agentStatus === "PENDING") throw new AgentApplicationError("Your application is already awaiting review.", 409);
   if (user.agentStatus === "SUSPENDED") throw new AgentApplicationError("This agent account is suspended. Please contact support.", 403);
+  if (!isLicenseVerificationActive(user)) throw new AgentApplicationError("Verify your registration with LPEPH before applying.");
 
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-  const agency = text(body.agency);
-  const license = text(body.license);
+  const agency = text(user.licenseVerifiedFirm) || text(user.agency);
+  const license = text(user.license);
   const phone = text(body.phone);
   const bio = text(body.bio);
   if (agency.length < 2 || agency.length > 120) throw new AgentApplicationError("Agency / company name must be 2-120 characters.");
-  if (license.length < 3 || license.length > 40) throw new AgentApplicationError("Please provide your REN/REA registration number.");
+  if (license.length < 3 || license.length > 60) throw new AgentApplicationError("Please provide your REN/REA registration number.");
   if (phone.length < 6 || phone.length > 40) throw new AgentApplicationError("Please provide a valid contact number.");
 
   await db.user.update({

@@ -22,6 +22,7 @@
  * does it, never an internal tool name.
  */
 import { db } from "@/lib/core/db";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { executeTool, maskSecrets, type ActorRole, type ToolArgs, type ToolContext, type ToolResult } from "@/lib/ai/tools/executors";
 import { toolByName, type ToolDef } from "@/lib/ai/tools/catalog";
 import { catalogItem, decide } from "@/lib/ai/permissions";
@@ -138,6 +139,17 @@ export async function runToolViaGate(input: GateInput): Promise<GateDecision> {
   if (!input.allowedTools.includes(tool.name)) {
     await audit("AUDIT", "forbidden_assistant", `Refused ${input.toolName} for ${ctx.role} ${ctx.userName}: switched off on the ${input.assistant} assistant`);
     return { outcome: "FORBIDDEN", reason: switchedOffReason(tool, ctx.role) };
+  }
+
+  if (ctx.role === "AGENT") {
+    const agent = await db.user.findUnique({
+      where: { id: ctx.userId },
+      select: { licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
+    });
+    if (!agent || !isLicenseVerificationActive(agent)) {
+      await audit("AUDIT", "forbidden_license_unverified", `Refused ${input.toolName} for AGENT ${ctx.userName}: LPEPH verification required`);
+      return { outcome: "FORBIDDEN", reason: "LPEPH verification required — verify your registration in Agent Profile before using the agent assistant." };
+    }
   }
 
   const item = catalogItem(tool.catalogId);

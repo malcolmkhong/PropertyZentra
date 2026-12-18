@@ -10,11 +10,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { LpephVerificationCard, type LpephVerificationData } from "@/components/agent/lpeph-verification-card";
 import { Building2, CheckCircle2, Clock3, XCircle, Loader2, ShieldCheck } from "lucide-react";
 import { formatDate } from "@/lib/core/format";
 import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
 
-type Values = { agency: string; license: string; phone: string; bio: string };
+type Values = { phone: string; bio: string };
 
 const STATUS_INFO: Record<string, { label: string; className: string; icon: typeof Clock3; hint: string }> = {
   PENDING: {
@@ -48,12 +49,14 @@ export function AgentApplicationCard({
   agentStatus,
   agentAppliedAt,
   agentReviewNote,
+  verification,
   defaults,
 }: {
   role: string;
   agentStatus: string;
   agentAppliedAt: Date | string | null;
   agentReviewNote: string | null;
+  verification: LpephVerificationData;
   defaults: Values;
 }) {
   const router = useRouter();
@@ -61,6 +64,7 @@ export function AgentApplicationCard({
   const [submitting, startTransition] = useTransition();
 
   const setField = (key: keyof Values, value: string) => setValues((current) => ({ ...current, [key]: value }));
+  const verified = verification.status === "VERIFIED" && Boolean(verification.expiresAt) && new Date(verification.expiresAt!).getTime() > Date.now();
 
   if (role === "AGENT" && agentStatus === "APPROVED") {
     return (
@@ -106,7 +110,7 @@ export function AgentApplicationCard({
             <Building2 className="h-4 w-4 text-bronze" /> What an agent account unlocks
           </h3>
           <ul className="mt-3 grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-            <li className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-bronze" /> Publish listings after a quick verification</li>
+            <li className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-bronze" /> Publish listings after LPEPH verification</li>
             <li className="flex items-start gap-2"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-bronze" /> Appear in the public agents directory</li>
             <li className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-bronze" /> Manage buyer enquiries with a lead pipeline</li>
             <li className="flex items-start gap-2"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-bronze" /> Confirm and track property viewings</li>
@@ -137,71 +141,55 @@ export function AgentApplicationCard({
         </div>
       )}
 
+      <LpephVerificationCard data={verification} />
+
       {/* application form */}
       {agentStatus !== "PENDING" && agentStatus !== "SUSPENDED" && (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border bg-card p-5">
-          <h3 className="font-serif text-base font-semibold">
-            {agentStatus === "REJECTED" ? "Submit a new application" : "Agent application"}
-          </h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="agency">Agency / company name *</Label>
-              <Input
-                id="agency"
-                required
-                minLength={2}
-                maxLength={120}
-                value={values.agency}
-                onChange={(event) => setField("agency", event.target.value)}
-                placeholder="e.g. Hartanah Realty Sdn Bhd"
-              />
+        verified ? (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border bg-card p-5">
+            <h3 className="font-serif text-base font-semibold">
+              {agentStatus === "REJECTED" ? "Submit a new application" : "Agent application"}
+            </h3>
+            <div className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="phone">Contact number *</Label>
+                <Input
+                  id="phone"
+                  required
+                  minLength={6}
+                  maxLength={40}
+                  value={values.phone}
+                  onChange={(event) => setField("phone", event.target.value)}
+                  placeholder="+6012-345 6789"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="bio">About your practice (optional)</Label>
+                <Textarea
+                  id="bio"
+                  rows={4}
+                  maxLength={2000}
+                  value={values.bio}
+                  onChange={(event) => setField("bio", event.target.value)}
+                  placeholder="Your experience, coverage areas, specialities — shown on your public agent profile."
+                />
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="license">REN / REA registration no. *</Label>
-              <Input
-                id="license"
-                required
-                minLength={3}
-                maxLength={40}
-                value={values.license}
-                onChange={(event) => setField("license", event.target.value)}
-                placeholder="e.g. REN 12345 / REA 1234"
-              />
+            <p className="text-xs text-muted-foreground">
+              By applying you confirm your registration details are accurate. Listings you publish are reviewed by our team before going live.
+            </p>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={submitting} className="bg-bronze text-white hover:bg-bronze-dark">
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Submit application
+              </Button>
             </div>
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="phone">Contact number *</Label>
-              <Input
-                id="phone"
-                required
-                minLength={6}
-                maxLength={40}
-                value={values.phone}
-                onChange={(event) => setField("phone", event.target.value)}
-                placeholder="+6012-345 6789"
-              />
-            </div>
-            <div className="grid gap-2 sm:col-span-2">
-              <Label htmlFor="bio">About your practice (optional)</Label>
-              <Textarea
-                id="bio"
-                rows={4}
-                maxLength={2000}
-                value={values.bio}
-                onChange={(event) => setField("bio", event.target.value)}
-                placeholder="Your experience, coverage areas, specialities — shown on your public agent profile."
-              />
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            By applying you confirm your registration details are accurate. Listings you publish are reviewed by our team before going live.
+          </form>
+        ) : (
+          <p className="rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
+            Verify your LPEPH registration above to continue your agent application.
           </p>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={submitting} className="bg-bronze text-white hover:bg-bronze-dark">
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit application
-            </Button>
-          </div>
-        </form>
+        )
       )}
     </div>
   );

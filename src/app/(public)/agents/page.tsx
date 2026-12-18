@@ -76,7 +76,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
               Work with a local expert who knows your street.
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-base">
-              Every agent below is registered on PropertyZentra with their REN or REA number. Browse their
+              Every agent below is checked against the LPEPH public register with their REN, REA or firm registration. Browse their
               active subsale and rental listings, check their coverage areas, and get in touch
               through our inquiry flow — no cold calls, no spam.
             </p>
@@ -99,7 +99,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
 
             <dl className="mt-auto grid grid-cols-3 gap-4 pt-9">
               {[
-                { label: "Licensed agents", value: stats.agents },
+                { label: "Verified agents", value: stats.agents },
                 { label: "Active listings", value: stats.activeListings },
                 { label: "States covered", value: stats.statesCovered },
               ].map((s) => (
@@ -120,11 +120,11 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             </span>
             <h2 className="mt-4 text-base font-semibold text-foreground">Verified identity</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              Each profile displays the agent&apos;s REN or REA registration number. {stats.verifiedAgents} of{" "}
+              Each profile is checked against the LPEPH public register. {stats.verifiedAgents} of{" "}
               {stats.agents} agents are verified today.
             </p>
             <p className="mt-auto pt-4 text-[11px] text-muted-foreground/70">
-              Registration numbers are shown as provided during onboarding.
+              Verification is a point-in-time check against the LPEPH public register.
             </p>
           </div>
         </div>

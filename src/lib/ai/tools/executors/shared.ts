@@ -1,5 +1,6 @@
 /** Helpers shared by the tool executors: argument parsing, record resolvers, audit rows. */
 import { db } from "@/lib/core/db";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { slugify, textOrNull } from "@/lib/property/server/listing-fields";
 import { auditLog } from "@/lib/core/audit";
 import { enumCodeLabel, formatDateTime } from "@/lib/core/format";
@@ -142,11 +143,17 @@ export function auditAdmin(ctx: ToolContext, action: string, message: string, me
   return auditLog({ source: "admin", action, message, meta: { ...meta, adminId: ctx.userId, by: ctx.userName, via: "ai_chat" } });
 }
 
-/** Same guard as requireAgent(): AGENT callers must be ACTIVE + agentStatus APPROVED (checked fresh). */
+/** Same guard as requireVerifiedAgent(): ACTIVE + APPROVED + unexpired LPEPH verification. */
 export async function assertActiveAgent(userId: string): Promise<void> {
-  const me = await db.user.findUnique({ where: { id: userId }, select: { role: true, status: true, agentStatus: true } });
+  const me = await db.user.findUnique({
+    where: { id: userId },
+    select: { role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
+  });
   if (!me || me.role !== "AGENT" || me.status !== "ACTIVE" || me.agentStatus !== "APPROVED") {
     throw new Error("Agent access required — your agent account is not active and approved");
+  }
+  if (!isLicenseVerificationActive(me)) {
+    throw new Error("LPEPH verification required — verify your registration in Agent Profile");
   }
 }
 

@@ -87,7 +87,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         password,
       });
       if (result.error) {
-        const message = "Invalid email or password";
+        const error = result.error as { code?: string; message?: string };
+        const message =
+          error.code === "ACCOUNT_SUSPENDED"
+            ? error.message || "This account has been suspended. Contact support if you think this is a mistake."
+            : "Invalid email or password";
         setErrors({ form: message });
         toast.error(message);
         return;

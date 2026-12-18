@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isGoogleAuthEnabled } from "@/lib/auth/server/auth-google";
+import { isGoogleAuthEnabled } from "@/lib/auth/google";
 import { RegisterForm } from "./_components/register-form";
 
 export const metadata: Metadata = {
