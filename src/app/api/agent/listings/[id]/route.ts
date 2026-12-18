@@ -1,8 +1,15 @@
+/**
+ * [INPUT]: depends on agent auth, listing service and public cache invalidation
+ * [OUTPUT]: GET, PATCH and DELETE agent listing handlers
+ * [POS]: agent listing route; invalidates the public properties cache after deletes
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAgent, requireVerifiedAgent } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { ListingError, agentUpdateListing, findOwnListing } from "@/lib/services/listings";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -99,6 +106,7 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
     message: `Listing "${listing.title}" deleted by agent`,
     meta: { agentId: user.id, propertyId: id },
   });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
 
   return NextResponse.json({ ok: true });
 }

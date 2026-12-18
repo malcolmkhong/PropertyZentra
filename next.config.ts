@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  experimental: {
+    // Reuse recently visited dynamic route payloads in the client router for 30s.
+    // Server data caches stay authoritative; this only avoids repeated RSC round trips.
+    staleTimes: { dynamic: 30 },
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "**" },

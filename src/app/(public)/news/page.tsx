@@ -1,5 +1,12 @@
+/**
+ * [INPUT]: depends on cached paginated news list query and news components
+ * [OUTPUT]: news listing page with category and pagination
+ * [POS]: public news list; reads the tagged content cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Info, Newspaper } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -18,6 +25,34 @@ export const metadata: Metadata = {
 
 const PAGE_SIZE = 9;
 
+const getNewsList = cachedPublicQuery(
+  async (category: string | undefined, page: number) => {
+    const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
+    const [featured, total] = await Promise.all([
+      category
+        ? Promise.resolve(null)
+        : db.newsArticle.findFirst({ where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" } }),
+      db.newsArticle.count({ where: listWhere }),
+    ]);
+    const showFeatured = Boolean(featured) && !category && page === 1;
+    const gridTotal = featured && !category ? total - 1 : total;
+    const totalPages = Math.max(1, Math.ceil(gridTotal / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const gridItems = await db.newsArticle.findMany({
+      where: {
+        ...listWhere,
+        ...(featured && !category ? { id: { not: featured.id } } : {}),
+      },
+      orderBy: [{ publishedAt: "desc" }],
+      skip: (safePage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    });
+    return { featured, total, showFeatured, gridTotal, totalPages, safePage, gridItems };
+  },
+  ["public-news-list"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.content] },
+);
+
 export default async function NewsPage({
   searchParams,
 }: {
@@ -28,30 +63,7 @@ export default async function NewsPage({
   const category = NEWS_CATEGORIES.some((c) => c.value === rawCategory) ? rawCategory : undefined;
   const page = Math.max(1, Number.parseInt(typeof params.page === "string" ? params.page : "1", 10) || 1);
 
-  const listWhere = { status: "PUBLISHED", ...(category ? { category } : {}) };
-
-  const [featured, total] = await Promise.all([
-    category
-      ? Promise.resolve(null)
-      : db.newsArticle.findFirst({ where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" } }),
-    db.newsArticle.count({ where: listWhere }),
-  ]);
-
-  // The featured brief lives outside the paginated grid on the unfiltered view.
-  const showFeatured = Boolean(featured) && !category && page === 1;
-  const gridTotal = featured && !category ? total - 1 : total;
-  const totalPages = Math.max(1, Math.ceil(gridTotal / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-
-  const gridItems = await db.newsArticle.findMany({
-    where: {
-      ...listWhere,
-      ...(featured && !category ? { id: { not: featured.id } } : {}),
-    },
-    orderBy: [{ publishedAt: "desc" }],
-    skip: (safePage - 1) * PAGE_SIZE,
-    take: PAGE_SIZE,
-  });
+  const { featured, total, showFeatured, gridTotal, totalPages, safePage, gridItems } = await getNewsList(category, page);
 
   return (
     <>

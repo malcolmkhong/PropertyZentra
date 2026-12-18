@@ -1,6 +1,13 @@
 "use client";
 
 /**
+ * [INPUT]: depends on dock stores, chat session/turn hooks and chat UI parts
+ * [OUTPUT]: AssistantDock with optional hidden launcher
+ * [POS]: chat dock window; mounted lazily and preserves state while hidden after first open
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
+/**
  * One assistant's chat window (Console / Agent / PropertyZentra Assistant — DESIGN Part D): a floating,
  * draggable, resizable window on desktop and a bottom sheet on a phone. A fresh instance per
  * assistant (ai-dock.tsx keys it), so no messages leak between assistants; position, size and
@@ -42,7 +49,7 @@ function isModelAllowed(choice: ModelChoice, models: AssistantModelOption[]): bo
   return choice === AUTO_MODEL ? models.length > 1 : models.some((option) => option.ref === choice);
 }
 
-export function AssistantDock({ assistant, initialCapabilities }: { assistant: AssistantKey; initialCapabilities: Capabilities }) {
+export function AssistantDock({ assistant, initialCapabilities, hideLauncher = false }: { assistant: AssistantKey; initialCapabilities: Capabilities; hideLauncher?: boolean }) {
   const { open, setOpen, language, setLanguage, linkedChat, openChat } = useDockStore();
   const { isDesktop, geometry, headerHandlers, resizeHandlers } = useDockGeometry(open);
   const t = CHAT_STRINGS[language];
@@ -257,7 +264,7 @@ export function AssistantDock({ assistant, initialCapabilities }: { assistant: A
   return (
     <>
       {/* the launcher sits above fixed bottom bars: --dock-bottom-offset, see src/hooks/use-dock-bottom-offset.ts */}
-      {!open && (
+      {!hideLauncher && !open && (
         <button
           type="button"
           onClick={() => setOpen(true)}

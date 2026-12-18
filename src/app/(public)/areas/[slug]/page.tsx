@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on request-deduped cached area lookup and related public queries
+ * [OUTPUT]: area detail page and metadata
+ * [POS]: public area detail; shares one cached area read between metadata and page
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import {
   Activity,
   BadgeCheck,
@@ -15,6 +22,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { parseList, formatRM, formatPsfShort, formatPeriod } from "@/lib/core/format";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Section } from "@/components/layout/section";
@@ -34,9 +42,17 @@ import { TransactionTable } from "@/components/public/transaction-table";
 import { toPropertyCardData } from "@/components/public/property-card-data";
 import { SaveAreaButton } from "./_components/save-area-button";
 
+const getAreaDetail = cache(
+  cachedPublicQuery(
+    (slug: string) => db.area.findUnique({ where: { slug } }),
+    ["public-area-detail"],
+    { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.areas] },
+  ),
+);
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const area = await db.area.findUnique({ where: { slug }, select: { name: true, description: true } });
+  const area = await getAreaDetail(slug);
   if (!area) return { title: "Area not found" };
   return {
     title: `${area.name} area guide — median prices, transactions, listings`,
@@ -61,7 +77,7 @@ const MAP_LEGEND: { kind: MarkerKind; label: string }[] = [{ kind: "area", label
 
 export default async function AreaDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const area = await db.area.findUnique({ where: { slug } });
+  const area = await getAreaDetail(slug);
   if (!area) notFound();
 
   const [listings, listingCount, transactions, transactionCount, projects, stats] = await Promise.all([

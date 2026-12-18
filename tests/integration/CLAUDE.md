@@ -2,13 +2,16 @@
 
 > L2 | Parent: ../CLAUDE.md
 
-Critical local integration tests that do not have a user-facing UI entry point.
+Critical local integration tests whose primary entry point is not a rendered UI. They run against
+real services, database, and storage; an external boundary may be mocked only when documented,
+and that evidence covers internal integration only.
 
-- `jobs/`: cron boundary authentication and job-runner state transitions.
-- `storage/`: encrypted R2 archive upload/checksum-verified restore, approved archive-before-delete retention, and R2 media upload/public delivery workflows.
+- `jobs/`: cron boundary authentication and job-runner state transitions. Requires `CRON_SECRET`; fails loudly when absent.
+- `storage/`: encrypted R2 archive upload/checksum-verified restore, approved archive-before-delete retention, and R2 media upload/public delivery workflows. Requires R2 credentials and `PROVIDER_KEY_ENCRYPTION_SECRET`; fails loudly when absent.
 - `deployment/`: production verification endpoint checks against the real local app and database.
-- `ai/`: custom AI provider/gateway runtime execution with a mocked transport fetch.
+- `ai/`: custom AI provider/gateway runtime execution with real DB and mocked external transport fetch.
 
-Run with `bun run test:integration`. Storage tests require local R2 credentials and never run in GitHub CI.
+Run all files with `bun run test:integration`. Never run storage/job integration tests in GitHub CI.
+Required prerequisites fail loudly; no silent skip.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

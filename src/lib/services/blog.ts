@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma BlogPost, approval closure, notifications and public cache invalidation
+ * [OUTPUT]: publishDueScheduledPosts scheduler helper
+ * [POS]: scheduled blog publisher; invalidates the public content cache after publishing
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Blog publishing rules shared by the scheduler. A post with status SCHEDULED
  * goes live once its scheduledAt time has passed.
  */
@@ -6,6 +12,7 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { closePendingApprovals } from "@/lib/approvals/approvals";
 import { notifyAdmins } from "@/lib/notifications/notify";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** Publish every SCHEDULED post whose time has come. Returns the number published. */
 export async function publishDueScheduledPosts(now = new Date()): Promise<number> {
@@ -32,5 +39,6 @@ export async function publishDueScheduledPosts(now = new Date()): Promise<number
     });
     await notifyAdmins(`Scheduled post published: ${post.title}`, "The post went live at its scheduled time.", `/blog/${post.slug}`);
   }
+  if (published > 0) invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   return published;
 }

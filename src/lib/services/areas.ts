@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma Area, audit logging and public cache invalidation
+ * [OUTPUT]: area validation, create and update services
+ * [POS]: area write service; invalidates the public areas cache after mutations
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Coverage areas — create / update rules shared by POST /api/admin/areas, PATCH
  * /api/admin/areas/[id] and the AI area tools. Name, state, city, description and the
  * coordinates are required and cannot be blanked; a second area with the same name in the
@@ -9,6 +15,7 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { amenityColumns, intOrNull, numberOrNull, slugify, textOrNull, uniqueAreaSlug } from "@/lib/property/server/listing-fields";
 import { ServiceError } from "./service-utils";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
 export class AreaError extends ServiceError {}
@@ -78,6 +85,7 @@ export async function createArea(body: Body, actor: AreaActor) {
     },
   });
   await auditLog({ source: "admin", action: "create", message: `Area created by ${actor.name}`, meta: { id: created.id, name: created.name, slug: created.slug, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.areas);
   return created;
 }
 
@@ -133,5 +141,6 @@ export async function updateArea(id: string, body: Body, actor: AreaActor) {
   const data = await areaChanges(area, body);
   const updated = await db.area.update({ where: { id }, data });
   await auditLog({ source: "admin", action: "update", message: `Area updated by ${actor.name}`, meta: { id, name: updated.name, fields: Object.keys(data), ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.areas);
   return { item: updated, fields: Object.keys(data) };
 }

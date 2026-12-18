@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on approval tables, AI action runner and public cache invalidation
+ * [OUTPUT]: approval resolution and side-effect application
+ * [POS]: approval service; invalidates public caches when property, project or content side effects apply
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Shared approval resolution — used by the Approval Center PATCH route, the AI assistant's
  * approval_decide tool and the inline Approve / Deny of the Console Assistant's action cards
  * (src/lib/ai/assistants/actions.ts). Approving applies REAL side effects on the referenced record;
@@ -13,6 +19,7 @@ import { actionAssistant, executeAiAction, loadActionPayload, rejectAiAction } f
 import { ASSISTANT_DEFAULT_NAMES } from "@/lib/ai/assistants/defaults";
 import { ServiceError } from "@/lib/services/service-utils";
 import { queueNewMatches } from "@/lib/services/new-match-queue";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /**
  * PROPOSED: a chat card waiting for its owner (Confirm / Submit for approval);
@@ -113,15 +120,19 @@ async function applySideEffect(type: string, refId: string, approve: boolean): P
       await db.property.update({ where: { id: refId }, data: approve ? { status: "ACTIVE", verification: "VERIFIED" } : { status: "INACTIVE" } });
       // saved-search watchers hear about the new listing from the scheduler tick; queueing never throws
       if (approve) await queueNewMatches([refId]);
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
       break;
     case "PROJECT":
       if (approve) await db.project.update({ where: { id: refId }, data: { status: "ACTIVE", verified: true } });
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
       break;
     case "BLOG":
       await db.blogPost.update({ where: { id: refId }, data: approve ? { status: "PUBLISHED", publishedAt: new Date() } : { status: "ARCHIVED" } });
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
       break;
     case "NEWS":
       await db.newsArticle.update({ where: { id: refId }, data: approve ? { status: "PUBLISHED", verifiedAt: new Date() } : { status: "ARCHIVED" } });
+      invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
       break;
     default:
       // MARKET_DATA, TRANSACTION, AI_ACTION: no structural change here

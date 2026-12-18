@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached project directory and area list queries
+ * [OUTPUT]: projects directory page with filters
+ * [POS]: public project directory; reads the tagged projects/areas cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -18,20 +25,29 @@ export const metadata: Metadata = {
 
 const PROJECT_TYPES = ["CONDOMINIUM", "SERVICED_RESIDENCE", "APARTMENT", "TOWNHOUSE"] as const;
 
+const getProjectDirectory = cachedPublicQuery(
+  async () => {
+    const [projects, areas] = await Promise.all([
+      db.project.findMany({
+        where: { status: "ACTIVE" },
+        include: { area: { select: { name: true, slug: true } } },
+        orderBy: { name: "asc" },
+      }),
+      db.area.findMany({ select: { name: true, slug: true }, orderBy: { name: "asc" } }),
+    ]);
+    return { projects, areas };
+  },
+  ["public-project-directory"],
+  { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.projects, PUBLIC_CACHE_TAGS.areas] },
+);
+
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
   const params = await searchParams;
   const query = searchParamValue(params, "q").trim();
   const type = searchParamValue(params, "type").trim().toUpperCase();
   const areaSlug = searchParamValue(params, "area").trim();
 
-  const [projects, areas] = await Promise.all([
-    db.project.findMany({
-      where: { status: "ACTIVE" },
-      include: { area: { select: { name: true, slug: true } } },
-      orderBy: { name: "asc" },
-    }),
-    db.area.findMany({ select: { name: true, slug: true }, orderBy: { name: "asc" } }),
-  ]);
+  const { projects, areas } = await getProjectDirectory();
 
   const searchText = query.toLowerCase();
   const filtered = projects.filter((project) => {

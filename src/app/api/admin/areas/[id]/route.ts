@@ -1,9 +1,16 @@
+/**
+ * [INPUT]: depends on admin auth, area update service and public cache invalidation
+ * [OUTPUT]: PATCH and DELETE admin area handlers
+ * [POS]: admin area write route; invalidates the public areas cache after deletes
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
 import { updateArea } from "@/lib/services/areas";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { serviceErrorBody } from "@/lib/services/service-utils";
 
 /** PATCH /api/admin/areas/[id] — partial update (rules in src/lib/services/areas.ts). */
@@ -53,6 +60,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await db.area.delete({ where: { id } });
     await auditLog({ source: "admin", action: "delete", message: `Area deleted by ${user.name}`, meta: { id, name: existing.name } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.areas);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

@@ -1,9 +1,16 @@
+/**
+ * [INPUT]: depends on cached popular area and active-listing counts
+ * [OUTPUT]: PopularAreasSection and its fallback
+ * [POS]: homepage area section; reads the tagged areas/properties cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Explore popular areas" section (server), its area card and Suspense fallback. */
 import Link from "next/link";
 import Image from "next/image";
 import type { Area } from "@prisma/client";
 import { ArrowRight, MapPin, TrendingDown, TrendingUp } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Section } from "@/components/layout/section";
@@ -12,15 +19,24 @@ import { cn } from "@/lib/core/utils";
 import { formatPsfShort } from "@/lib/core/format";
 import { POPULAR_AREA_SLUGS } from "./home-types";
 
+const getPopularAreas = cachedPublicQuery(
+  async () => {
+    const [areas, grouped] = await Promise.all([
+      db.area.findMany({
+        where: { slug: { in: POPULAR_AREA_SLUGS } },
+        orderBy: { volume12m: "desc" },
+        take: 6,
+      }),
+      db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
+    ]);
+    return { areas, grouped };
+  },
+  ["public-home-popular-areas"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.properties] },
+);
+
 export async function PopularAreasSection() {
-  const [areas, grouped] = await Promise.all([
-    db.area.findMany({
-      where: { slug: { in: POPULAR_AREA_SLUGS } },
-      orderBy: { volume12m: "desc" },
-      take: 6,
-    }),
-    db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
-  ]);
+  const { areas, grouped } = await getPopularAreas();
   const countByArea = new Map(grouped.map((g) => [g.areaId, g._count._all]));
 
   return (

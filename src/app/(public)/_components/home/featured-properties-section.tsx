@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached public property query and PropertyCard
+ * [OUTPUT]: FeaturedPropertiesSection and its fallback
+ * [POS]: homepage featured listings section; reads the tagged properties cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Featured properties" section (server) and its Suspense fallback. */
 import Link from "next/link";
 import { ArrowRight, Building2 } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -9,13 +16,20 @@ import { PropertyCard, PropertyCardSkeleton } from "@/components/property/proper
 import { toPropertyCardData } from "@/components/public/property-card-data";
 import { PROPERTY_INCLUDE } from "./home-types";
 
+const getFeaturedProperties = cachedPublicQuery(
+  () =>
+    db.property.findMany({
+      where: { status: "ACTIVE", listingType: "SALE", featured: true },
+      orderBy: { postedAt: "desc" },
+      take: 8,
+      include: PROPERTY_INCLUDE,
+    }),
+  ["public-home-featured"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.properties] },
+);
+
 export async function FeaturedPropertiesSection() {
-  const items = await db.property.findMany({
-    where: { status: "ACTIVE", listingType: "SALE", featured: true },
-    orderBy: { postedAt: "desc" },
-    take: 8,
-    include: PROPERTY_INCLUDE,
-  });
+  const items = await getFeaturedProperties();
 
   return (
     <Section

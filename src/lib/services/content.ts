@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma BlogPost/NewsArticle, audit logging and public cache invalidation
+ * [OUTPUT]: blog and news validation/create/update/status services
+ * [POS]: content write service; invalidates the public content cache after mutations
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Blog and news rules — create, edit and status changes, shared by /api/admin/blog(/[id]),
  * /api/admin/news(/[id]) and the AI content tools, so an article is validated the same way
  * whoever writes it.
@@ -16,6 +22,7 @@ import { auditLog } from "@/lib/core/audit";
 import { closePendingApprovals } from "@/lib/approvals/approvals";
 import { invalidChoiceMessage, matchChoice, slugify, textOrNull, uniqueSlug } from "@/lib/property/server/listing-fields";
 import { ServiceError, parseChoice, parseFlag, toStringList } from "./service-utils";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 export const BLOG_STATUSES = ["DRAFT", "IN_REVIEW", "APPROVED", "SCHEDULED", "PUBLISHED", "ARCHIVED"];
 export const NEWS_STATUSES = ["PENDING", "PUBLISHED", "ARCHIVED"];
@@ -148,6 +155,7 @@ export async function createBlogPost(body: Body, actor: ContentActor) {
     },
   });
   await auditLog({ source: "admin", action: "blog_create", message: `Blog post created: ${post.title} (${post.slug})`, meta: { id: post.id, slug: post.slug, status: post.status, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   return post;
 }
 
@@ -212,6 +220,7 @@ export async function updateBlogPost(id: string, body: Body, actor: ContentActor
     message: versioned ? `Blog post "${updated.title}" edited — previous revision archived as v${post.version}` : `Blog post "${post.title}" metadata updated`,
     meta: { id, ...(versioned ? { newVersion: updated.version } : { fields }), ...actorMeta(actor) },
   });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   return { item: updated, previous: post, fields, versioned };
 }
 
@@ -251,6 +260,7 @@ export async function setBlogStatus(id: string, input: BlogStatusChange, actor: 
   let closedApprovals = 0;
   if (status !== post.status) {
     await auditLog({ source: "admin", action: "blog_status", message: `Blog post "${post.title}" status: ${post.status} -> ${status}`, meta: { id, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   }
   const settled = status === "PUBLISHED" || status === "SCHEDULED" ? "APPROVED" : status === "ARCHIVED" ? "REJECTED" : null;
   if (settled) {
@@ -295,6 +305,7 @@ export async function createNewsArticle(body: Body, actor: ContentActor) {
     },
   });
   await auditLog({ source: "admin", action: "news_create", message: `News entry created: ${article.title} (${article.publisher})`, meta: { id: article.id, slug: article.slug, status: article.status, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   return article;
 }
 
@@ -344,6 +355,7 @@ export async function updateNewsArticle(id: string, body: Body, actor: ContentAc
   if (fields.length === 0) throw new ContentError("Nothing to update — pass at least one field");
   const updated = await db.newsArticle.update({ where: { id }, data });
   await auditLog({ source: "admin", action: "news_edit", message: `News entry "${updated.title}" updated (metadata)`, meta: { id, fields, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   return { item: updated, previous: article, fields };
 }
 
@@ -364,6 +376,7 @@ export async function setNewsStatus(id: string, raw: unknown, actor: ContentActo
     data: { status, ...(status === "PUBLISHED" && !article.verifiedAt ? { verifiedAt: new Date() } : {}) },
   });
   await auditLog({ source: "admin", action: "news_status", message: `News entry "${article.title}" status: ${article.status} -> ${status}`, meta: { id, ...actorMeta(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.content);
   const settled = status === "PUBLISHED" ? "APPROVED" : status === "ARCHIVED" ? "REJECTED" : null;
   const closedApprovals = settled ? await closePendingApprovals("NEWS", id, settled, actor.name, `${status.toLowerCase()} directly by ${editorName(actor)}`) : 0;
   return { item: updated, previous: article.status, changed: true, closedApprovals };

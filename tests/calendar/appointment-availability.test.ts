@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
 import { getAgentAvailability, listAvailableSlots } from "@/lib/services/appointment-availability";
+import { malaysiaIsoDate } from "@/lib/core/format";
 
 const email = "availability-test-agent@example.com";
 let agentId = "";
@@ -35,6 +36,17 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+
+/** Next Malaysia calendar day matching the predicate, starting tomorrow (within maxDaysAhead). */
+function futureDay(accept: (weekday: number) => boolean): string {
+  for (let offset = 1; offset <= 50; offset++) {
+    const day = malaysiaIsoDate(new Date(Date.now() + offset * 24 * 60 * 60 * 1000));
+    const weekday = new Date(`${day}T12:00:00+08:00`).getUTCDay();
+    if (accept(weekday)) return day;
+  }
+  throw new Error("No matching future day within 50 days");
+}
+
 describe("agent availability", () => {
   test("saved working hours are read back", async () => {
     const availability = await getAgentAvailability(agentId);
@@ -46,21 +58,22 @@ describe("agent availability", () => {
   });
 
   test("slot generation returns a working-day grid", async () => {
-    const slots = await listAvailableSlots({ agentId, date: "2026-12-16" });
+    const workingDay = futureDay((weekday) => weekday !== 0);
+    const slots = await listAvailableSlots({ agentId, date: workingDay });
     expect(slots.length).toBeGreaterThan(0);
     expect(slots.every((slot) => typeof slot.available === "boolean")).toBe(true);
     // 09:00 Malaysia time is 01:00 UTC
-    expect(slots[0].start).toBe("2026-12-16T01:00:00.000Z");
+    expect(slots[0].start).toBe(new Date(`${workingDay}T09:00:00+08:00`).toISOString());
   });
 
   test("a day off has no slots", async () => {
-    // 2026-12-13 is a Sunday (daysOff 0)
-    const slots = await listAvailableSlots({ agentId, date: "2026-12-13" });
+    const sunday = futureDay((weekday) => weekday === 0);
+    const slots = await listAvailableSlots({ agentId, date: sunday });
     expect(slots).toEqual([]);
   });
 
   test("a date outside the booking horizon yields no slots", async () => {
-    const slots = await listAvailableSlots({ agentId, date: "2030-01-07" });
+    const slots = await listAvailableSlots({ agentId, date: malaysiaIsoDate(new Date(Date.now() + 400 * 24 * 60 * 60 * 1000)) });
     expect(slots).toEqual([]);
   });
 });

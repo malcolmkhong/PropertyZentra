@@ -2,12 +2,18 @@
 
 > L2 | Parent: ../.claude/CLAUDE.md
 
-Local verification lives here. No browser, Playwright, screenshots, or production secrets.
+Local verification only. No browser, Playwright, screenshots, production secrets, or silent skips.
 
-- `flows/`: real user-flow tests. These start with rendered UI interactions and follow the complete local app, auth, API, service, and database path.
-- `integration/`: critical non-UI flows such as authenticated jobs and encrypted storage. These use real services and are opt-in when credentials are required.
-- `support/`: one-server local runner and real auth/fetch helpers. Test files never start their own server.
-- `setup/`: DOM environment setup for client components.
-- `calendar/`, `genui/`, `map/`, `phase0/`, `refactor/`: feature-focused component, protocol, cache, security, and foundation tests. Keep only tests that protect user-visible behavior or critical application safety.
+- `flows/`: user-flow verification through the real local app, auth, routes, services and database. Rendered UI interactions are required where a UI entry point exists; API-entry route calls cover API-only flows. Run with `bun run test:flow`.
+- `integration/`: critical non-UI paths against real services, database and storage; external boundaries may be mocked only when documented, and that evidence is partial. Run with `bun run test:integration`.
+- `support/`: shared runner, one real local server, real auth/session helpers and deterministic fixtures. Test files never start their own server and never depend on a fixed or externally started port.
+- `setup/`: DOM environment setup for component tests.
+- `calendar/`, `genui/`, `map/`, `phase0/`, `refactor/`: retained component, contract and map-domain tests. Keep only tests protecting user-visible behavior, critical safety, or high-risk logic that cannot reasonably be covered in flows. Run with `bun run test:components`.
+
+Rules:
+- Required suites fail loudly when prerequisites are missing; never use skip mechanisms to hide missing prerequisites or count skipped tests as passing evidence.
+- Tests create unique data and clean up rows/objects they create.
+- Temporary tests are removed after the task; obsolete tests are deleted instead of accumulated.
+- Layers, risk depth, commands and reporting rules live in `TESTING.md`.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

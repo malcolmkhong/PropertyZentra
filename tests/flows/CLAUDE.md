@@ -2,12 +2,20 @@
 
 > L2 | Parent: ../CLAUDE.md
 
-Real local user-flow tests. Each test drives a rendered component or real route from a user action to the final visible result, database state, or error message.
+Local user-flow verification. Each test drives the real application path from a user or API entry
+point to the final visible result, response, database state, or error message.
 
 - `account/`: member home-search memory, consent, data rights, account features, and Better Auth email sign-up/sign-in with Sentinel protection.
-- `admin/`: admin dashboards and governance screens.
-- `agent/`: agent memory isolation and LPEPH verification API/UI flows, including profile fetch, gate, reset, admin recheck, and directory visibility.
+- `admin/`: admin dashboards, provider/model controls, and governance flows.
+- `agent/`: agent memory isolation and LPEPH verification API/UI flows.
+- `public/`: public page-map entrypoints and map API validation.
 
-Run through `bun run test:flow`. The runner starts one real Next server and runs each file in its own process.
+Flow tests use rendered UI interactions where a UI entry point exists. API-entry flows are valid
+user-facing route verification, but they are not UI E2E coverage; UI behavior needs a rendered
+flow. Component-only or pure logic checks belong in `tests/` feature folders, not here.
+
+Run through `bun run test:flow`. The shared runner starts one real Next server and LPEPH fixture,
+then runs each file in its own process. Tests never start their own server, never use an external
+fixed port, create unique data, clean up, and do not skip required cases.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

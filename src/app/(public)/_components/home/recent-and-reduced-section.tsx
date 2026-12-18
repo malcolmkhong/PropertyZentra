@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached recent and price-reduced listing queries
+ * [OUTPUT]: RecentAndReducedSection and its fallback
+ * [POS]: homepage recent/reduced section; reads the tagged properties cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 /** Homepage "Recently added" + "Price reductions" two-column section (server) and its Suspense fallback. */
 import Link from "next/link";
 import { ArrowRight, Building2, Tag } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -9,25 +16,34 @@ import { PropertyCard, PropertyCardSkeleton } from "@/components/property/proper
 import { toPropertyCardData } from "@/components/public/property-card-data";
 import { PROPERTY_INCLUDE } from "./home-types";
 
+const getRecentAndReduced = cachedPublicQuery(
+  async () => {
+    const [recent, reducedRaw] = await Promise.all([
+      db.property.findMany({
+        where: { status: "ACTIVE", listingType: "SALE" },
+        orderBy: { postedAt: "desc" },
+        take: 4,
+        include: PROPERTY_INCLUDE,
+      }),
+      db.property.findMany({
+        where: { status: "ACTIVE", listingType: "SALE", originalPrice: { not: null } },
+        orderBy: { postedAt: "desc" },
+        take: 20,
+        include: PROPERTY_INCLUDE,
+      }),
+    ]);
+    // price < originalPrice cannot be expressed as a column comparison in Prisma — filter in JS
+    const reduced = reducedRaw
+      .filter((p) => p.originalPrice != null && p.price < p.originalPrice)
+      .slice(0, 4);
+    return { recent, reduced };
+  },
+  ["public-home-recent"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.properties] },
+);
+
 export async function RecentAndReducedSection() {
-  const [recent, reducedRaw] = await Promise.all([
-    db.property.findMany({
-      where: { status: "ACTIVE", listingType: "SALE" },
-      orderBy: { postedAt: "desc" },
-      take: 4,
-      include: PROPERTY_INCLUDE,
-    }),
-    db.property.findMany({
-      where: { status: "ACTIVE", listingType: "SALE", originalPrice: { not: null } },
-      orderBy: { postedAt: "desc" },
-      take: 20,
-      include: PROPERTY_INCLUDE,
-    }),
-  ]);
-  // price < originalPrice cannot be expressed as a column comparison in Prisma — filter in JS
-  const reduced = reducedRaw
-    .filter((p) => p.originalPrice != null && p.price < p.originalPrice)
-    .slice(0, 4);
+  const { recent, reduced } = await getRecentAndReduced();
 
   const headerLinkClass =
     "inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-sm text-sm font-medium text-bronze-dark hover:underline sm:min-h-0";

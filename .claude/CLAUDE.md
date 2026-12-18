@@ -8,6 +8,9 @@ feature details live in the linked source-of-truth documents.
 
 ## Core principles
 
+### Question framing
+- Assume my questions concern future plans unless I explicitly say "now", which refers to the current situation.
+
 ### Automation principle
 - Always prioritize automation, including decisions, verification, validation, risk controls, and exception handling.
 - Do not recommend human review simply because a process involves risk, uncertainty, or authority. First determine whether code, deterministic rules, APIs, AI, audit logs, confidence thresholds, or other technical controls can manage that risk.
@@ -17,20 +20,41 @@ feature details live in the linked source-of-truth documents.
 
 ### Evidence-First Principle
 - Prove before recommending or claiming. Validate new solutions before adoption.
-- Match testing effort to risk and complexity.
+- Match testing and verification effort to risk and complexity.
 - Keep small changes lightweight.
-
-### Test Lifecycle Principle
-- Temporary tests must be removed after the task.
-- Long-term tests must be retained only when they provide ongoing value.
+- Passing tests are evidence only for what they executed. Isolated or mocked checks never prove
+  end-to-end functionality.
 
 ### Verification principles
-- Real integration and user-flow verification are the primary pass gate; details and commands live in `TESTING.md`.
-- Every new endpoint, admin page, workflow, migration behavior, or auth change needs a real integration or user-flow test before it is marked done.
-- Prefer real user workflows over isolated unit-only tests. No browser automation, Playwright, or screenshots.
-- Run the targeted local suite before pushing; fix failures before pushing.
-- Do not mark a tracker task done until its test exists and passes.
-- Do not verify tracked files after changes. Do not check push/CI/deployment status unless the owner explicitly asks for final verification. A human handles post-deploy verification and reports issues back to the AI.
+- **User-side correctness:** the ultimate verification target is observable behaviour through the
+  real application path — user actions, API calls, authentication, data, storage, errors and
+  security boundaries. Isolated logic, component or contract tests do not establish that a feature
+  works.
+- **Complete scope:** verify relevant logic, integration, data and migration behaviour, error
+  handling, security boundaries and user workflows. Trace the path and failure modes before
+  choosing tests; do not omit critical verification because pieces look correct.
+- **Risk-based depth:** depth follows complexity, impact, dependencies and failure risk. Protect
+  critical paths strongly; keep simple low-risk changes light. No fixed test quantities and no
+  coverage targets.
+- **Behavioural accuracy:** verify actual execution outcomes. Use real dependencies when their
+  behaviour is part of the claim; mock only external boundaries outside it and label that evidence
+  partial. A successful intermediate step is not proof of the final outcome.
+- **Purposeful coverage:** every test protects a stated observable behaviour or critical contract.
+  Remove duplicated, artificial and obsolete tests.
+- **Evidence integrity:** report **Verified**, **Partially verified**, or **Not verified**.
+  Failures, skipped tests, missing prerequisites and execution limits are reported accurately.
+  Required suites fail loudly on missing prerequisites; no silent skips to green.
+- **Test lifecycle:** temporary tests are removed after the task. Long-term tests remain only when
+  they provide ongoing value. Tests are deterministic, self-contained, clean up their data, and
+  never rely on an externally started server.
+- **Verification gate:** every new endpoint, admin page, workflow, migration behaviour or auth
+  change needs real integration or user-flow verification before it is marked done. Run targeted
+  local checks before pushing; fix failures before pushing. Do not mark a tracker task done until
+  its verification exists and passes.
+- Do not verify tracked files after changes. Do not check push/CI/deployment status unless the
+  owner explicitly asks for final verification. A human handles post-deploy verification and
+  reports issues back to the AI.
+- Test layers, commands, prerequisites, risk depth and evidence rules live in `TESTING.md`.
 
 ### Release trigger
 - When the owner says **“ship it”**, run the full release workflow without asking separately for commit/push approval: commit the current relevant changes (never `.env*` or secrets), push the current branch, let auto-promote run CI checks and merge to `main`, let the release workflow build the staged container, run the controlled `prisma migrate deploy` with the advisory lock, promote the deployment, and run post-deploy verification.
@@ -51,7 +75,8 @@ feature details live in the linked source-of-truth documents.
 | System map, modules, AI architecture, LPEPH overview | `ARCHITECTURE.md` |
 | Infrastructure, environment, CI/CD, release pipeline, migrations, Vercel container, secrets | `DEPLOYMENT.md` |
 | Authentication, Better Auth/Sentinel, RBAC, PDPA, data handling | `SECURITY.md` |
-| Verification policy, test commands, historical checks | `TESTING.md` |
+| Verification policy, layers, commands, evidence rules | `TESTING.md` |
+| Public caching, cache tags, loading boundaries, lazy AI dock | `docs/PERFORMANCE.md` |
 | Cron decision protocol and approvals | `docs/CRON-JOB-DECISIONS.md` |
 | Active implementation tracker | `docs/REMAINING-TASKS.md` |
 | LPEPH verification plan, backfill and handoff notes | `docs/LPEPH-VERIFICATION-PLAN.md` |
@@ -61,9 +86,18 @@ feature details live in the linked source-of-truth documents.
 | Coding conventions, UI inventory, external workspaces | `docs/AGENT-GUIDE.md` |
 | Flow and support test structure | `tests/CLAUDE.md` and `tests/support/CLAUDE.md` |
 
+## Shared memory
+
+Magpie memory (`mcp__magpie-memory__*`) holds cross-project preferences, feedback, rules and references.
+
+1. At session start and before project decisions, call `memory_search` with `project: "A:\\Marcus"` and `scope: "all"`. Pass the project explicitly: the magpie server can resolve its working folder to `C:\Windows\system32` and then miss project memories. No query lists all memories.
+2. Save cross-project preferences, rules and feedback with scope `global`. Save PropertyZentra facts with `project: "A:\\Marcus"`.
+3. Save pointers and non-obvious facts only. Never save secret values. Project rules, architecture and state stay in the repo documents.
+4. User rules win. Explicit user instructions, global `CLAUDE.md`, `.claude/CLAUDE.md` and the linked source-of-truth documents override any memory that conflicts with them.
+
 ## Working loop
 
-1. Read this file, then the router document(s) for the area you touch.
+1. Read this file, recall magpie memory with explicit `project: "A:\\Marcus"`, then read the router document(s) for the area you touch.
 2. Read the target directory's `CLAUDE.md` (L2) and the target file's L3 header before editing.
 3. Make the smallest modular change that satisfies the workflow.
 4. Verify with real user-flow/integration tests and the required local checks.

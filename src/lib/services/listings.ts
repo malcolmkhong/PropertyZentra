@@ -1,4 +1,10 @@
 /**
+ * [INPUT]: depends on Prisma Property, audit logging, notifications and public cache invalidation
+ * [OUTPUT]: admin and agent listing create/update services
+ * [POS]: listing write service; invalidates the public properties cache after mutations
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+/**
  * Listing writes — the single place for the create / update rules of property listings.
  * Used by /api/admin/properties(/[id]), /api/agent/listings(/[id]) and the AI listing tools,
  * so a listing is validated the same way whoever creates or edits it.
@@ -8,6 +14,7 @@
  * and are rejected with the list of valid codes otherwise (see listing-fields.ts).
  */
 import { ServiceError } from "./service-utils";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
@@ -135,6 +142,7 @@ export async function adminCreateListing(body: Body, actor: ListingActor) {
     include: PROPERTY_INCLUDE,
   });
   await auditLog({ source: "admin", action: "create", message: `Property created by ${actor.name}`, meta: { id: created.id, title: created.title, slug: created.slug, ...via(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
   if (created.status === "ACTIVE") await queueNewMatches([created.id]); // notified by the scheduler tick
   return created;
 }
@@ -214,6 +222,7 @@ export async function adminUpdateListing(id: string, body: Body, actor: ListingA
     else if (next === "INACTIVE") await notifyUser(existing.agentId, "Listing deactivated", `"${existing.title}" was deactivated by an administrator.`, "/agent/listings", "LISTING");
   }
   await auditLog({ source: "admin", action: "update", message: `Property updated by ${actor.name}`, meta: { id, title: updated.title, status: updated.status, ...via(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
   if (next === "ACTIVE" && existing.status !== "ACTIVE") await queueNewMatches([id]);
   return { item: updated, fields: Object.keys(data), previous: existing, agentNotified: !!(next && next !== existing.status && existing.agentId) };
 }
@@ -283,6 +292,7 @@ export async function agentCreateListing(body: Body, actor: ListingActor) {
     select: { id: true, slug: true, status: true, title: true },
   });
   await auditLog({ source: "agent", action: "listing_create", message: `Listing "${data.title}" submitted for review`, meta: { agentId: actor.id, propertyId: listing.id, status: listing.status, ...via(actor) } });
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
   return listing;
 }
 
@@ -339,5 +349,6 @@ export async function agentUpdateListing(id: string, body: Body, actor: ListingA
     meta: { agentId: actor.id, propertyId: id, status: updated.status, resubmitted: backToReview, ...via(actor) },
   });
   if (updated.status === "ACTIVE" && listing.status !== "ACTIVE") await queueNewMatches([id]);
+  invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
   return { ...updated, resubmitted: backToReview, fields: Object.keys(data) };
 }

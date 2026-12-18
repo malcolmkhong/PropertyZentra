@@ -1,9 +1,17 @@
+/**
+ * [INPUT]: depends on request-deduped cached project lookup and related public queries
+ * [OUTPUT]: project detail page and metadata
+ * [POS]: public project detail; shares one cached project read between metadata and page
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { BadgeCheck, Building2, MapPin, ReceiptText, SearchX } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { parseList, formatRM, formatPsfShort, formatPeriod, labelize, TENURE_LABELS } from "@/lib/core/format";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Section } from "@/components/layout/section";
@@ -22,12 +30,17 @@ import { toPropertyCardData } from "@/components/public/property-card-data";
 import { ProjectCard } from "../_components/project-card";
 import { BuildingViewer } from "./_components/building-viewer";
 
+const getProjectDetail = cache(
+  cachedPublicQuery(
+    (slug: string) => db.project.findUnique({ where: { slug }, include: { area: true } }),
+    ["public-project-detail"],
+    { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.projects] },
+  ),
+);
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const project = await db.project.findUnique({
-    where: { slug },
-    select: { name: true, type: true, description: true, area: { select: { name: true } } },
-  });
+  const project = await getProjectDetail(slug);
   if (!project) return { title: "Project not found" };
   return {
     title: `${project.name} — median psf, listings, transactions`,
@@ -45,7 +58,7 @@ const MAP_LEGEND: { kind: MarkerKind; label: string }[] = [
 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const project = await db.project.findUnique({ where: { slug }, include: { area: true } });
+  const project = await getProjectDetail(slug);
   if (!project) notFound();
   const area = project.area;
 

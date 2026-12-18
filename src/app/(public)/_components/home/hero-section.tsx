@@ -7,6 +7,22 @@ import type { HeroAreaOption } from "../hero-search";
 import { QUICK_LINKS } from "./home-types";
 import type { HeroStat } from "./home-types";
 
+/** Reserve the hero's height while hero data streams in, avoiding layout shift. */
+export function HeroSectionFallback() {
+  return (
+    <section className="min-h-[520px] bg-charcoal" aria-hidden="true">
+      <div className="mx-auto flex min-h-[520px] w-full max-w-7xl items-center px-4 py-14 lg:px-8">
+        <div className="w-full max-w-2xl space-y-4">
+          <div className="h-3 w-56 animate-pulse rounded bg-white/15" />
+          <div className="h-10 w-full animate-pulse rounded bg-white/15" />
+          <div className="h-4 w-3/4 animate-pulse rounded bg-white/10" />
+          <div className="h-12 w-full animate-pulse rounded-lg bg-white/10" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function HeroSection({
   heroUrl,
   searchAreas,

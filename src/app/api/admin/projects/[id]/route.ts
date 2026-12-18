@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on admin auth, project services and public cache invalidation
+ * [OUTPUT]: PATCH and DELETE admin project handlers
+ * [POS]: admin project write route; invalidates the public projects cache after deletes
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -5,6 +11,7 @@ import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
 import { serviceErrorBody } from "@/lib/services/service-utils";
 import { PROJECT_INCLUDE, PROJECT_MODERATION_FIELDS, checkProjectModeration, checkProjectUpdate, moderateProject, updateProjectDetails } from "@/lib/services/projects";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** PATCH /api/admin/projects/[id] — details and/or status + verified (rules in src/lib/services/projects.ts). */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -59,6 +66,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await db.project.delete({ where: { id } });
     await auditLog({ source: "admin", action: "delete", message: `Project deleted by ${user.name}`, meta: { id, name: existing.name } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

@@ -1,10 +1,18 @@
+/**
+ * [INPUT]: depends on request-deduped cached news lookup and related areas
+ * [OUTPUT]: news detail page and metadata
+ * [POS]: public news detail; shares one cached article read between metadata and page
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { formatDate, labelize, parseList } from "@/lib/core/format";
 import { ArrowLeft, BadgeCheck, CalendarDays, ExternalLink, Newspaper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -13,13 +21,21 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { newsCategoryLabel } from "../_components/category-chips";
 import { ShareButtons } from "../../blog/[slug]/_components/share-buttons";
 
+const getNewsArticle = cache(
+  cachedPublicQuery(
+    (slug: string) => db.newsArticle.findUnique({ where: { slug } }),
+    ["public-news-detail"],
+    { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content] },
+  ),
+);
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const article = await db.newsArticle.findUnique({ where: { slug } });
+  const article = await getNewsArticle(slug);
   if (!article) return { title: "Article not found" };
   return {
     title: article.title,
@@ -37,7 +53,7 @@ export async function generateMetadata({
 
 export default async function NewsDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const article = await db.newsArticle.findUnique({ where: { slug } });
+  const article = await getNewsArticle(slug);
   if (!article || article.status !== "PUBLISHED") notFound();
 
   const areaSlugs = parseList<string>(article.relatedAreas);

@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on cached area directory query and area map/card components
+ * [OUTPUT]: areas directory page with filters and map
+ * [POS]: public area directory; reads the tagged areas/properties cache
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchX } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -38,15 +45,24 @@ function stateFilterClass(selected: boolean): string {
   );
 }
 
+const getAreaDirectory = cachedPublicQuery(
+  async () => {
+    const [areas, listingCounts] = await Promise.all([
+      db.area.findMany({ orderBy: { name: "asc" } }),
+      db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
+    ]);
+    return { areas, listingCounts };
+  },
+  ["public-area-directory"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.properties] },
+);
+
 export default async function AreasPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
   const params = await searchParams;
   const query = searchParamValue(params, "q").trim();
   const state = searchParamValue(params, "state");
 
-  const [areas, listingCounts] = await Promise.all([
-    db.area.findMany({ orderBy: { name: "asc" } }),
-    db.property.groupBy({ by: ["areaId"], where: { status: "ACTIVE" }, _count: { _all: true } }),
-  ]);
+  const { areas, listingCounts } = await getAreaDirectory();
 
   const listingsByArea = new Map<string, number>();
   for (const row of listingCounts) {
