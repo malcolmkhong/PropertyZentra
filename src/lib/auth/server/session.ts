@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { betterAuthServer } from "@/lib/auth/better";
 import { db } from "@/lib/core/db";
-import type { Role } from "@/lib/auth/permissions";
+import { isLicenseVerificationActive, type Role } from "@/lib/auth/permissions";
 
 export type SessionUser = {
   id: string;
@@ -47,13 +47,28 @@ export async function getFreshUser(): Promise<{
   agentStatus: string;
   agency: string | null;
   avatar: string | null;
+  license: string | null;
+  licenseVerificationStatus: string;
+  licenseVerificationCategory: string | null;
+  licenseVerifiedAt: Date | null;
+  licenseVerificationExpiresAt: Date | null;
+  licenseVerifiedName: string | null;
+  licenseVerifiedFirm: string | null;
+  licenseVerifiedFirmNo: string | null;
+  licenseVerifiedPhotoUrl: string | null;
+  licenseVerificationReason: string | null;
 } | null> {
   const user = await currentRawSessionUser();
   if (!user?.email) return null;
   const email = user.email.toLowerCase();
   const dbUser = await db.user.findUnique({
     where: { email },
-    select: { id: true, name: true, email: true, role: true, status: true, agentStatus: true, agency: true, avatar: true },
+    select: {
+      id: true, name: true, email: true, role: true, status: true, agentStatus: true, agency: true, avatar: true,
+      license: true, licenseVerificationStatus: true, licenseVerificationCategory: true, licenseVerifiedAt: true,
+      licenseVerificationExpiresAt: true, licenseVerifiedName: true, licenseVerifiedFirm: true,
+      licenseVerifiedFirmNo: true, licenseVerifiedPhotoUrl: true, licenseVerificationReason: true,
+    },
   });
   if (!dbUser) return null;
   return { ...dbUser, role: (dbUser.role as Role) ?? "USER" };
@@ -88,6 +103,18 @@ export async function requireAgent(): Promise<
   const { user, error } = await requireActiveUser();
   if (error) return { user, error };
   if (user.role !== "AGENT" || user.agentStatus !== "APPROVED") return { user: null, error: NextResponse.json({ error: "Agent access required" }, { status: 403 }) };
+  return { user, error: null };
+}
+
+/** Approved + LPEPH-verified agent guard (DB-checked). */
+export async function requireVerifiedAgent(): Promise<
+  { user: NonNullable<Awaited<ReturnType<typeof getFreshUser>>>; error: null } | { user: null; error: NextResponse }
+> {
+  const { user, error } = await requireAgent();
+  if (error) return { user, error };
+  if (!isLicenseVerificationActive(user)) {
+    return { user: null, error: NextResponse.json({ error: "LPEPH verification required. Verify your registration in Agent Profile." }, { status: 403 }) };
+  }
   return { user, error: null };
 }
 

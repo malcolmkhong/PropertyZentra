@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { LeadError, updateLead } from "@/lib/services/leads";
 
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * Ownership boundary: lead.agentId must equal the session agent.
  */
 export async function GET(_req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 
@@ -35,7 +35,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
  * Ownership boundary: lead.agentId must equal the session agent.
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 
@@ -56,7 +56,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
  * DELETE /api/agent/leads/[id] — remove an OWN lead.
  */
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 

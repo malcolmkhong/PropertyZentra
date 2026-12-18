@@ -22,6 +22,15 @@ export default async function AgentApplicationPage() {
       license: true,
       phone: true,
       bio: true,
+      licenseVerificationStatus: true,
+      licenseVerificationCategory: true,
+      licenseVerifiedAt: true,
+      licenseVerificationExpiresAt: true,
+      licenseVerifiedName: true,
+      licenseVerifiedFirm: true,
+      licenseVerifiedFirmNo: true,
+      licenseVerifiedPhotoUrl: true,
+      licenseVerificationReason: true,
     },
   });
   if (!record) return null;
@@ -39,7 +48,19 @@ export default async function AgentApplicationPage() {
           agentStatus={record.agentStatus}
           agentAppliedAt={record.agentAppliedAt}
           agentReviewNote={record.agentReviewNote}
-          defaults={{ agency: record.agency ?? "", license: record.license ?? "", phone: record.phone ?? "", bio: record.bio ?? "" }}
+          verification={{
+            status: record.licenseVerificationStatus,
+            category: record.licenseVerificationCategory,
+            registrationNumber: record.license,
+            verifiedName: record.licenseVerifiedName,
+            verifiedFirm: record.licenseVerifiedFirm,
+            verifiedFirmNo: record.licenseVerifiedFirmNo,
+            verifiedAt: record.licenseVerifiedAt,
+            expiresAt: record.licenseVerificationExpiresAt,
+            photoUrl: record.licenseVerifiedPhotoUrl,
+            reason: record.licenseVerificationReason,
+          }}
+          defaults={{ phone: record.phone ?? "", bio: record.bio ?? "" }}
         />
       </div>
     </>

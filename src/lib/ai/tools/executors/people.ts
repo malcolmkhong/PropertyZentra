@@ -9,6 +9,7 @@ import { argText, argNumber, codeLabel, resolveUser, auditAdmin, rejectUnknownAr
 import { parseChoice } from "@/lib/services/service-utils";
 import type { ExecutorMap, ToolContext } from "./types";
 import { decideAgent, setUserRole, type AgentRole, type LifecycleActor } from "@/lib/services/agents";
+import { ensureDefaultConsents } from "@/features/consent";
 
 const LIFECYCLE_ACTOR = (ctx: ToolContext): LifecycleActor => ({ id: ctx.userId, name: ctx.userName, via: "ai_chat" });
 
@@ -36,7 +37,7 @@ export const peopleExecutors: ExecutorMap = {
       link: "/admin/users",
     };
   },
-  // ---- Writes: users (mirrors POST /api/auth/register + PATCH /api/admin/users/[id]) ----
+  // ---- Writes: users (mirrors admin user creation + PATCH /api/admin/users/[id]) ----
   async user_create(args, ctx) {
     if (ctx.role !== "ADMIN") throw new Error("Admin access required");
     const name = argText(args, "name") ?? "";
@@ -52,17 +53,25 @@ export const peopleExecutors: ExecutorMap = {
     if (license && (license.length < 3 || license.length > 40)) throw new Error("license (REN/REA no.) must be 3-40 characters");
     if (await db.user.findUnique({ where: { email }, select: { id: true } })) throw new Error(`An account with ${email} already exists`);
     if (ctx.dryRun) return preflightPassed({ target: { label: `New ${role} account ${email}` } });
-    const tempPassword = randomBytes(9).toString("base64url"); // 12 chars — within register's 8-72 rule
-    const created = await db.user.create({
-      data: {
-        name, email,
-        password: bcrypt.hashSync(tempPassword, 10),
-        phone: phone || null,
-        role,
-        // keep role and agentStatus consistent (same rule as set-role)
-        ...(role === "AGENT" ? { agentStatus: "APPROVED", agentReviewedAt: new Date(), agency: agency ?? null, license: license ?? null } : {}),
-      },
-      select: { id: true, name: true, email: true, role: true },
+    const tempPassword = randomBytes(9).toString("base64url"); // 12 chars — within Better Auth's 8-72 rule
+    const passwordHash = bcrypt.hashSync(tempPassword, 10);
+    const created = await db.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          name, email,
+          password: passwordHash,
+          phone: phone || null,
+          role,
+          // keep role and agentStatus consistent (same rule as set-role)
+          ...(role === "AGENT" ? { agentStatus: "APPROVED", agentReviewedAt: new Date(), agency: agency ?? null, license: license ?? null } : {}),
+        },
+        select: { id: true, name: true, email: true, role: true },
+      });
+      await tx.account.create({
+        data: { userId: user.id, accountId: user.id, providerId: "credential", password: passwordHash },
+      });
+      await ensureDefaultConsents(user.id, "admin_created", tx);
+      return user;
     });
     await auditAdmin(ctx, "user_create", `Created ${created.role} account ${created.email}`, { userId: created.id, role: created.role }); // never log the password
     return {

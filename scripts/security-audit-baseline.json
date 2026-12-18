@@ -131,22 +131,6 @@
       "vulnerable_versions": "<3.3.12"
     },
     {
-      "package": "next-auth",
-      "id": 1139362,
-      "url": "https://github.com/advisories/GHSA-7rqj-j65f-68wh",
-      "title": "Auth.js: Email normalizer validates the address before Unicode normalization, allowing a homoglyph @ bypass",
-      "severity": "critical",
-      "vulnerable_versions": ">=4.10.3 <4.24.15"
-    },
-    {
-      "package": "next-auth",
-      "id": 1139570,
-      "url": "https://github.com/advisories/GHSA-xmf8-cvqr-rfgj",
-      "title": "Auth.js: getToken() throws an uncaught exception on malformed Bearer authorization headers",
-      "severity": "high",
-      "vulnerable_versions": ">=4.0.6 <=4.24.14"
-    },
-    {
       "package": "next",
       "id": 1112645,
       "url": "https://github.com/advisories/GHSA-h25m-26qc-wcjf",

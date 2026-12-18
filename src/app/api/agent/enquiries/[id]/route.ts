@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { EnquiryError, updateEnquiry } from "@/lib/services/enquiries";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * body: { status }
  */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
   const { id } = await ctx.params;
 

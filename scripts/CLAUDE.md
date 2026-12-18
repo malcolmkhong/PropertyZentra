@@ -10,8 +10,8 @@ Build and release-infrastructure entry points. These files run outside Next.js r
 - `security-audit.ts`: runs `bun audit --production --json`, compares high/critical advisories against `security-audit-baseline.json`, and fails on new findings; `--write-baseline` is an owner-approved baseline refresh.
 - `release-vercel.ts`: `stage` enforces Container/staging mode and creates or reuses a production-target Vercel deployment, resolves VCR image digest, writes `predeploy.json`; `promote` promotes the staged deployment without rebuild; `summary` writes `release.json` and job summary.
 - `verify-production.ts`: post-promotion checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets, deployment version, and runtime error log stream; writes `postdeploy.json`.
-- `security-audit-baseline.json`: accepted high/critical production advisory baseline (45 entries on 2026-12-16).
+- `security-audit-baseline.json`: accepted high/critical production advisory baseline (43 entries after removing `next-auth`).
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
-- `env-contract.ts`: validates `.env.example`/`.env`/`.env.local` key parity, duplicates, canonical URL origins, and secret-template hygiene; `--vercel` checks required Production key metadata without reading values.
+- `env-contract.ts`: validates `.env.example`/`.env`/`.env.local` key parity, duplicates, canonical URL origins, secret-template hygiene, and rejects obsolete `AUTH_MODE`/`NEXTAUTH_*` keys; `--vercel` checks required Production key metadata without reading values.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

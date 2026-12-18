@@ -6,8 +6,9 @@
   Passwords stay bcrypt-compatible (cost 10) and are never stored or logged in plaintext.
 - **Google sign-in is primary** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`):
   Better Auth social provider, verified Google email, trusted-provider account linking to existing
-  PropertyZentra accounts. New verified emails create a normal `USER` account. Email/password remains a
-  development, demo-account and recovery fallback. Portal rules still run at `/login/continue`.
+  PropertyZentra accounts. New verified emails create a normal `USER` account. Email/password sign-in
+  and sign-up are optional and use the same Better Auth runtime, password hashing and session store.
+  Portal rules still run at `/login/continue`.
 - Roles: `USER` | `AGENT` | `ADMIN`, stored in the database and re-read by `getFreshUser()` for
   permission decisions. Cookie-cache values are not the authority for role changes or suspension.
 - **Route guards** — `(account)` layout redirects unauthenticated users to
@@ -20,9 +21,17 @@
   `src/lib/auth/client.ts` registers `sentinelClient()` with the project identify URL, sends browser
   fingerprint headers and solves PoW challenges automatically. Risk checks fail open when hosted
   Infra is unreachable or rejects the key; malformed enforcement responses still fail closed.
-  The legacy custom `POST /api/auth/register` route creates accounts directly and is not covered by
-  Better Auth sign-up security checks; migrate it to Better Auth sign-up when sign-up abuse controls
-  are required for that route.
+- **Account lifecycle hooks** — Better Auth `databaseHooks.user.create` creates default AI consent rows
+  and copies Google profile images to `User.avatar`. `databaseHooks.session.create` blocks accounts
+  whose status is not `ACTIVE` and writes a `signin.blocked` WARN audit row. Email sign-up and Google
+  OAuth both run through Better Auth; admin user creation mirrors the credential `Account` row.
+- **LPEPH verification** — signed-in agents and applicants may verify one LPEPH BIS record by choosing
+  `FIRM`, `MEMBER`, or `NEGOTIATOR` and entering a registration number. The verifier stores only the
+  minimal public-register snapshot (name, registration number, firm, status, expiry, photo URL);
+  mobile, email, address and IC are not stored. Verification is point-in-time and expires; license or
+  agency changes reset it. `requireVerifiedAgent()` guards agent writes, enquiries, leads, viewings,
+  uploads, AI tools and API v1 agent keys. Negotiator photos are fetched from LPEPH only after a
+  successful match and copied to R2 for stable delivery.
 
 ## Input validation & injection safety
 

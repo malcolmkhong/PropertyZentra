@@ -4,16 +4,16 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
-import { connectLocalApp, type LocalApp } from "../../support/app-client";
+import { connectLocalApp, signUpWithPassword, testClientIp, type LocalApp } from "../../support/app-client";
 
 const PASSWORD = "workflow-admin-pass-2026";
 const STAMP = Date.now();
 const AGENCY_A = `Agency A ${STAMP}`;
 const AGENCY_B = `Agency B ${STAMP}`;
 const EMAILS = {
-  a1: `agent-a1-${STAMP}@propertyzentra.test`,
-  a2: `agent-a2-${STAMP}@propertyzentra.test`,
-  b1: `agent-b1-${STAMP}@propertyzentra.test`,
+  a1: `agent-a1-${STAMP}@gmail.com`,
+  a2: `agent-a2-${STAMP}@gmail.com`,
+  b1: `agent-b1-${STAMP}@gmail.com`,
 };
 
 let server: LocalApp;
@@ -24,8 +24,7 @@ const privateKey = `private agent note ${STAMP}`;
 
 async function createAgent(key: keyof typeof EMAILS, agency: string) {
   const email = EMAILS[key];
-  const { createUserAccount } = await import("@/lib/auth/server/user-accounts");
-  await createUserAccount({ name: `Agent ${key}`, email, password: PASSWORD });
+  await signUpWithPassword({ origin: server.origin, name: `Agent ${key}`, email, password: PASSWORD });
   await db.user.update({
     where: { email },
     data: { role: "AGENT", agentStatus: "APPROVED", agency },
@@ -36,7 +35,7 @@ async function createAgent(key: keyof typeof EMAILS, agency: string) {
 
   const signIn = await fetch(`${server.origin}/api/auth/sign-in/email`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000" },
+    headers: { "Content-Type": "application/json", Origin: process.env.BETTER_AUTH_URL || "http://localhost:3000", "X-Forwarded-For": testClientIp() },
     body: JSON.stringify({ email, password: PASSWORD }),
   });
   if (!signIn.ok) throw new Error(`sign-in failed for ${key}: ${signIn.status}`);

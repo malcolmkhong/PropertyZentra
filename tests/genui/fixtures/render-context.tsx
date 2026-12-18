@@ -1,6 +1,6 @@
 /**
- * Providers a block view needs outside the dock, for react-dom/server render tests: next-auth's
- * SessionProvider (PropertyCard's save button reads the session) and the dock context
+ * Providers a block view needs outside the dock, for react-dom/server render tests: the Better Auth
+ * session provider (PropertyCard's save button reads the session) and the dock context
  * (ActionCards reads the card statuses and decisions). Nobody is signed in; actions do nothing.
  */
 import type { ReactElement } from "react";

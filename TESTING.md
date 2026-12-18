@@ -81,8 +81,8 @@ Expected seed: 5 users · 16 areas · 20 projects · 54 properties · 176 transa
 
 Verified 30 Nov (dev runtime + production build):
 
-- **Failed sign-in auditing** — `authorize()` writes `signin.failed` (unknown account / wrong password)
-  and `signin.blocked` (suspended account) WARN entries; confirmed via real failed NextAuth attempts.
+- **Account-block auditing** — Better Auth `session.create.before` writes `signin.blocked` WARN entries
+  for suspended accounts; confirmed via real failed Better Auth attempts.
 - **Admin → Logs → Security view** — stat cards (failed 24h, blocked 24h, non-active accounts, last
   auth event) + filtered event table (`source=auth`, `action=signin.*` prefix filter added to the API).
 - **Admin → Permissions** — read-only matrix page renders all 37 permissions × 3 roles from

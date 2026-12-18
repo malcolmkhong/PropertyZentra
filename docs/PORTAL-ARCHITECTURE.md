@@ -24,13 +24,14 @@
 | Role | Who | Portal | Account fields that gate access |
 |---|---|---|---|
 | `USER` | Buyers / renters | `/account` | `status` must be `ACTIVE` |
-| `AGENT` | Verified property agents | `/agent` | `status = ACTIVE` **and** `agentStatus = APPROVED` |
+| `AGENT` | Verified property agents | `/agent` | `status = ACTIVE`, `agentStatus = APPROVED` **and** active `licenseVerificationStatus = VERIFIED` for gated capabilities |
 | `ADMIN` | Platform administrators | `/admin` | `status` must be `ACTIVE` |
 
 Two independent lifecycle flags on `User`:
 
 - **`status`** — account-level: `ACTIVE | SUSPENDED`. A suspended account cannot sign in at all and fails every API guard with `403`.
 - **`agentStatus`** — agent lifecycle (independent of role): `NONE → PENDING → APPROVED → SUSPENDED` / `REJECTED`. Keeping `role = AGENT` after suspension preserves listings/enquiry history for re-instatement, while `requireAgent()` (fresh DB check) denies portal access instantly.
+- **`licenseVerificationStatus`** — LPEPH BIS verification snapshot: `UNVERIFIED | PENDING | VERIFIED | REJECTED | ERROR`, with category, expiry, fetched name/firm and reason. `requireVerifiedAgent()` blocks listings writes, enquiries, leads, viewings, uploads, agent AI tools and API v1 agent keys when not `VERIFIED` or expired. The public agent directory reads only verified, unexpired agents.
 
 ---
 
@@ -57,8 +58,8 @@ Explicitly **not** available: listing management, moderation, platform config, o
 
 | Function | Where |
 |---|---|
-| Agent application & verification | `/account/agent-application` (apply) → admin approves |
-| Business profile (name, agency, REN/REA license, bio) — feeds public directory | `/agent/profile` |
+| Agent application & LPEPH verification | `/account/agent-application` (Firm/Member/Negotiator number → BIS profile → apply) → admin approves |
+| Business profile (name, agency, fetched REN/REA license, bio) — feeds public directory | `/agent/profile`; LPEPH card lets the agent change registration and resets verification on agency/license change |
 | Listing creation → **auto-enters moderation queue** (`PENDING` / `AGENT_SUBMITTED`) | `/agent/listings/new` |
 | Listing management: edit, deactivate/reactivate, mark sold/rented, delete (restricted), withdrawal | `/agent/listings` |
 | Photo upload — browser-side conversion to WebP, 2 MB / image, magic-byte check; stored in Cloudflare R2 under `media/` and served at `/api/media/<file>` | Listing form → `/api/agent/uploads` |
@@ -133,7 +134,7 @@ Enforcement layers:
 
 | Service | Implementation | Used by |
 |---|---|---|
-| AuthN/AuthZ | NextAuth (JWT) + `src/lib/auth/server/session.ts` guards + `src/lib/auth/server/auth.ts` | all portals |
+| AuthN/AuthZ | Better Auth (Prisma database sessions) + `src/lib/auth/better.ts` + `src/lib/auth/server/session.ts` guards | all portals |
 | Permission matrix | `src/lib/auth/permissions.ts` | all portals |
 | Notifications | `src/lib/notifications/notify.ts` → `Notification` table | user ↔ agent ↔ admin loops |
 | Audit trail | `src/lib/core/audit.ts` → `SystemLog (AUDIT)` | admin/agent/auth actions |
@@ -302,7 +303,7 @@ Current automated verification runs through Bun tests and GitHub Actions. The ol
 Honest list of what is **not** implemented (no fake completeness):
 
 1. **Email delivery** — notifications are in-portal only. The `emailNotifications` / `priceAlertEmails` preferences exist but no SMTP/webhook transport is wired. A `NotificationDispatch` worker + provider is the natural extension point.
-2. **Agent photo/document verification artifacts** — admins judge applications on the entered license/agency text; there is no document upload (ID/REN certificate) attached to applications yet.
+2. **Agent photo/document verification artifacts** — LPEPH BIS verification now fetches and stores the public-register snapshot (and Negotiator photo when available); document/ID upload and admin dispute override remain future work.
 3. **Lead CRM extras** — a standalone leads pipeline now exists at `/agent/leads` (contact details, source, interest, notes, NEW → CONTACTED → QUALIFIED → CONVERTED → LOST). Tags, deal values, activity reminders are still not built; the enquiry thread remains the source of truth for listing-tied conversations.
 4. **Listing view analytics are totals** — `viewCount` is cumulative; there is no time-series per listing (performance page shows totals + per-listing counts).
 5. **No granular admin sub-roles** — `ADMIN` is all-or-nothing (`permissions.ts` contains the matrix, so adding e.g. `MODERATOR` is a data change, but no such role exists yet).
@@ -323,7 +324,7 @@ src/lib/auth/permissions.ts                  central RBAC matrix + can()
 src/lib/core/audit.ts                        auditLog() → SystemLog
 src/lib/notifications/notify.ts                       notifyUser()/notifyMany()
 src/lib/auth/server/session.ts                      getFreshUser, requireActiveUser, requireAgent, requireAdminFresh
-src/lib/auth/server/auth.ts                         suspension blocks sign-in; jwt re-syncs role/status
+src/lib/auth/better.ts                              Better Auth runtime; session hook blocks suspended accounts
 src/lib/property/server/listing-fields.ts               shared listing validation (agent + admin APIs)
 src/app/api/appointments/               public viewing requests
 src/app/api/agent/*                     apply, profile, listings(+[id]), enquiries(+[id], messages),

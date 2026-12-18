@@ -11,7 +11,6 @@ import { toolPolicyProblem } from "@/lib/ai/chat-policy";
 import { executeTool } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
-import { authMode, betterAuthConfigured } from "@/lib/auth/auth-mode";
 import { importDocument } from "@/features/knowledge-base";
 import { maskMemoryValue, getAdminMemory } from "@/features/memory";
 import { CONSENT_TYPES, getConsents, setConsent } from "@/features/consent";
@@ -117,15 +116,6 @@ describe("consent governance", () => {
     const result = await setConsent("test-user-consent", "AI_MEMORY", true, "2026-12-13", "test");
     expect(result.ok).toBe(true);
     expect(result.consent?.status).toBe("ACTIVE");
-  });
-});
-
-describe("auth migration contract", () => {
-  test("defaults to Better Auth and requires all Better Auth env values", () => {
-    expect(authMode({})).toBe("better-auth");
-    expect(authMode({ AUTH_MODE: "nextauth" })).toBe("nextauth");
-    expect(betterAuthConfigured({ AUTH_MODE: "better-auth" })).toBe(false);
-    expect(betterAuthConfigured({ BETTER_AUTH_SECRET: "s", BETTER_AUTH_URL: "u", GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })).toBe(true);
   });
 });
 

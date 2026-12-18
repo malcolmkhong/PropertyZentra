@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
-import { requireAgent } from "@/lib/auth/server/session";
+import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { LeadError, createLead } from "@/lib/services/leads";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Ownership boundary: where agentId = session user (enforced in the query).
  */
 export async function GET() {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
 
   try {
@@ -29,7 +29,7 @@ export async function GET() {
  * POST /api/agent/leads — create a lead owned by the session agent (rules in services/leads).
  */
 export async function POST(req: NextRequest) {
-  const { user, error } = await requireAgent();
+  const { user, error } = await requireVerifiedAgent();
   if (error) return error;
 
   try {

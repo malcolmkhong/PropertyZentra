@@ -27,8 +27,9 @@ const SECRET_KEYS = new Set([
   "CRON_SECRET",
   "PROVIDER_KEY_ENCRYPTION_SECRET",
   "MAP_PROVIDER_API_KEY",
-  "NEXTAUTH_SECRET",
 ]);
+
+const LEGACY_AUTH_KEYS = ["AUTH_MODE", "NEXTAUTH_URL", "NEXTAUTH_SECRET"];
 
 const REQUIRED_VERCEL_PRODUCTION_KEYS = [
   "DATABASE_URL",
@@ -144,6 +145,11 @@ if (example && env) {
     for (const key of ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL"]) {
       const value = file.values.get(key);
       if (value && value.endsWith("/")) failures.push(`${key} must not end with a trailing slash`);
+    }
+  }
+  for (const [name, file] of [[".env.example", example], [".env", env]] as const) {
+    for (const key of LEGACY_AUTH_KEYS) {
+      if (file.values.has(key)) failures.push(`${name} contains obsolete auth key ${key}`);
     }
   }
 }

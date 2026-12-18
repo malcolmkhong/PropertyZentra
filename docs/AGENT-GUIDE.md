@@ -20,8 +20,7 @@ Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS 4 + shadcn/ui (Ne
 
 ```ts
 import { db } from "@/lib/core/db";                    // Prisma client
-import { getSessionUser, requireAdmin, requireAnyUser } from "@/lib/auth/server/session";
-import { authOptions } from "@/lib/auth/server/auth";         // pass to getServerSession in API routes if needed
+import { getSessionUser, requireAdmin, requireActiveUser } from "@/lib/auth/server/session";
 import { formatRM, formatPsf, formatSqft, formatDate, formatDateTime, timeAgo,
          parseList, parseObj, labelize,
          PROPERTY_TYPE_LABELS, TENURE_LABELS, STATUS_LABELS } from "@/lib/core/format";
@@ -42,7 +41,7 @@ import { formatRM, formatPsf, formatSqft, formatDate, formatDateTime, timeAgo,
 - NewsArticle.status: PENDING | PUBLISHED | ARCHIVED ; categories: MARKET | POLICY | FINANCING | INFRASTRUCTURE | INDUSTRY | LEGAL
 - Approval.status: PENDING | APPROVED | REJECTED ; types: PROPERTY | PROJECT | BLOG | NEWS | TRANSACTION | MARKET_DATA
 - Workflow.trigger: MANUAL | SCHEDULE ; status: ACTIVE | PAUSED ; AiAgent.status: IDLE | RUNNING | PAUSED | ERROR
-- User.role: USER | AGENT | ADMIN
+- User.role: USER | AGENT | ADMIN ; User.licenseVerificationStatus: UNVERIFIED | PENDING | VERIFIED | REJECTED | ERROR ; User.licenseVerificationCategory: FIRM | MEMBER | NEGOTIATOR
 - MarketStatistic.scope: NATIONAL | STATE | AREA | TYPE (key: period "2025-06" + scope + scopeValue)
 
 **Important quirk**: the AiAgent model delegate is `db.aiAgent` (model renamed to AiAgent).
@@ -53,7 +52,7 @@ import { formatRM, formatPsf, formatSqft, formatDate, formatDateTime, timeAgo,
 - Errors: `NextResponse.json({ error: "message" }, { status: 400|401|403|404|500 })`
 - Guards in API routes:
 ```ts
-const { user, error } = await requireAdmin();   // or requireAnyUser()
+const { user, error } = await requireAdmin();   // or requireActiveUser()
 if (error) return error;
 ```
 - Validate input manually (no zod dependency needed, but it is available). Clamp numeric inputs, cap pageSize at 60.

@@ -51,46 +51,35 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), password, phone: phone.trim(), newsletter }),
+      // Better Auth owns account creation, password hashing, session setup and Sentinel checks.
+      const result = await authClient.signUp.email({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        newsletter,
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
       });
-      if (res.status === 409) {
-        const data = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
-        const message = data?.error || "An account with this email already exists.";
-        setErrors({ email: message, form: message });
-        toast.error(message);
-        return;
-      }
-      if (res.status === 400) {
-        const data = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
-        const field = (data?.field || "") as keyof Errors;
-        const message = (data?.error || "Please check your details and try again.") as string;
-        if (field === "name" || field === "email" || field === "password") {
-          setErrors({ [field]: message } as Errors);
-        } else {
-          setErrors({ form: message });
+      if (result.error) {
+        const error = result.error as { code?: string; status?: number; message?: string };
+        if (
+          error.code === "USER_ALREADY_EXISTS" ||
+          error.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" ||
+          error.status === 422
+        ) {
+          const message = "An account with this email already exists. Try signing in instead.";
+          setErrors({ email: message, form: message });
+          toast.error(message);
+          return;
         }
-        toast.error(message);
-        return;
-      }
-      if (!res.ok) {
-        const message = "Could not create your account. Please try again.";
-        setErrors({ form: message });
+        const message = error.message || "Could not create your account. Please try again.";
+        if (/password/i.test(message)) setErrors({ password: message, form: message });
+        else if (/name/i.test(message)) setErrors({ name: message, form: message });
+        else if (/email/i.test(message)) setErrors({ email: message, form: message });
+        else setErrors({ form: message });
         toast.error(message);
         return;
       }
 
-      // Account created — sign the user in immediately.
-      const result = await authClient.signIn.email({ email: email.trim(), password });
-      if (result.error) {
-        toast.success("Account created", {
-          description: "Please sign in with your new credentials to continue.",
-        });
-        router.push("/login");
-        return;
-      }
       toast.success("Account created", { description: "Welcome to PropertyZentra." });
       router.push("/account?welcome=1");
       router.refresh();

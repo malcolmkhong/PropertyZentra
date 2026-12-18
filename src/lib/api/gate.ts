@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { resolveApiRule, apiScopeForMethod, type ApiRule } from "./registry";
 import { hashApiKey, keyPrefixOf, safeEqualHex } from "./keys";
 import { isResourceDisabled } from "./resource-state";
@@ -139,7 +140,7 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
   // --- 4. Owner account must be active, role must still match the key -------
   const owner = await db.user.findUnique({
     where: { id: key.ownerId },
-    select: { id: true, role: true, status: true, agentStatus: true },
+    select: { id: true, role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
   });
   if (!owner || owner.status !== "ACTIVE") {
     log(key.id, key.ownerType, 403);
@@ -152,6 +153,10 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
   if (key.ownerType === "AGENT" && owner.agentStatus !== "APPROVED") {
     log(key.id, key.ownerType, 403);
     return { response: apiError(403, "AGENT_NOT_APPROVED", "This key belongs to an agent who is not currently approved.") };
+  }
+  if (key.ownerType === "AGENT" && !isLicenseVerificationActive(owner)) {
+    log(key.id, key.ownerType, 403);
+    return { response: apiError(403, "LICENSE_VERIFICATION_REQUIRED", "This key belongs to an agent whose LPEPH registration is not verified.") };
   }
 
   const isAdmin = key.ownerType === "ADMIN";
