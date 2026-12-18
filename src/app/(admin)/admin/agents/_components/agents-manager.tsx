@@ -65,6 +65,7 @@ export function AgentsManager({
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>("PENDING");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [backfillBusy, setBackfillBusy] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<AgentRow | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [suspendTarget, setSuspendTarget] = useState<AgentRow | null>(null);
@@ -103,13 +104,34 @@ export function AgentsManager({
     startTransition(() => router.refresh());
   }
 
+  async function runBackfill() {
+    setBackfillBusy(true);
+    try {
+      const response = await apiJson<{
+        summary?: { checked?: number; verified?: number; rejected?: number; errors?: number; skipped?: number };
+      }>("/api/admin/agents/backfill-license-verification", { method: "POST", body: JSON.stringify({ limit: 50 }) }, "LPEPH backfill failed.");
+      const s = response.summary ?? {};
+      toast.success(`LPEPH backfill: checked ${s.checked ?? 0}, verified ${s.verified ?? 0}, rejected ${s.rejected ?? 0}, errors ${s.errors ?? 0}${s.skipped ? `, skipped ${s.skipped}` : ""}`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "LPEPH backfill failed."));
+    } finally {
+      setBackfillBusy(false);
+    }
+    startTransition(() => router.refresh());
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-serif text-xl font-semibold tracking-tight">Agents</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Verify applications and manage agent accounts. Suspension revokes portal access and deactivates listings immediately.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-xl font-semibold tracking-tight">Agents</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Verify applications and manage agent accounts. Suspension revokes portal access and deactivates listings immediately.
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" disabled={backfillBusy} onClick={() => void runBackfill()}>
+          <ShieldCheck className="mr-1.5 h-4 w-4" /> {backfillBusy ? "Backfilling LPEPH..." : "Backfill LPEPH"}
+        </Button>
       </div>
 
       <StatusTabs tabs={TABS} active={tab} onSelect={setTab} counts={counts} ariaLabel="Filter agents by lifecycle status" />

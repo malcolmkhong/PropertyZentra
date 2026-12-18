@@ -35,6 +35,7 @@ All endpoints live under `/api`. Conventions:
 | `/api/agent/apply` | POST | Requires current unexpired LPEPH verification; sends `{phone, bio?}`; enters admin queue as `PENDING`. |
 | `/api/agent/profile` | GET / PUT | Own business profile; license or agency changes reset LPEPH verification to `UNVERIFIED`. |
 | `/api/admin/agents/[id]/verify-license` | POST | ADMIN; rechecks the agent's saved LPEPH category + registration number; returns `{ok, result}` and writes audit. |
+| `/api/admin/agents/backfill-license-verification` | POST | ADMIN; auto-verifies approved agents still `UNVERIFIED` with saved license numbers; optional `{limit (1-100), userIds?}`; returns counts and per-agent results. |
 
 ## Admin (ADMIN role — every endpoint guarded + AUDIT-logged)
 

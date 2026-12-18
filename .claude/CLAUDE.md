@@ -82,7 +82,8 @@ sessions; `src/lib/auth/google.ts` is the shared Google-provider capability chec
 
 Agent, Member and Firm registrations verify automatically against the LPEPH BIS public search
 through `src/lib/services/license-verification.ts` (`POST /api/agent/license-verification`; admin
-recheck `POST /api/admin/agents/[id]/verify-license`). The user picks one criteria and enters only
+recheck `POST /api/admin/agents/[id]/verify-license`; admin backfill
+`POST /api/admin/agents/backfill-license-verification` in `license-verification-backfill.ts` + Agents screen button). The user picks one criteria and enters only
 the registration number; the service fetches the profile, name, firm and status, stores the
 snapshot on `User` (`licenseVerificationStatus`, `licenseVerificationCategory`,
 `licenseVerificationExpiresAt`, `licenseVerifiedName`, `licenseVerifiedFirm`,

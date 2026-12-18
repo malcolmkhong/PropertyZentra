@@ -6,7 +6,8 @@ Scope: Agent, Member, and Firm registration verification through LPEPH BIS
 
 ## Current state
 
-- Implemented: `User` migration, `src/lib/services/license-verification.ts`, `POST /api/agent/license-verification`, `POST /api/admin/agents/[id]/verify-license`, shared `LpephVerificationCard`, application/profile/admin/public UI, `requireVerifiedAgent()` gates, AI/API agent gates, public-directory filtering, and flow tests.
+- Implemented: `User` migration, `src/lib/services/license-verification.ts` + `license-verification-backfill.ts`, `POST /api/agent/license-verification`, `POST /api/admin/agents/[id]/verify-license`, `POST /api/admin/agents/backfill-license-verification` with Agents-screen backfill button, shared `LpephVerificationCard`, application/profile/admin/public UI, `requireVerifiedAgent()` gates, AI/API agent gates, public-directory filtering, and flow tests.
+- Backfill infers the criteria from the saved license when category is missing, tries other criteria only when the record is not found, and records rejected/error results for retry or exception handling.
 - Verified evidence: BIS public search returns Inertia `data-page` JSON for `firm`, `member`, and `negotiator`; member results use nested arrays.
 - Negotiator records include `profilePictureRenPath`; checked image URL returns `200 image/jpeg`. Missing/broken image does not fail verification; photo is copied to R2 only on verified match.
 - Tests use `tests/support/lpeph-bis-fixture.ts` through optional `LPEPH_BIS_BASE_URL`; the live proof script was removed under the Test Lifecycle Principle.
