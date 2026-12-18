@@ -230,4 +230,48 @@ describe("LPEPH verification workflow", () => {
     });
     expect(memberRecheck.status).toBe(403);
   });
+
+  test("admin backfill verifies existing approved agents automatically", async () => {
+    const user = users.wrong;
+    await db.user.update({
+      where: { id: user.id },
+      data: {
+        name: LPEPH_FIXTURE.negotiator.name,
+        role: "AGENT",
+        agentStatus: "APPROVED",
+        license: LPEPH_FIXTURE.negotiator.registrationNumber,
+        agency: LPEPH_FIXTURE.negotiator.firm,
+        licenseVerificationStatus: "UNVERIFIED",
+        licenseVerificationCategory: null,
+        licenseVerificationReason: null,
+        licenseVerifiedAt: null,
+        licenseVerificationExpiresAt: null,
+        licenseVerifiedName: null,
+        licenseVerifiedFirm: null,
+        licenseVerifiedFirmNo: null,
+        licenseVerifiedPhotoUrl: null,
+      },
+    });
+    const response = await fetch(`${server.origin}/api/admin/agents/backfill-license-verification`, {
+      method: "POST",
+      headers: headers(users.admin.cookie),
+      body: JSON.stringify({ userIds: [user.id], limit: 1 }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { summary?: { checked?: number; verified?: number; results?: Array<{ status?: string }> } };
+    expect(body.summary?.checked).toBe(1);
+    expect(body.summary?.verified).toBe(1);
+    expect(body.summary?.results?.[0]?.status).toBe("VERIFIED");
+
+    const stored = await db.user.findUnique({
+      where: { id: user.id },
+      select: { licenseVerificationStatus: true, licenseVerificationCategory: true, licenseVerifiedName: true, agency: true },
+    });
+    expect(stored).toMatchObject({
+      licenseVerificationStatus: "VERIFIED",
+      licenseVerificationCategory: "NEGOTIATOR",
+      licenseVerifiedName: LPEPH_FIXTURE.negotiator.name,
+      agency: LPEPH_FIXTURE.negotiator.firm,
+    });
+  });
 });
