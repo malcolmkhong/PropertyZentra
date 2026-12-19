@@ -14,6 +14,8 @@ import { ASSISTANTS_SETTING_KEY } from "@/lib/ai/assistants/types";
 import { DAILY_BONUS_KEY } from "@/lib/payments/credits";
 import { AI_INCIDENT_SETTING_KEY } from "@/lib/ai/ai-incident";
 import { VIEWING_DAILY_CAPS_KEY } from "@/lib/appointments/appointment-rules";
+import { isSecretSettingKey, SECRET_SETTING_MASK, redactSettingValue } from "./settings-secrets";
+export { isSecretSettingKey, SECRET_SETTING_MASK, redactSettingValue } from "./settings-secrets";
 
 /** Where each blocked row is managed — shown when someone tries to save it through the generic settings path */
 export const BLOCKED_SETTING_OWNERS: Record<string, string> = {
@@ -28,17 +30,6 @@ export const BLOCKED_SETTING_OWNERS: Record<string, string> = {
 };
 
 export const BLOCKED_SETTING_KEYS = new Set<string>(Object.keys(BLOCKED_SETTING_OWNERS));
-
-const SECRET_SETTING_KEYS = new Set<string>(["aiApiKey", "paymentsStripeSecretKey", "paymentsStripeWebhookSecret", "paymentsIpay88MerchantKey", "mapProviderApiKey"]);
-
-export function isSecretSettingKey(key: string): boolean {
-  return SECRET_SETTING_KEYS.has(key) || /secret|token|password/i.test(key);
-}
-
-/** Value returned to the settings UI (only aiApiKey is masked — the editor round-trips the other secrets) */
-export function redactSettingValue(key: string, value: string): string {
-  return key === "aiApiKey" ? maskApiKey(value) : value;
-}
 
 /** Value written to audit logs and AI tool summaries — every secret-like key masked */
 export function auditSettingValue(key: string, value: string): string {

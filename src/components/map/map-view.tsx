@@ -291,11 +291,15 @@ export default function MapView({
         pinButton.setAttribute("aria-label", marker.label || "map marker");
         pinButton.style.cssText = "cursor:pointer;border:none;background:transparent;padding:0;";
         const pinText = marker.price ?? (marker.label && marker.kind === "area" ? marker.label : "");
+        const safePinText = escapeHtml(pinText);
+        const safeLabel = escapeHtml(marker.label ?? "");
+        const safePrice = escapeHtml(marker.price ?? "");
+        const safeHref = escapeHtml(marker.href ?? "");
         pinButton.innerHTML = `
           <div style="display:flex;align-items:center;gap:0;">
             <div style="display:flex;align-items:center;min-height:26px;padding:0 8px;border-radius:13px;background:${style.color};color:#fff;font:600 11px/1 var(--font-geist-sans),sans-serif;box-shadow:0 2px 6px rgba(37,43,48,.35);white-space:nowrap;">
               ${style.glyph ? `<span style="display:inline-flex;width:15px;height:15px;border-radius:50%;background:rgba(255,255,255,.25);align-items:center;justify-content:center;font-size:9px;">${style.glyph}</span>` : `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;"></span>`}
-              ${pinText ? `<span data-pin-label style="margin-left:5px;">${pinText}</span>` : ""}
+              ${safePinText ? `<span data-pin-label style="margin-left:5px;">${safePinText}</span>` : ""}
             </div>
           </div>`;
         const label = pinButton.querySelector<HTMLElement>("[data-pin-label]");
@@ -305,9 +309,9 @@ export default function MapView({
         if (marker.label) {
           const popup = new maplibregl.Popup({ offset: 14, closeButton: false, maxWidth: "240px" }).setHTML(`
             <div style="padding:10px 12px;font-family:var(--font-geist-sans),sans-serif;">
-              <div style="font-size:13px;font-weight:600;color:#252B30;line-height:1.35;">${marker.label}</div>
-              ${marker.price ? `<div style="margin-top:3px;font-size:12px;color:#A88B63;font-weight:600;">${marker.price}</div>` : ""}
-              ${marker.href ? `<a href="${marker.href}" style="display:inline-block;margin-top:6px;font-size:11px;font-weight:600;color:#fff;background:#252B30;padding:5px 10px;border-radius:6px;text-decoration:none;">View details</a>` : ""}
+              <div style="font-size:13px;font-weight:600;color:#252B30;line-height:1.35;">${safeLabel}</div>
+              ${marker.price ? `<div style="margin-top:3px;font-size:12px;color:#A88B63;font-weight:600;">${safePrice}</div>` : ""}
+              ${marker.href ? `<a href="${safeHref}" style="display:inline-block;margin-top:6px;font-size:11px;font-weight:600;color:#fff;background:#252B30;padding:5px 10px;border-radius:6px;text-decoration:none;">View details</a>` : ""}
             </div>`);
           pin.setPopup(popup);
         }

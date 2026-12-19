@@ -31,7 +31,7 @@ import { ShareButtons } from "./_components/share-buttons";
 
 const getBlogPost = cache(
   cachedPublicQuery(
-    (slug: string) => db.blogPost.findUnique({ where: { slug } }),
+    (slug: string) => db.blogPost.findFirst({ where: { slug, status: "PUBLISHED" } }),
     ["public-blog-detail"],
     { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content] },
   ),

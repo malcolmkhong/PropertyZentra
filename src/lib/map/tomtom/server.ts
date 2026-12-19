@@ -12,6 +12,25 @@ import { db } from "@/lib/core/db";
 /** Setting row that holds the TomTom API key. */
 export const TOMTOM_API_KEY_SETTING = "mapProviderApiKey";
 
+const KEY_CACHE_MS = 30_000;
+const globalKeyCache = globalThis as typeof globalThis & { __propertyzentraTomTomKey?: { value: string; expiresAt: number } | null };
+
+/** The saved TomTom API key, or "" when the admin has not set one; cached briefly so map traffic does not hit the Setting table per request. */
+export async function readTomTomKey(): Promise<string> {
+  const cached = globalKeyCache.__propertyzentraTomTomKey;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const row = await db.setting.findUnique({ where: { key: TOMTOM_API_KEY_SETTING }, select: { value: true } });
+  const saved = (row?.value ?? "").trim();
+  const value = saved || (process.env.MAP_PROVIDER_API_KEY ?? "").trim();
+  globalKeyCache.__propertyzentraTomTomKey = { value, expiresAt: Date.now() + KEY_CACHE_MS };
+  return value;
+}
+
+/** Drop the cached DB key immediately after an admin saves a new key. */
+export function clearTomTomKeyCache(): void {
+  globalKeyCache.__propertyzentraTomTomKey = null;
+}
+
 /** How long a cached TomTom answer stays fresh, per kind. */
 export const TOMTOM_CACHE_TTL = {
   /** real-time flow: short — road conditions move */
@@ -29,14 +48,6 @@ export const TOMTOM_CACHE_TTL = {
 } as const;
 
 export type TomTomCacheKind = keyof typeof TOMTOM_CACHE_TTL;
-
-/** The saved TomTom API key, or "" when the admin has not set one. */
-export async function readTomTomKey(): Promise<string> {
-  const row = await db.setting.findUnique({ where: { key: TOMTOM_API_KEY_SETTING }, select: { value: true } });
-  const saved = (row?.value ?? "").trim();
-  if (saved) return saved;
-  return (process.env.MAP_PROVIDER_API_KEY ?? "").trim();
-}
 
 export async function hasTomTomKey(): Promise<boolean> {
   return (await readTomTomKey()).length > 0;

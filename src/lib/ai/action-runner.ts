@@ -18,6 +18,7 @@ import { pageLabelFor } from "@/lib/ai/page-links";
 import { withoutIds } from "@/lib/ai/chat-protocol";
 import { errorMessage } from "@/lib/core/api-client";
 import { parseObj, readableResultText } from "@/lib/core/format";
+import { encryptProviderSecret, decryptProviderSecret, isEncryptedProviderSecret } from "@/lib/ai/providers/secret-box";
 
 /** Approval.payload of an AI_ACTION row. */
 export type StoredActionPayload = {
@@ -51,6 +52,34 @@ const NOTIFICATION_HOME: Record<ActorRole, string> = { ADMIN: "/admin/approvals"
 export function loadActionPayload(approval: { payload: string | null }): StoredActionPayload | null {
   const parsed = parseObj<Partial<StoredActionPayload> | null>(approval.payload, null);
   return parsed && typeof parsed.tool === "string" ? (parsed as StoredActionPayload) : null;
+}
+
+/** Encrypt secret arguments before persistence so the approval row never holds raw credentials. */
+export function protectActionArgs(toolName: string, args: ToolArgs): ToolArgs {
+  const secretKeys = toolByName(toolName)?.secretArgs ?? [];
+  if (secretKeys.length === 0) return args;
+  const next: ToolArgs = { ...args };
+  for (const key of secretKeys) {
+    const value = next[key];
+    if (typeof value === "string" && value.trim() && !isEncryptedProviderSecret(value)) {
+      next[key] = encryptProviderSecret(value);
+    }
+  }
+  return next;
+}
+
+/** Decrypt stored secret arguments right before execution. */
+export function revealActionArgs(toolName: string, args: ToolArgs): ToolArgs {
+  const secretKeys = toolByName(toolName)?.secretArgs ?? [];
+  if (secretKeys.length === 0) return args;
+  const next: ToolArgs = { ...args };
+  for (const key of secretKeys) {
+    const value = next[key];
+    if (typeof value === "string" && isEncryptedProviderSecret(value)) {
+      next[key] = decryptProviderSecret(value);
+    }
+  }
+  return next;
 }
 
 const ROLE_ASSISTANT: Record<ActorRole, AssistantKey> = { ADMIN: "ADMIN", AGENT: "AGENT", USER: "MEMBER" };
@@ -103,7 +132,8 @@ export async function executeAiAction(approvalId: string, decider: ActionDecider
   let toolEntry: Record<string, unknown>;
   let link: string | undefined;
   try {
-    const result = await executeTool(payload.tool, payload.args ?? {}, { userId: payload.userId, userName: payload.userName, role, sessionId: payload.sessionId || undefined });
+    const execArgs = revealActionArgs(payload.tool, payload.args ?? {});
+    const result = await executeTool(payload.tool, execArgs, { userId: payload.userId, userName: payload.userName, role, sessionId: payload.sessionId || undefined });
     resultSecrets = result.secrets ?? [];
     link = result.link;
     const done = maskSecrets(resultText(result.summary, payload.preview, resultSecrets.length > 0), resultSecrets);

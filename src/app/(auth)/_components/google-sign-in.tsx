@@ -11,6 +11,7 @@ import { LOGIN_ERROR_CODES, type LoginMethodKey } from "@/lib/auth/permissions";
 const GOOGLE_ERRORS: Record<string, string> = {
   [LOGIN_ERROR_CODES.googleUnverified]: "Your Google account's email address is not verified. Verify it with Google, or use email instead.",
   [LOGIN_ERROR_CODES.suspended]: "This account has been suspended. Contact support if you think this is a mistake.",
+  ACCOUNT_SUSPENDED: "This account has been suspended. Contact support if you think this is a mistake.",
   AccessDenied: "Google sign-in was not allowed for this account.",
 };
 const GOOGLE_ERROR_FALLBACK = "Google sign-in did not complete. Please try again.";

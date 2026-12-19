@@ -14,7 +14,8 @@ import { ServiceError } from "./service-utils";
 import { db } from "@/lib/core/db";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { auditLog } from "@/lib/core/audit";
-import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, auditSettingValue, validateSettingValue } from "@/lib/settings/settings-validation";
+import { clearTomTomKeyCache } from "@/lib/map/tomtom/server";
+import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, SECRET_SETTING_MASK, auditSettingValue, isSecretSettingKey, validateSettingValue } from "@/lib/settings/settings-validation";
 
 /** A refused save; message is safe to show (HTTP 400). */
 export class SettingsError extends ServiceError {}
@@ -25,7 +26,9 @@ export type SettingsActor = { name: string; via?: "ai_chat" };
 export async function saveSettings(list: { key?: unknown; value?: unknown }[], actor: SettingsActor) {
   const requested = list
     .map((s) => ({ key: String(s.key ?? "").trim(), value: s.value === undefined || s.value === null ? "" : String(s.value) }))
-    .filter((s) => s.key);
+    .filter((s) => s.key)
+    // A masked secret means "unchanged": the editor never receives the real value.
+    .filter((s) => !(isSecretSettingKey(s.key) && s.value === SECRET_SETTING_MASK));
   if (requested.length === 0) throw new SettingsError("settings must be a non-empty array of { key, value }");
 
   const known = await db.setting.findMany({ where: { key: { in: requested.map((s) => s.key) } }, select: { key: true, value: true } });
@@ -44,6 +47,7 @@ export async function saveSettings(list: { key?: unknown; value?: unknown }[], a
     await db.setting.update({ where: { key: item.key }, data: { value: item.value } });
   }
   invalidatePublicCache(PUBLIC_CACHE_TAGS.settings);
+  if (requested.some((item) => item.key === "mapProviderApiKey")) clearTomTomKeyCache();
   await auditLog({
     source: "admin",
     action: "settings_update",

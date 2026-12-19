@@ -11,10 +11,10 @@ export const dynamic = "force-dynamic";
  * baths (minBeds alias), tenure, furnish, condition, minBuiltUp, maxBuiltUp,
  * parking, featured ("1"), reduced ("1"), sort (newest|price_asc|price_desc|
  * psf_asc|psf_desc|size_desc), slugs (comma separated, max 3, any status),
- * status (comma separated), page, pageSize (default 12, capped at 60).
+ * status (comma separated; public statuses only), page, pageSize (default 12, capped at 60).
  *
- * Default status filter: ACTIVE (SOLD/RENTED are only returned when explicitly
- * requested via `status` or when fetching by `slugs` for comparison).
+ * Default status filter: ACTIVE. Only public statuses (ACTIVE/SOLD/RENTED) are returned;
+ * unpublished listings (PENDING/INACTIVE/REJECTED) are never exposed by this route.
  */
 export async function GET(req: NextRequest) {
   try {

@@ -6,6 +6,7 @@
  */
 import { NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
+import { auditLog } from "@/lib/core/audit";
 import { normalizeCloudflareModel } from "@/lib/ai/discovery/cloudflare-workers-ai";
 import { listModelCatalogue, syncModelCatalogue } from "@/lib/ai/discovery/pricing-sync";
 import { refreshAiModels, ModelRefreshError } from "@/lib/services/ai-models";
@@ -54,7 +55,7 @@ export async function PUT(req: Request) {
 
 /** PATCH /api/admin/ai/models — update admin-owned catalogue flags. */
 export async function PATCH(req: Request) {
-  const { error } = await requireAdminFresh();
+  const { user, error } = await requireAdminFresh();
   if (error) return error;
 
   const body = (await req.json().catch(() => ({}))) as {
@@ -94,6 +95,7 @@ export async function PATCH(req: Request) {
   }
 
   const updated = await store.update({ where: { id }, data });
+  await auditLog({ source: "admin", action: "update", message: `AI model catalogue updated by ${user.name}`, meta: { id, fields: Object.keys(data), ...data } });
   return NextResponse.json({
     model: {
       id: updated.id,

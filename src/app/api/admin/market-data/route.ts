@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
@@ -148,6 +149,7 @@ export async function POST(req: NextRequest) {
       await auditLog({ source: "admin", action: "create", message: `Market data created by ${user.name}`, meta: { id: item.id, period: data.period, scope: data.scope, scopeValue: data.scopeValue } });
     }
 
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.content);
     return NextResponse.json({ item, upserted: upsert }, { status: upsert ? 200 : 201 });
   } catch (err) {
     return NextResponse.json(

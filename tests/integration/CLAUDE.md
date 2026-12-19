@@ -10,6 +10,7 @@ and that evidence covers internal integration only.
 - `storage/`: encrypted R2 archive upload/checksum-verified restore, approved archive-before-delete retention, and R2 media upload/public delivery workflows. Requires R2 credentials and `PROVIDER_KEY_ENCRYPTION_SECRET`; fails loudly when absent.
 - `deployment/`: production verification endpoint checks against the real local app and database.
 - `ai/`: custom AI provider/gateway runtime execution with real DB and mocked external transport fetch.
+- `payments/`: concurrent credit updates, duplicate payment fulfilment and parallel chat charges against the real database.
 
 Run all files with `bun run test:integration`. Never run storage/job integration tests in GitHub CI.
 Required prerequisites fail loudly; no silent skip.

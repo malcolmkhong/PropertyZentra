@@ -76,6 +76,7 @@ feature details live in the linked source-of-truth documents.
 | Infrastructure, environment, CI/CD, release pipeline, migrations, Vercel container, secrets | `DEPLOYMENT.md` |
 | Authentication, Better Auth/Sentinel, RBAC, PDPA, data handling | `SECURITY.md` |
 | Verification policy, layers, commands, evidence rules | `TESTING.md` |
+| Production safety, concurrency, cost, abuse, reliability and scale rules for new features | `docs/PRODUCTION-ENGINEERING-PRINCIPLES.md` |
 | Public caching, cache tags, loading boundaries, lazy AI dock | `docs/PERFORMANCE.md` |
 | Cron decision protocol and approvals | `docs/CRON-JOB-DECISIONS.md` |
 | Active implementation tracker | `docs/REMAINING-TASKS.md` |
@@ -97,7 +98,7 @@ Magpie memory (`mcp__magpie-memory__*`) holds cross-project preferences, feedbac
 
 ## Working loop
 
-1. Read this file, recall magpie memory with explicit `project: "A:\\Marcus"`, then read the router document(s) for the area you touch.
+1. Read this file, recall magpie memory with explicit `project: "A:\\Marcus"`, then read the router document(s) for the area you touch. For every new or changed feature, read `docs/PRODUCTION-ENGINEERING-PRINCIPLES.md` and apply its feature review gate.
 2. Read the target directory's `CLAUDE.md` (L2) and the target file's L3 header before editing.
 3. Make the smallest modular change that satisfies the workflow.
 4. Verify with real user-flow/integration tests and the required local checks.

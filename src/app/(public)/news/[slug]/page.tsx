@@ -23,7 +23,7 @@ import { ShareButtons } from "../../blog/[slug]/_components/share-buttons";
 
 const getNewsArticle = cache(
   cachedPublicQuery(
-    (slug: string) => db.newsArticle.findUnique({ where: { slug } }),
+    (slug: string) => db.newsArticle.findFirst({ where: { slug, status: "PUBLISHED" } }),
     ["public-news-detail"],
     { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content] },
   ),

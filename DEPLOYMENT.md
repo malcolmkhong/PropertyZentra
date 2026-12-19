@@ -14,6 +14,7 @@ Environment ownership:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | local, Vercel Production/Preview | Neon pooled Postgres URL (`postgresql://...?sslmode=require`). |
 | `DIRECT_URL` | yes | local, GitHub Actions | Neon direct Postgres URL for Prisma schema operations and controlled release migrations; not used by runtime queries. |
+| `DATABASE_POOL_MAX`, `DATABASE_CONNECT_TIMEOUT_MS`, `DATABASE_IDLE_TIMEOUT_MS`, `DATABASE_STATEMENT_TIMEOUT_MS` | no | local, Vercel Production/Preview | Optional pool overrides; defaults are 10 connections, 5s connect timeout, 30s idle timeout and 15s statement timeout. Keep `DATABASE_POOL_MAX × replicas` below the Neon pooled limit. |
 | `NEXT_PUBLIC_APP_URL` | yes | local, Vercel Production/Preview | Canonical public origin used by sitemap, robots, metadata and browser auth client; no trailing slash. |
 | `BETTER_AUTH_URL` | yes | local, Vercel Production/Preview | Canonical origin for Better Auth callbacks; no trailing slash. |
 | `BETTER_AUTH_SECRET` | yes | local, Vercel Production/Preview | Better Auth signing/encryption secret (`openssl rand -base64 32`). |

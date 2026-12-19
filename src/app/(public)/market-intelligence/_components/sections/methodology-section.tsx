@@ -56,7 +56,7 @@ export async function MethodologySection({ data }: { data: Promise<MarketData> }
           </div>
 
           <p className="rounded-lg bg-bronze-50 p-3 text-sm text-charcoal">
-            Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data. Figures are
+            Sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected. Figures are
             indicative only and should be verified against official NAPIC/JPPH records before any purchase decision.
           </p>
       </div>

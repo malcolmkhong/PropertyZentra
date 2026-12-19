@@ -205,14 +205,12 @@ export async function getPropertyPois(near: { lat: number; lng: number }): Promi
     const pois = await loadAllGroups(near);
     const fetchedAt = new Date();
     const payload = JSON.stringify(pois);
-    await db.$transaction([
-      db.poiFeedCache.upsert({
-        where: { scope },
-        create: { scope, payload, fetchedAt, refreshing: false, refreshStartedAt: null, lastError: null },
-        update: { payload, fetchedAt, refreshing: false, refreshStartedAt: null, lastError: null },
-      }),
-      db.poiSnapshot.create({ data: { scope, capturedAt: fetchedAt, payload, source: "tomtom" } }),
-    ]);
+    await db.poiFeedCache.upsert({
+      where: { scope },
+      create: { scope, payload, fetchedAt, refreshing: false, refreshStartedAt: null, lastError: null },
+      update: { payload, fetchedAt, refreshing: false, refreshStartedAt: null, lastError: null },
+    });
+    await db.poiSnapshot.create({ data: { scope, capturedAt: fetchedAt, payload, source: "tomtom" } }).catch(() => {});
     return { point: near, pois, fetchedAt: fetchedAt.toISOString(), fromCache: false, source: pois.length ? "live" : "empty" };
   } catch {
     await releaseFailedLoad(scope, now);

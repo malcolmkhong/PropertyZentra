@@ -107,13 +107,13 @@ export function PropertyCard({ property, className, compact = false }: { propert
   };
 
   return (
-    <Link
-      href={`/property/${property.slug}`}
+    <article
       className={cn(
-        "group flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm transition-shadow hover:shadow-md",
+        "group relative flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm transition-shadow hover:shadow-md",
         className
       )}
     >
+      <Link href={`/property/${property.slug}`} className="flex flex-1 flex-col focus-visible:outline-none">
       <div className="relative aspect-[16/10] overflow-hidden bg-muted">
         {coverImage ? (
           <Image
@@ -132,23 +132,6 @@ export function PropertyCard({ property, className, compact = false }: { propert
           </Badge>
           {property.featured && <Badge variant="outline" className="border-white/70 bg-charcoal/70 text-white backdrop-blur">Featured</Badge>}
           {isPriceReduced && <Badge className="bg-emerald-700 text-white hover:bg-emerald-700">Price Reduced</Badge>}
-        </div>
-        <div className="absolute right-2.5 top-2.5 flex gap-1.5">
-          <button
-            onClick={toggleSave}
-            disabled={saving}
-            aria-label={saved ? "Remove from saved" : "Save property"}
-            className={CARD_ICON_BUTTON}
-          >
-            <Heart className={cn("h-4 w-4 transition-colors", saved ? "fill-bronze text-bronze" : "text-foreground/70")} />
-          </button>
-          <button
-            onClick={addToCompare}
-            aria-label="Add to comparison"
-            className={CARD_ICON_BUTTON}
-          >
-            <ArrowLeftRight className="h-4 w-4 text-foreground/70" />
-          </button>
         </div>
         <div className="absolute bottom-2.5 left-2.5 rounded-md bg-charcoal/85 px-2.5 py-1 backdrop-blur">
           <span className="font-serif text-sm font-semibold text-white">
@@ -188,7 +171,27 @@ export function PropertyCard({ property, className, compact = false }: { propert
           </span>
         </div>
       </div>
-    </Link>
+      </Link>
+      <div className="absolute right-2.5 top-2.5 z-10 flex gap-1.5">
+        <button
+          type="button"
+          onClick={toggleSave}
+          disabled={saving}
+          aria-label={saved ? "Remove from saved" : "Save property"}
+          className={CARD_ICON_BUTTON}
+        >
+          <Heart className={cn("h-4 w-4 transition-colors", saved ? "fill-bronze text-bronze" : "text-foreground/70")} />
+        </button>
+        <button
+          type="button"
+          onClick={addToCompare}
+          aria-label="Add to comparison"
+          className={CARD_ICON_BUTTON}
+        >
+          <ArrowLeftRight className="h-4 w-4 text-foreground/70" />
+        </button>
+      </div>
+    </article>
   );
 }
 

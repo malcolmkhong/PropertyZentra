@@ -166,6 +166,7 @@ PENDING  --deny (any admin, optional note)---------> REJECTED
   account's eligibility. Moves are conditional updates (race-safe, idempotent: a repeat returns the
   current state, `changed: false`; an illegal move is 409). Expiry is lazy (on read / act).
 - A one-time secret created by an action (new API key, temporary password) is returned once, then masked.
+- Secret tool arguments (declared in `secretArgs`) are AES-256-GCM encrypted before the AI_ACTION approval payload is persisted, decrypted only immediately before execution, scrubbed after the action ends, and masked in Approval Center API responses.
 - Confirm / approve / deny post one result message into the chat (`meta.actionResult`, counted in
   `ChatSession.messageCount` — `src/lib/ai/chat-posts.ts`); cancel and expiry do not (the card shows
   it). Someone else's decision also sends a notification. The result text (and `Approval.outcome`)

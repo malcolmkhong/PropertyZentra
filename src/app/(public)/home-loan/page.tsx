@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Landmark } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -20,8 +21,14 @@ export const metadata: Metadata = {
   alternates: { canonical: "/home-loan" },
 };
 
+const getLatestRate = cachedPublicQuery(
+  () => db.rateRecord.findFirst({ orderBy: { date: "desc" } }),
+  ["public-latest-bnm-rate"],
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.content] },
+);
+
 async function RateContextCard() {
-  const rate = await db.rateRecord.findFirst({ orderBy: { date: "desc" } });
+  const rate = await getLatestRate();
 
   if (!rate) {
     return (
@@ -67,7 +74,7 @@ async function RateContextCard() {
 }
 
 export default async function HomeLoanPage() {
-  const latestRate = await db.rateRecord.findFirst({ orderBy: { date: "desc" } });
+  const latestRate = await getLatestRate();
   const guides = buildFinancingGuides(latestRate);
 
   return (

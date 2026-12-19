@@ -24,20 +24,25 @@ export async function ensureApprovedRecurringJobs(now = new Date()): Promise<str
   const created: string[] = [];
   for (const definition of APPROVED_RECURRING_JOBS) {
     const scope = definition.scopeFor(now);
-    const existing = await db.aiJobLedger.findFirst({
-      where: { jobKey: definition.jobKey, scope },
-      select: { id: true },
+    const inserted = await db.$transaction(async (tx) => {
+      // Serialize enqueue per job/scope across instances so a cron race cannot create duplicates.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${definition.jobKey}:${scope}`}))`;
+      const existing = await tx.aiJobLedger.findFirst({
+        where: { jobKey: definition.jobKey, scope },
+        select: { id: true },
+      });
+      if (existing) return false;
+      await tx.aiJobLedger.create({
+        data: {
+          jobKey: definition.jobKey,
+          scope,
+          status: "PENDING",
+          runAfter: now,
+        },
+      });
+      return true;
     });
-    if (existing) continue;
-    await db.aiJobLedger.create({
-      data: {
-        jobKey: definition.jobKey,
-        scope,
-        status: "PENDING",
-        runAfter: now,
-      },
-    });
-    created.push(definition.jobKey);
+    if (inserted) created.push(definition.jobKey);
   }
   return created;
 }

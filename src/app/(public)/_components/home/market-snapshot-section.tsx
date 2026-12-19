@@ -79,7 +79,7 @@ export async function MarketSnapshotSection() {
             <MarketTrendChart data={trend} />
           </div>
           <p className="mt-3 text-[11px] text-muted-foreground">
-            Sample market data — connect NAPIC/JPPH via Admin for live data.
+            Sample market data — official NAPIC/JPPH figures will replace them when the live source is connected.
           </p>
         </div>
       ) : (

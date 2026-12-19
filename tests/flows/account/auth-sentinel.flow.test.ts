@@ -111,9 +111,17 @@ describe("Better Auth with Sentinel", () => {
       select: { id: true, accountId: true },
     });
     expect(account).toBeTruthy();
-    const consents = await db.aiDataConsent.findMany({ where: { userId: user!.id }, select: { status: true, source: true } });
+    const consents = await db.aiDataConsent.findMany({ where: { userId: user!.id }, select: { consentType: true, status: true, source: true } });
     expect(consents.length).toBe(5);
-    expect(consents.every((row) => row.status === "ACTIVE" && row.source === "registration")).toBe(true);
+    expect(consents.every((row) => row.source === "registration")).toBe(true);
+    const byType = Object.fromEntries(consents.map((row) => [row.consentType, row.status]));
+    expect(byType).toEqual({
+      AI_MEMORY: "WITHDRAWN",
+      AI_PRODUCT_ANALYSIS: "WITHDRAWN",
+      AI_PROCESSING_INTERNAL: "ACTIVE",
+      MODEL_TRAINING: "WITHDRAWN",
+      CROSS_BORDER_AI: "ACTIVE",
+    });
   });
 
   test("duplicate registration is refused by Better Auth", async () => {

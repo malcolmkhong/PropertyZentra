@@ -132,8 +132,7 @@ export function ModelCatalogueManager() {
                     value={model.assignedRoles ?? ""}
                     onChange={(e) => setModels((current) => current.map((m) => m.id === model.id ? { ...m, assignedRoles: e.target.value } : m))}
                     onBlur={(e) => {
-                      const next = e.target.value;
-                      if (next !== (model.assignedRoles ?? "")) void save(model, { assignedRoles: next });
+                      void save(model, { assignedRoles: e.target.value });
                     }}
                     disabled={savingId === model.id}
                     placeholder="All roles"

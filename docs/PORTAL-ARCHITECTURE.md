@@ -44,8 +44,8 @@ Two independent lifecycle flags on `User`:
 | Registration, login, sign-out | `/register`, `/login` (public) |
 | Profile & contact details; email preferences + **granular in-portal notification preferences** (enquiries / appointments / listing updates / account, enforced centrally in `notify.ts`) | `/account` (ProfileForm) |
 | Property browsing, search, compare, areas, projects | Public pages (no auth required) |
-| Saved properties / saved areas / saved searches / price alerts | `/account/saved-properties`, `/account/alerts`, … |
-| **Submit enquiry** on a listing or to the platform | Public enquiry form → attaches to account when emails match |
+| Saved properties / saved areas / saved searches / price alerts | `/account/saved-properties`, `/account/saved-areas`, `/account/saved-searches`, `/account/alerts` |
+| **Submit enquiry** on a listing, agent directory profile or the platform; reports go to admins only | Listing enquiry/viewing dialogs + `/contact-us?agentId=` → `/api/inquiries` |
 | **Enquiry history & communication records** (threaded) | `/account/enquiries` |
 | **Request a property viewing** (date + time slot) | "Request viewing" on listing pages → `/api/appointments` |
 | **Viewing request status & cancellation** | `/account/viewings` |
@@ -59,7 +59,7 @@ Explicitly **not** available: listing management, moderation, platform config, o
 | Function | Where |
 |---|---|
 | Agent application & LPEPH verification | `/account/agent-application` (Firm/Member/Negotiator number → BIS profile → apply) → admin approves |
-| Business profile (name, agency, fetched REN/REA license, bio) — feeds public directory | `/agent/profile`; LPEPH card lets the agent change registration and resets verification on agency/license change |
+| Business profile (name, agency, fetched REN/REA license, bio), viewing availability (working hours, slot/gap length, max/day, notice, days ahead, days off) | `/agent/profile`; LPEPH card lets the agent change registration and resets verification on agency/license/name change; availability saved via `/api/agent/availability` |
 | Listing creation → **auto-enters moderation queue** (`PENDING` / `AGENT_SUBMITTED`) | `/agent/listings/new` |
 | Listing management: edit, deactivate/reactivate, mark sold/rented, delete (restricted), withdrawal | `/agent/listings` |
 | Photo upload — browser-side conversion to WebP, 2 MB / image, magic-byte check; stored in Cloudflare R2 under `media/` and served at `/api/media/<file>` | Listing form → `/api/agent/uploads` |
@@ -71,7 +71,7 @@ Explicitly **not** available: listing management, moderation, platform config, o
 
 **Ownership rules enforced server-side:** an agent sees only `Inquiry.agentId = self`, `Appointment.agentId = self`, `Property.agentId = self`. Any other id → `403`.
 
-**Moderation constraints:** agents cannot self-approve (`PENDING → ACTIVE` blocked), cannot edit `SOLD/RENTED`, editing a `REJECTED` listing resubmits it to `PENDING`, deleting is blocked when customer enquiries exist (communication history is never destroyed).
+**Moderation constraints:** agents cannot self-approve (`PENDING → ACTIVE` blocked), editing a `REJECTED` listing resubmits it to `PENDING`, editing `INACTIVE`/`ACTIVE` content queues a fresh review before reactivation, `SOLD`/`RENTED` listings can be marked active again, deleting is blocked when customer enquiries exist (communication history is never destroyed). Acceptance of a viewing requires the listing to be `ACTIVE` under an approved, LPEPH-verified agent and to satisfy the agent's availability, notice and per-day limits.
 
 ### 3.3 Admin Portal (`/admin`)
 
@@ -347,3 +347,12 @@ src/app/(public)/agents/_components/agent-data.ts             APPROVED-only dire
 ```
 
 **Demo accounts** (after `bun prisma/seed.ts --yes`): `admin@propertyzentra.my / Admin123!`, `sarah.lim@propertyzentra.my / Agent123!`, `user@propertyzentra.my / User123!`, `hafiz.rahman@propnasional.my / Agent123!` (pending application).
+
+
+## 10. Hardening update — 2026-12-20
+
+- Account/agent/admin layouts and `requireRole` require a fresh DB `status === ACTIVE`; suspension and deletion requests revoke sessions.
+- Admin payment orders can be reviewed: `PATCH /api/admin/credits/orders/[id]` supports `mark_paid`, `mark_failed` and atomic `refund` (status `REFUNDED`, credits reversed with a ledger row); the Credits page exposes matching actions.
+- Admin user directory lists all roles; AI usage totals are aggregated in the database; admin settings secret fields are write-only and the map style selector lists all `MAP_PROVIDERS`.
+- Portal settings consent toggles write to `/api/account/consent`; data export includes enquiries, appointments, notifications and credit transactions.
+- Map feed routes are rate limited and cache writes are sequential; failed TomTom stale refreshes no longer extend freshness.

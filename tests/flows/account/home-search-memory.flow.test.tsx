@@ -188,11 +188,11 @@ describe("Consent: the member controls what the assistant may do", () => {
     await setConsent(userId, "AI_MEMORY", true, "2026-12-13", "test");
 
     const view = render(<ConsentManager />);
-    await waitFor(() => expect(view.getByText("AI MEMORY")).toBeTruthy(), WAIT);
+    await waitFor(() => expect(view.getByText("Home search memory")).toBeTruthy(), WAIT);
 
     const memorySwitch = view
       .getAllByRole("switch")
-      .find((element) => element.closest("div")?.textContent?.includes("AI MEMORY"));
+      .find((element) => element.closest("div")?.textContent?.includes("Home search memory"));
     expect(memorySwitch).toBeTruthy();
 
     await userEvent.click(memorySwitch!);

@@ -58,7 +58,7 @@ const FAQS = [
   },
   {
     q: "Where does the market data come from?",
-    a: "Market figures are seeded from sample records for demonstration, and our research pipeline is configured to pull from NAPIC/JPPH and other permitted government sources via the Admin console. Every figure shows its source and verification date — sample data is always labelled as such.",
+    a: "Market figures are seeded from sample records for demonstration, and our research pipeline is configured to pull from NAPIC/JPPH and other permitted government sources through our data pipeline. Every figure shows its source and verification date — sample data is always labelled as such.",
   },
   {
     q: "Are the bank rates shown official?",
@@ -83,6 +83,7 @@ const FAQS = [
 export default async function ContactPage({ searchParams }: { searchParams: Promise<PageSearchParams> }) {
   const params = await searchParams;
   const agentName = searchParamValue(params, "agent").trim() || undefined;
+  const agentId = searchParamValue(params, "agentId").trim() || undefined;
 
   return (
     <>
@@ -152,7 +153,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                 Fields marked with <span className="text-destructive">*</span> are required.
               </p>
               <div className="mt-5">
-                <ContactForm agentName={agentName} />
+                <ContactForm agentName={agentName} agentId={agentId} />
               </div>
             </div>
           </div>

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SettingField } from "./setting-field";
+import { SECRET_SETTING_MASK } from "@/lib/settings/settings-secrets";
 
 const STRIPE_KEYS = ["paymentsStripeEnabled", "paymentsStripeSecretKey", "paymentsStripePublishableKey", "paymentsStripeWebhookSecret"];
 const IPAY88_KEYS = ["paymentsIpay88Enabled", "paymentsIpay88MerchantCode", "paymentsIpay88MerchantKey", "paymentsIpay88Sandbox"];
@@ -168,8 +169,9 @@ export function PaymentsSection({
   setValue: (key: string, v: string) => void;
 }) {
   const hasSetting = (key: string) => rows.some((r) => r.key === key);
-  const stripeConfigured = (values["paymentsStripeSecretKey"] ?? "").trim().length > 0;
-  const ipay88Configured = (values["paymentsIpay88MerchantCode"] ?? "").trim().length > 0 && (values["paymentsIpay88MerchantKey"] ?? "").trim().length > 0;
+  const secretConfigured = (key: string) => (values[key] ?? "") === SECRET_SETTING_MASK;
+  const stripeConfigured = secretConfigured("paymentsStripeSecretKey");
+  const ipay88Configured = (values["paymentsIpay88MerchantCode"] ?? "").trim().length > 0 && secretConfigured("paymentsIpay88MerchantKey");
 
   return (
     <div className="flex flex-col gap-5">
@@ -202,7 +204,7 @@ export function PaymentsSection({
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {STRIPE_KEYS.filter(hasSetting).map((k) => (
-            <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} secret={k.endsWith("SecretKey") || k.endsWith("Secret")} />
+            <SettingField key={k} rowKey={k} label={LABELS[k] ?? k} value={values[k] ?? ""} onChange={(v) => setValue(k, v)} secret={k === "paymentsStripeSecretKey" || k === "paymentsStripeWebhookSecret"} />
           ))}
         </div>
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 // Sitemap is generated per request so database queries never run during image build.
 export const dynamic = "force-dynamic";
@@ -25,6 +26,19 @@ async function resolveBase(): Promise<string> {
   return "http://localhost:3000";
 }
 
+const loadSitemapRows = cachedPublicQuery(
+  () =>
+    Promise.all([
+      db.property.findMany({ where: { status: { in: ["ACTIVE", "SOLD", "RENTED"] } }, select: { slug: true, updatedAt: true } }),
+      db.area.findMany({ select: { slug: true, updatedAt: true } }),
+      db.project.findMany({ where: { status: "ACTIVE" }, select: { slug: true, updatedAt: true } }),
+      db.blogPost.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, updatedAt: true } }),
+      db.newsArticle.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, updatedAt: true } }),
+    ]),
+  ["public-sitemap-rows"],
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.projects, PUBLIC_CACHE_TAGS.content] },
+);
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = await resolveBase();
   const staticPages: MetadataRoute.Sitemap = [
@@ -42,18 +56,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/about-us`, changeFrequency: "monthly", priority: 0.4 },
     { url: `${baseUrl}/contact-us`, changeFrequency: "monthly", priority: 0.4 },
     { url: `${baseUrl}/compare`, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${baseUrl}/login`, changeFrequency: "yearly", priority: 0.2 },
-    { url: `${baseUrl}/register`, changeFrequency: "yearly", priority: 0.2 },
   ];
 
   try {
-    const [properties, areas, projects, posts, news] = await Promise.all([
-      db.property.findMany({ where: { status: { in: ["ACTIVE", "SOLD", "RENTED"] } }, select: { slug: true, updatedAt: true } }),
-      db.area.findMany({ select: { slug: true, updatedAt: true } }),
-      db.project.findMany({ where: { status: "ACTIVE" }, select: { slug: true, updatedAt: true } }),
-      db.blogPost.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, updatedAt: true } }),
-      db.newsArticle.findMany({ where: { status: "PUBLISHED" }, select: { slug: true, updatedAt: true } }),
-    ]);
+    const [properties, areas, projects, posts, news] = await loadSitemapRows();
     return [
       ...staticPages,
       ...properties.map((property) => ({ url: `${baseUrl}/property/${property.slug}`, lastModified: property.updatedAt, changeFrequency: "daily" as const, priority: 0.8 })),

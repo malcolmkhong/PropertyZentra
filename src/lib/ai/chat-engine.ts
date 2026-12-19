@@ -292,6 +292,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       prompt: input.userMessage,
       messages,
       temperature: 0.4,
+      maxTokens: 2048,
       ...(input.model ? { provider: input.model.provider, model: input.model.model } : {}),
       usageContext: { assistant: input.assistant, chatSessionId: input.sessionId, userId: input.userId },
       signal: input.signal,

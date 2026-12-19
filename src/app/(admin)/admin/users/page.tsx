@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Users" };
 
 export default async function AdminUsersPage() {
   const users = await db.user.findMany({
-    where: { role: "USER" },
+    where: {},
     orderBy: { createdAt: "desc" },
     take: 100,
     select: {
@@ -23,8 +23,8 @@ export default async function AdminUsersPage() {
   });
 
   const counts = {
-    total: await db.user.count({ where: { role: "USER" } }),
-    suspended: await db.user.count({ where: { role: "USER", status: "SUSPENDED" } }),
+    total: await db.user.count(),
+    suspended: await db.user.count({ where: { status: "SUSPENDED" } }),
     agentsPending: await db.user.count({ where: { agentStatus: "PENDING" } }),
   };
 

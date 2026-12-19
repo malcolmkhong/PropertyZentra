@@ -84,5 +84,5 @@ export function canAccessScope(caller: { id: string; role: string; agency?: stri
   if (scope.scopeType === "AGENCY") return caller.role === "AGENT" && Boolean(agency && agency === scope.scopeId);
   if (scope.scopeType === "AGENT") return caller.role === "AGENT" && caller.id === scope.scopeId;
   if (scope.scopeType === "INVESTOR") return (caller.role as string) === "INVESTOR" && caller.id === scope.scopeId;
-  return caller.id === scope.scopeId && caller.role !== "AGENT";
+  return caller.id === scope.scopeId && (scope.scopeType === "MEMBER" || caller.role !== "AGENT");
 }

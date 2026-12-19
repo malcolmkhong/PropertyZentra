@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/core/db";
 import { getFreshUser } from "@/lib/auth/server/session";
 import { AgentProfileForm } from "./_components/profile-form";
+import { AvailabilityForm } from "./_components/availability-form";
 
 export const metadata: Metadata = { title: "Agent Profile" };
 
@@ -53,6 +54,7 @@ export default async function AgentProfilePage() {
         }}
         activeListings={stats}
       />
+      <AvailabilityForm />
     </div>
   );
 }

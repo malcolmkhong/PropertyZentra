@@ -41,7 +41,7 @@ destructive action that has no tool by policy (always FORBIDDEN); **not for AI**
 | Workflows | delete | — | — | human-only | human-only (no catalog row; deletes are human-only) |
 | Research sources | create / edit name, url, feedUrl, type, method, accessLevel, status, notes, reliability; check now | `source_write` (service `sources.ts`), `source_check` | S2, S4 | partial (no feedUrl / status / reliability; silent defaults) | covered |
 | Research sources | delete | — | S3 | human-only | human-only |
-| Settings — general, listings, data & maps, automation, credits, Stripe, iPay88 | every key the page edits (siteName … heroImage, listingExpiryDays, featuredSlots, aiAutoPublish + approvalPolicy, map*, credits*, payments*) | `setting_update` (site configuration), `settings_write` (service `settings.ts`, validators in `settings-validation.ts`) | O2, O3 | partial (O2 wrote without validation) | covered |
+| Settings — general, listings, data & maps, automation, credits, Stripe, iPay88, tiers | every key the Settings page edits, including seeded tier/governance rows (siteName … heroImage, listingExpiryDays, featuredSlots, aiAutoPublish + approvalPolicy, map*, credits*, payments*, tier*, viewingDailyCaps) | `setting_update` (site configuration), `settings_write` (service `settings.ts`, validators in `settings-validation.ts`) | O2, O3 | covered (secret values masked; masked placeholder treated as unchanged) | covered |
 | Settings — hero images | upload | `media_upload` then `setting_update heroImage` | T2, O2 | covered | covered |
 | Settings — AI provider | provider, model, base URL, API key, network access, custom protocol, remove key, fetch models | `ai_provider_update` (static and existing `custom_<providerKey>` providers), `ai_models_fetch` | P2 | partial (no fetch models) | covered |
 | AI Providers (`/admin/ai/providers`) | create, edit metadata/endpoints/key, enable/disable, delete custom providers; fetch models; test connection | `ai_provider_update` (model/base URL/API key of an existing custom provider), `ai_models_fetch`; create/edit metadata/delete/test are human-only (no catalog tool) | P2 | — | partial — runtime config and model fetch covered; lifecycle/test human-only |
@@ -79,7 +79,7 @@ destructive action that has no tool by policy (always FORBIDDEN); **not for AI**
 | Listing page (`/property/[slug]`) | request a viewing (preferred date / time in Malaysia time, note; sent with the member's name, email and profile phone) | `viewing_request_create` (service `appointments.ts`: `checkViewingRequest` / `requestViewing`, same as `POST /api/appointments`; Confirm card, allowed by default) | L6 | missing | covered |
 | Listing page (`/property/[slug]`) | send an enquiry to the listing's agent (message, phone) | `enquiry_create` (service `enquiries.ts`: `checkEnquiry` / `submitEnquiry`, same as `POST /api/inquiries`; type Agent contact; Confirm card, allowed by default) | K6 | missing | covered |
 | Credits | balance and history | `credits_read` | Y1 | missing | covered |
-| Credits | buy a package | — | — | — | not for AI: payment needs the user at the gateway |
+| Credits | buy a package / admin payment-order review & refund | — | — | — | not for AI: payment needs the user at the gateway; refunds are admin-only in Credits → Payment orders (`PATCH /api/admin/credits/orders/[id]`) |
 
 ## Reads (what the model receives)
 

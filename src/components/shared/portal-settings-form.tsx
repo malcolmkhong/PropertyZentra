@@ -1,32 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { apiJson, errorMessage } from "@/lib/core/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDockStore } from "@/components/chat/dock-store";
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 
 type Settings = {
   language: ChatLanguage;
-  showThinking: boolean;
-  sendWithEnter: boolean;
-  homeSearchMemory: boolean;
-  aiPersonalisation: boolean;
 };
 
 const DEFAULT_SETTINGS: Settings = {
   language: "en",
-  showThinking: false,
-  sendWithEnter: true,
-  homeSearchMemory: true,
-  aiPersonalisation: true,
+};
+
+type ConsentRow = { consentType: string; status: string };
+const CONSENT_LABELS: Record<string, string> = {
+  AI_MEMORY: "Home search memory — let the assistant remember your saved preferences",
+  AI_PRODUCT_ANALYSIS: "Personalised answers — use past questions to improve replies",
+  AI_PROCESSING_INTERNAL: "Internal AI processing",
+  MODEL_TRAINING: "Model training",
+  CROSS_BORDER_AI: "Cross-border AI processing (required for the assistant)",
 };
 
 export function PortalSettingsForm({ userId, role }: { userId: string; role: "member" | "agent" }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [consents, setConsents] = useState<ConsentRow[]>([]);
   const storeLanguage = useDockStore((state) => state.language);
   const setStoreLanguage = useDockStore((state) => state.setLanguage);
   const storageKey = `propertyzentra:settings:${role}:${userId}`;
@@ -60,18 +64,35 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
     setSaved(true);
   }
 
-  const toggles: { key: keyof Settings; label: string; description: string }[] = [
-    { key: "showThinking", label: "Show thinking process", description: "Display a short summary of how the assistant reached an answer." },
-    { key: "sendWithEnter", label: "Send message with Enter", description: "Use Shift + Enter for a new line." },
-    { key: "homeSearchMemory", label: "Home search memory", description: "Let the assistant use your saved home-search preferences." },
-    { key: "aiPersonalisation", label: "Personalised answers", description: "Use your past questions and saved preferences to tailor replies." },
-  ];
+  const loadConsents = useCallback(async () => {
+    try {
+      const data = await apiJson<{ consents: ConsentRow[] }>("/api/account/consent");
+      setConsents(data.consents ?? []);
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not load consent settings"));
+    }
+  }, []);
+
+  useEffect(() => { void loadConsents(); }, [loadConsents]);
+
+  async function updateConsent(consentType: string, active: boolean) {
+    try {
+      const result = await apiJson<{ ok: boolean; error?: string }>("/api/account/consent", {
+        method: "PUT",
+        body: JSON.stringify({ consentType, active, policyVersion: "2026-12-13" }),
+      });
+      if (!result.ok) throw new Error(result.error ?? "Could not update consent");
+      await loadConsents();
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not update consent"));
+    }
+  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Settings</CardTitle>
-        <CardDescription>Saved on this device for now. No default AI model selector is shown.</CardDescription>
+        <CardDescription>Language is saved on this device. AI consent settings sync to your account.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <label className="block max-w-sm">
@@ -88,17 +109,17 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
         </label>
 
         <div className="space-y-3">
-          {toggles.map((toggle) => (
-            <label key={toggle.key} className="flex items-start gap-3 rounded-lg border p-4">
+          {consents.map((consent) => (
+            <label key={consent.consentType} className="flex items-start gap-3 rounded-lg border p-4">
               <input
                 type="checkbox"
-                checked={Boolean(settings[toggle.key])}
-                onChange={(event) => update(toggle.key, event.target.checked as never)}
+                checked={consent.status === "ACTIVE"}
+                onChange={(event) => void updateConsent(consent.consentType, event.target.checked)}
                 className="mt-1 h-4 w-4"
               />
               <span>
-                <span className="block text-sm font-medium">{toggle.label}</span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">{toggle.description}</span>
+                <span className="block text-sm font-medium">{CONSENT_LABELS[consent.consentType] ?? consent.consentType.replaceAll("_", " ")}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">Status: {consent.status}</span>
               </span>
             </label>
           ))}

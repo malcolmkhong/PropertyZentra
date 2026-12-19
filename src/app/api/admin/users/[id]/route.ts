@@ -46,6 +46,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       }
       const status = action === "suspend" ? "SUSPENDED" : "ACTIVE";
       await db.user.update({ where: { id }, data: { status } });
+      if (status === "SUSPENDED") {
+        // Revoke live sessions immediately; page layouts also check status on every request.
+        await db.session.deleteMany({ where: { userId: id } });
+      }
 
       await notifyUser(
         id,

@@ -197,7 +197,7 @@ export async function PriceIntelligence({
           </div>
         )}
         <p className="border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-          Sample market data for demonstration — connect NAPIC/JPPH in Admin for live data.
+          Sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected.
         </p>
       </div>
     </div>

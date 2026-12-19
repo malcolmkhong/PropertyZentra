@@ -6,8 +6,8 @@ import { requireAdminFresh } from "@/lib/auth/server/session";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/admin/users — platform user directory (USER role accounts plus
- * optional search). Agents and admins are managed via their own endpoints.
+ * GET /api/admin/users — platform user directory across all roles with
+ * optional search and status filter.
  *
  * Query: ?q=<search>&status=ACTIVE|SUSPENDED
  */
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const q = (req.nextUrl.searchParams.get("q") || "").trim();
     const status = req.nextUrl.searchParams.get("status");
 
-    const where: Prisma.UserWhereInput = { role: "USER" };
+    const where: Prisma.UserWhereInput = {};
     if (status && ["ACTIVE", "SUSPENDED"].includes(status)) where.status = status;
     if (q) {
       where.OR = [

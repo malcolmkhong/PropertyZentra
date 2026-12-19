@@ -88,8 +88,8 @@ export const betterAuthServer = betterAuth({
     accountLinking: {
       enabled: true,
       trustedProviders: ["google"],
-      // Legacy PropertyZentra accounts predate local email verification.
-      requireLocalEmailVerified: false,
+      // Only link a Google sign-in to a local account after the local email is verified.
+      requireLocalEmailVerified: true,
     },
   },
   databaseHooks: {
@@ -152,12 +152,12 @@ export const betterAuthServer = betterAuth({
     dash(authInfraOptions),
     sentinel({
       ...authInfraOptions,
-      security: {
-        credentialStuffing: {
-          enabled: true,
-          thresholds: { challenge: 3, block: 5 },
-        },
-      },
+      // Credential-stuffing protection is enforced in production. Local/flow runs make many
+      // sign-ins from one loopback IP, so the thresholds stay off outside production.
+      security:
+        process.env.NODE_ENV === "production"
+          ? { credentialStuffing: { enabled: true, thresholds: { challenge: 3, block: 5 } } }
+          : { credentialStuffing: { enabled: false }, velocity: { enabled: false }, suspiciousIpBlocking: false, botBlocking: false },
     }),
     // nextCookies must stay last so Server Actions can set Better Auth cookies.
     nextCookies(),

@@ -118,6 +118,7 @@ feature changes UI behavior, require a rendered UI flow, not only API calls.
   - `tests/integration/ai/custom-provider-runtime.integration.test.ts`
   - `tests/integration/deployment/release-pipeline.integration.test.ts`
   - `tests/integration/jobs/job-registry.integration.test.ts`
+  - `tests/integration/payments/payments-integrity.integration.test.ts`
   - `tests/integration/storage/r2-archive-retention.integration.test.ts`
   - `tests/integration/storage/r2-archive.integration.test.ts`
   - `tests/integration/storage/r2-media.integration.test.ts`

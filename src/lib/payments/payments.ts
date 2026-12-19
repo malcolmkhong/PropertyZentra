@@ -81,10 +81,16 @@ export async function fulfillOrder(orderId: string, providerRef: string): Promis
     if (order.status === "PAID") return { fulfilled: false, alreadyPaid: true };
     if (order.status !== "PENDING") return { fulfilled: false, alreadyPaid: false };
 
-    await tx.paymentOrder.update({
-      where: { id: orderId },
+    // Conditional claim: two concurrent webhook deliveries produce one PAID transition and one credit grant.
+    const claim = await tx.paymentOrder.updateMany({
+      where: { id: orderId, status: "PENDING" },
       data: { status: "PAID", providerRef: providerRef.slice(0, 200), paidAt: new Date() },
     });
+    if (claim.count !== 1) {
+      const latest = await tx.paymentOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+      return { fulfilled: false, alreadyPaid: latest?.status === "PAID" };
+    }
+
     await applyCreditEventInTransaction(tx, {
       userId: order.userId,
       delta: order.creditsSen,
@@ -98,9 +104,10 @@ export async function fulfillOrder(orderId: string, providerRef: string): Promis
 
 export async function markOrderFailed(orderId: string, note: string): Promise<void> {
   try {
-    const order = await db.paymentOrder.findUnique({ where: { id: orderId } });
-    if (!order || order.status !== "PENDING") return;
-    await db.paymentOrder.update({ where: { id: orderId }, data: { status: "FAILED", failureNote: note.slice(0, 300) } });
+    await db.paymentOrder.updateMany({
+      where: { id: orderId, status: "PENDING" },
+      data: { status: "FAILED", failureNote: note.slice(0, 300) },
+    });
   } catch {
     // ignore
   }
@@ -156,36 +163,33 @@ export function ipay88RequestSignature(cfg: Ipay88Config, paymentId: string, ref
 }
 
 /**
- * iPay88 response signature candidates. The spec's response uses the same five
- * fields plus Status; some environments append SignatureType or vary the amount
- * formatting. We verify the canonical form plus tolerant variants and always
- * keep the raw payload for audit.
+ * iPay88 response signature candidates. The response signature binds all five
+ * request fields plus Status, so a callback cannot change Status without
+ * invalidating the signature. XSignature is accepted with the same canonical form.
  */
 export function ipay88VerifyResponse(
   cfg: Ipay88Config,
   p: Record<string, string>
 ): { ok: boolean; matched: string | null } {
-  const amount5 = p.Amount ?? "";
-  const candidates = [
-    `${p.MerchantCode}${p.PaymentId}${p.RefNo}${amount5}${p.Currency}${p.Status}`, // spec v2 (with status)
-    `${p.MerchantCode}${p.PaymentId}${p.RefNo}${amount5}${p.Currency}`, // legacy (no status)
-    `${p.MerchantCode}${p.PaymentId}${p.RefNo}${amount5}${p.Status}`, // legacy MY variant
-    `${p.MerchantCode}${p.PaymentId}${p.RefNo}${amount5}`, // last resort
-  ];
-  const given = (p.Signature ?? "").toLowerCase();
-  for (const source of candidates) {
-    const mac = crypto.createHmac("sha256", cfg.merchantKey).update(source).digest("hex").toLowerCase();
-    if (mac === given) return { ok: true, matched: "signature" };
-  }
-  const givenX = (p.XSignature ?? "").toLowerCase();
-  if (givenX) {
-    for (const source of candidates) {
-      const mac = crypto.createHmac("sha256", cfg.merchantKey).update(source).digest("hex").toLowerCase();
-      if (mac === givenX) return { ok: true, matched: "xsignature" };
-    }
-  }
+  const source = `${p.MerchantCode ?? ""}${p.PaymentId ?? ""}${p.RefNo ?? ""}${p.Amount ?? ""}${p.Currency ?? ""}${p.Status ?? ""}`;
+  const expected = crypto.createHmac("sha256", cfg.merchantKey).update(source).digest("hex").toLowerCase();
+  const timingSafeEqualHex = (given: string) => {
+    const a = Buffer.from(expected, "utf8");
+    const b = Buffer.from(given.trim().toLowerCase(), "utf8");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  if (p.Signature && timingSafeEqualHex(p.Signature)) return { ok: true, matched: "signature" };
+  if (p.XSignature && timingSafeEqualHex(p.XSignature)) return { ok: true, matched: "xsignature" };
   return { ok: false, matched: null };
 }
+
+/** Compare a gateway amount string (major units, e.g. "123.50") with stored sen. */
+export function ipay88AmountMatches(amount: string | undefined, amountSen: number): boolean {
+  const value = Number.parseFloat((amount ?? "").trim());
+  return Number.isFinite(value) && Math.round(value * 100) === amountSen;
+}
+
+export type Ipay88RequeryResult = { ok: boolean; raw: string | null; reason?: string };
 
 export type Ipay88Request = {
   gatewayUrl: string;
@@ -225,16 +229,37 @@ export async function createIpay88Request(args: { orderId: string; origin: strin
 }
 
 /** Server-to-server requery as a secondary trust signal when signatures don't match. */
-export async function ipay88Requery(refNo: string, amountSen: number): Promise<string | null> {
+export async function ipay88Requery(refNo: string, amountSen: number, currency = "MYR"): Promise<Ipay88RequeryResult> {
   try {
     const config = await readIpay88Config();
-    if (!config.enabled) return null;
+    if (!config.enabled) return { ok: false, raw: null, reason: "not configured" };
     const amount = (amountSen / 100).toFixed(2);
     const url = `${config.requeryUrl}?MerchantCode=${encodeURIComponent(config.merchantCode)}&RefNo=${encodeURIComponent(refNo)}&Amount=${encodeURIComponent(amount)}`;
     const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(15000) });
     const text = (await res.text()).trim();
-    return text || null;
+    if (!res.ok || !text) return { ok: false, raw: text || null, reason: "empty response" };
+    // Accept JSON or a delimited line; require exact success token AND matching amount when present.
+    let parts: string[] = [];
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      parts = Object.values(parsed).map((v) => String(v ?? ""));
+      const status = String(parsed.Status ?? parsed.status ?? "").trim().toUpperCase();
+      const okStatus = status === "00" || status === "1" || status === "SUCCESS" || status === "RECEIVEDOK";
+      const amt = String(parsed.Amount ?? parsed.amount ?? "");
+      const okAmount = amt ? ipay88AmountMatches(amt, amountSen) : false;
+      const okCurrency = !parsed.Currency && !parsed.currency ? true : String(parsed.Currency ?? parsed.currency).toUpperCase() === currency.toUpperCase();
+      if (okStatus && okAmount && okCurrency) return { ok: true, raw: text };
+      return { ok: false, raw: text, reason: "status/amount mismatch" };
+    } catch {
+      parts = text.split(/[,\r\n|]+/).map((p) => p.trim()).filter(Boolean);
+    }
+    const upper = parts.map((p) => p.toUpperCase());
+    const status = upper.find((p) => p === "00" || p === "1" || p === "SUCCESS" || p === "RECEIVEDOK");
+    const amountToken = parts.find((p) => /^\d+(\.\d{1,2})?$/.test(p) && ipay88AmountMatches(p, amountSen) && p !== status);
+    const currencyToken = upper.some((p) => p === currency.toUpperCase());
+    if (status && amountToken && currencyToken) return { ok: true, raw: text };
+    return { ok: false, raw: text, reason: "status/amount mismatch" };
   } catch {
-    return null;
+    return { ok: false, raw: null, reason: "request failed" };
   }
 }

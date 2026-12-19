@@ -9,6 +9,15 @@ import { db } from "@/lib/core/db";
 export const CONSENT_TYPES = ["AI_MEMORY", "AI_PRODUCT_ANALYSIS", "AI_PROCESSING_INTERNAL", "MODEL_TRAINING", "CROSS_BORDER_AI"] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 
+/** Consent defaults: only operational processing is on at sign-up; optional uses require an explicit opt-in. */
+export const DEFAULT_CONSENT_STATUS: Record<ConsentType, "ACTIVE" | "WITHDRAWN"> = {
+  AI_MEMORY: "WITHDRAWN",
+  AI_PRODUCT_ANALYSIS: "WITHDRAWN",
+  AI_PROCESSING_INTERNAL: "ACTIVE",
+  MODEL_TRAINING: "WITHDRAWN",
+  CROSS_BORDER_AI: "ACTIVE",
+};
+
 /** The policy version new consents are recorded under. */
 export const CONSENT_POLICY_VERSION = "2026-12-13";
 
@@ -38,10 +47,11 @@ export async function ensureDefaultConsents(
     data: CONSENT_TYPES.map((consentType) => ({
       userId,
       consentType,
-      status: "ACTIVE",
+      status: DEFAULT_CONSENT_STATUS[consentType],
       policyVersion: CONSENT_POLICY_VERSION,
       source,
-      grantedAt: new Date(),
+      grantedAt: DEFAULT_CONSENT_STATUS[consentType] === "ACTIVE" ? new Date() : null,
+      withdrawnAt: DEFAULT_CONSENT_STATUS[consentType] === "ACTIVE" ? null : new Date(),
     })),
     skipDuplicates: true,
   });

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Node crypto and server env PROVIDER_KEY_ENCRYPTION_SECRET
  * [OUTPUT]: exports encryptProviderSecret, decryptProviderSecret, isEncryptedProviderSecret, maskProviderSecret
- * [POS]: server-only AES-256-GCM box for provider credentials; shared by provider config and custom providers
+ * [POS]: server-only AES-256-GCM box for provider credentials; shared by provider config and custom providers; caches the derived key per secret so AI steps never block the event loop with repeated scrypt
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
@@ -9,10 +9,16 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:
 const PREFIX = "enc:v1:";
 const KEY_SALT = "propertyzentra-provider-key-v1";
 
+let cachedSecret = "";
+let cachedKey: Buffer | null = null;
+
 function requireKey(): Buffer {
   const secret = (process.env.PROVIDER_KEY_ENCRYPTION_SECRET ?? "").trim();
   if (secret.length < 16) throw new Error("PROVIDER_KEY_ENCRYPTION_SECRET must be at least 16 characters");
-  return scryptSync(secret, KEY_SALT, 32);
+  if (cachedKey && cachedSecret === secret) return cachedKey;
+  cachedKey = scryptSync(secret, KEY_SALT, 32);
+  cachedSecret = secret;
+  return cachedKey;
 }
 
 export function isEncryptedProviderSecret(value: string | null | undefined): boolean {

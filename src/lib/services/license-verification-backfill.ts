@@ -50,7 +50,7 @@ function backfillCategoryCandidates(registrationNumber: string, stored: string |
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Automatic one-time backfill for approved agents that existed before LPEPH verification. */
+/** Automatic backfill for approved agents missing active LPEPH verification (retries UNVERIFIED, ERROR and REJECTED). */
 export async function backfillApprovedAgents(
   actor: { id: string; name: string; via?: "ai_chat" },
   options: { limit?: number; userIds?: string[] } = {},
@@ -60,7 +60,7 @@ export async function backfillApprovedAgents(
     where: {
       role: "AGENT",
       agentStatus: "APPROVED",
-      licenseVerificationStatus: "UNVERIFIED",
+      licenseVerificationStatus: { in: ["UNVERIFIED", "ERROR", "REJECTED"] },
       ...(options.userIds?.length ? { id: { in: options.userIds.slice(0, 100) } } : {}),
     },
     orderBy: { updatedAt: "asc" },

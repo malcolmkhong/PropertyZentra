@@ -191,39 +191,39 @@ async function refreshFeed(args: {
     const expiresAt = new Date(fetchedAt.getTime() + TRAFFIC_TTL_MS);
     const payload = JSON.stringify(lines);
 
-    await db.$transaction([
-      db.trafficFeedCache.upsert({
-        where: { key: args.key },
-        create: {
-          kind: FEED_KIND,
-          scope: args.scope,
-          key: args.key,
-          payload,
-          fetchedAt,
-          expiresAt,
-          refreshing: false,
-          refreshStartedAt: null,
-          lastError: null,
-        },
-        update: {
-          payload,
-          fetchedAt,
-          expiresAt,
-          refreshing: false,
-          refreshStartedAt: null,
-          lastError: null,
-        },
-      }),
-      db.trafficObservation.create({
-        data: {
-          kind: FEED_KIND,
-          scope: args.scope,
-          bucket: bucketForDate(fetchedAt),
-          capturedAt: fetchedAt,
-          payload,
-        },
-      }),
-    ]);
+    // Cache write and observation write are independent; sequential writes avoid a long
+    // batch transaction expiring on a cold database.
+    await db.trafficFeedCache.upsert({
+      where: { key: args.key },
+      create: {
+        kind: FEED_KIND,
+        scope: args.scope,
+        key: args.key,
+        payload,
+        fetchedAt,
+        expiresAt,
+        refreshing: false,
+        refreshStartedAt: null,
+        lastError: null,
+      },
+      update: {
+        payload,
+        fetchedAt,
+        expiresAt,
+        refreshing: false,
+        refreshStartedAt: null,
+        lastError: null,
+      },
+    });
+    await db.trafficObservation.create({
+      data: {
+        kind: FEED_KIND,
+        scope: args.scope,
+        bucket: bucketForDate(fetchedAt),
+        capturedAt: fetchedAt,
+        payload,
+      },
+    }).catch(() => {});
 
     return response({
       bucket: args.bucket,

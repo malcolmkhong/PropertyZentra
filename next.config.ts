@@ -19,8 +19,10 @@ const nextConfig: NextConfig = {
     staleTimes: { dynamic: 30 },
   },
   images: {
+    // Uploaded media is served same-origin (/api/media, /uploads). The only accepted
+    // remote image source is Google profile avatars from OAuth sign-in.
     remotePatterns: [
-      { protocol: "https", hostname: "**" },
+      { protocol: "https", hostname: "lh3.googleusercontent.com" },
     ],
   },
   outputFileTracingExcludes: {

@@ -188,7 +188,7 @@ export default async function AreasPage({ searchParams }: { searchParams: Promis
 
           <p className="mt-8 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
             Area profiles are editorial research; verify all data independently. Median price and psf figures are derived from
-            sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
+            sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected.
           </p>
         </section>
       </div>

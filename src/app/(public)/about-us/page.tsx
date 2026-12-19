@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import {
   ArrowRight,
   Bot,
@@ -100,14 +101,21 @@ const PRINCIPLES = [
   },
 ];
 
+const loadAboutCounts = cachedPublicQuery(
+  () =>
+    Promise.all([
+      db.property.count({ where: { status: "ACTIVE" } }),
+      db.area.count(),
+      db.marketStatistic.count(),
+      db.blogPost.count({ where: { status: "PUBLISHED" } }),
+      db.newsArticle.count({ where: { status: "PUBLISHED" } }),
+    ]),
+  ["public-about-counts"],
+  { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.content] },
+);
+
 export default async function AboutPage() {
-  const [listingCount, areaCount, statCount, postCount, newsCount] = await Promise.all([
-    db.property.count({ where: { status: "ACTIVE" } }),
-    db.area.count(),
-    db.marketStatistic.count(),
-    db.blogPost.count({ where: { status: "PUBLISHED" } }),
-    db.newsArticle.count({ where: { status: "PUBLISHED" } }),
-  ]);
+  const [listingCount, areaCount, statCount, postCount, newsCount] = await loadAboutCounts();
 
   return (
     <>
@@ -236,7 +244,7 @@ export default async function AboutPage() {
           </div>
           <p className="mt-6 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
             Sample market data is used for demonstration and is always labelled as such — connect NAPIC/JPPH sources
-            in the Admin console for live data.
+            when the live source is connected.
           </p>
         </div>
       </Section>
