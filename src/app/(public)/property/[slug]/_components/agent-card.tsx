@@ -37,6 +37,10 @@ export type AgentCardInfo = {
   phone?: string | null;
   email?: string | null;
   avatar?: string | null;
+  verified?: boolean;
+  verifiedAt?: Date | string | null;
+  agentUnavailable?: boolean;
+  closed?: boolean;
 };
 
 /** Malaysia wa.me number: keep the 60 country prefix, otherwise prepend 6 (local 01x numbers). */
@@ -75,6 +79,38 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
   const [reportName, setReportName] = useState("");
   const [reportEmail, setReportEmail] = useState("");
   const [reportMessage, setReportMessage] = useState("");
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const [enquiryName, setEnquiryName] = useState("");
+  const [enquiryEmail, setEnquiryEmail] = useState("");
+  const [enquiryMessage, setEnquiryMessage] = useState("");
+
+  const submitEnquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!enquiryName.trim() || !enquiryEmail.trim() || enquiryMessage.trim().length < 10) {
+      toast.error("Please enter your name, email and a message of at least 10 characters");
+      return;
+    }
+    setSending(true);
+    try {
+      await apiJson("/api/inquiries", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "GENERAL",
+          propertyId: info.propertyId,
+          name: enquiryName.trim(),
+          email: enquiryEmail.trim(),
+          message: enquiryMessage.trim(),
+        }),
+      }, "Please try again shortly.");
+      toast.success("Enquiry sent", { description: `${info.name} will reply to your message.` });
+      setEnquiryOpen(false);
+      setEnquiryName(""); setEnquiryEmail(""); setEnquiryMessage("");
+    } catch (err) {
+      toast.error("Could not send your enquiry", { description: errorMessage(err, "Please try again later.") });
+    } finally {
+      setSending(false);
+    }
+  };
 
   const submitViewing = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,19 +244,35 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
             <span className="truncate">{info.name}</span>
           </p>
           {info.agency && <p className="truncate text-xs text-muted-foreground">{info.agency}</p>}
-          {info.license && (
+          {info.verified && info.license && (
             <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-bronze-dark">
               <BadgeCheck className="h-3.5 w-3.5" aria-hidden />
               {info.license}
             </p>
           )}
+          {info.verified && (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">LPEPH verification active</p>
+          )}
         </div>
       </div>
 
+      {info.closed ? (
+        <p className="mt-4 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          This listing is closed ({info.listingType === "RENT" ? "rented" : "sold"}) and no longer accepts viewing or contact requests.
+        </p>
+      ) : info.agentUnavailable ? (
+        <p className="mt-4 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          This agent is not currently accepting enquiries. Use “Report listing” to reach the PropertyZentra team.
+        </p>
+      ) : (
       <div className="mt-4 space-y-2">
         <Button className="w-full bg-bronze text-white hover:bg-bronze-dark" onClick={() => setViewingOpen(true)}>
           <CalendarDays className="mr-2 h-4 w-4" aria-hidden />
           Request viewing
+        </Button>
+        <Button variant="outline" className="w-full" onClick={() => setEnquiryOpen(true)}>
+          <Send className="mr-2 h-4 w-4" aria-hidden />
+          Send enquiry
         </Button>
         <div className="grid grid-cols-2 gap-2">
           {info.phone && (
@@ -241,6 +293,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
           )}
         </div>
       </div>
+      )}
 
       <div className="mt-4 flex items-center justify-between border-t pt-3">
         <div className="flex items-center gap-1">
@@ -315,6 +368,33 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
                   Send request
                 </>
               )}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Enquiry dialog */}
+      <Dialog open={enquiryOpen} onOpenChange={setEnquiryOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send an enquiry</DialogTitle>
+            <DialogDescription>Ask {info.name} about {info.propertyTitle}.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitEnquiry} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="e-name">Name *</Label>
+              <Input id="e-name" value={enquiryName} onChange={(e) => setEnquiryName(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-email">Email *</Label>
+              <Input id="e-email" type="email" value={enquiryEmail} onChange={(e) => setEnquiryEmail(e.target.value)} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-message">Message *</Label>
+              <Textarea id="e-message" rows={4} value={enquiryMessage} onChange={(e) => setEnquiryMessage(e.target.value)} required minLength={10} />
+            </div>
+            <Button type="submit" className="w-full bg-bronze text-white hover:bg-bronze-dark" disabled={sending}>
+              {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />} Send enquiry
             </Button>
           </form>
         </DialogContent>

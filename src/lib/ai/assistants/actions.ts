@@ -25,7 +25,7 @@ import { catalogItem, humanPathFor } from "@/lib/ai/permission-catalog";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { maskSecrets, secretArgValues, type ToolArgs, type ToolContext } from "@/lib/ai/tools/executors";
 import { changeLine, previewAction, toPreviewView } from "@/lib/ai/tools/preview";
-import { actionAssistant, actionTitle, executeAiAction, loadActionPayload, scrubSecretArgs, type AiActionOutcome, type StoredActionPayload } from "@/lib/ai/action-runner";
+import { actionAssistant, actionTitle, executeAiAction, loadActionPayload, protectActionArgs, scrubSecretArgs, type AiActionOutcome, type StoredActionPayload } from "@/lib/ai/action-runner";
 import { resolveApproval } from "@/lib/approvals/approvals";
 import { canUseAssistant } from "@/lib/ai/assistants/routing";
 import { ServiceError } from "@/lib/services/service-utils";
@@ -258,11 +258,12 @@ export async function proposeAction(input: ProposeActionInput): Promise<ProposeA
   if (twin) return { ok: true, proposal: toActionProposal(twin), duplicate: true };
 
   const secrets = secretArgValues(args, tool.secretArgs);
+  const storedArgs = protectActionArgs(input.toolName, args);
   const target = preview.target?.label ? ` — ${preview.target.label}` : "";
   const changes = changeLine(preview);
   const state = input.needsApproval ? input.initialState : "PROPOSED";
   const payload: StoredActionPayload & { proposedAt: string } = {
-    tool: input.toolName, catalogId: tool.catalogId, args, sessionId: input.chatSessionId, userId: input.ctx.userId, role: input.ctx.role,
+    tool: input.toolName, catalogId: tool.catalogId, args: storedArgs, sessionId: input.chatSessionId, userId: input.ctx.userId, role: input.ctx.role,
     userName: input.ctx.userName, preview: maskSecrets(preview, secrets), assistant: input.assistant, needsApproval: input.needsApproval,
     sensitive: preview.sensitive, proposedAt: new Date().toISOString(),
   };

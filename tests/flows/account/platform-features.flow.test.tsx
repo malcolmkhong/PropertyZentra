@@ -123,24 +123,36 @@ describe("Data rights: a member exports their own data", () => {
   });
 
   test("a deletion request suspends the account and writes an audit record", async () => {
-    const before = await db.user.findUnique({ where: { id: userId }, select: { status: true } });
+    const { signUpWithPassword } = await import("../../support/app-client");
+    const email = `delete-request-${Date.now()}@gmail.com`;
+    const created = await signUpWithPassword({ origin: server.origin, name: "Delete Request", email, password: "workflow-admin-pass-2026" });
+    expect(created.userId).toBeTruthy();
+    expect(created.cookie).toBeTruthy();
+
+    const before = await db.user.findUnique({ where: { id: created.userId }, select: { status: true } });
     expect(before?.status).toBe("ACTIVE");
 
     const response = await fetch(`${server.origin}/api/account/delete`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: server.cookie },
+      headers: { "Content-Type": "application/json", Cookie: created.cookie },
       body: JSON.stringify({ confirmation: "DELETE MY DATA" }),
     });
     expect(response.status).toBe(202);
 
-    const after = await db.user.findUnique({ where: { id: userId }, select: { status: true } });
+    const after = await db.user.findUnique({ where: { id: created.userId }, select: { status: true } });
     expect(after?.status).toBe("SUSPENDED");
 
     const audit = await db.systemLog.findFirst({ where: { action: "account.deletion_requested" }, orderBy: { createdAt: "desc" } });
     expect(audit).toBeTruthy();
 
-    // restore the account for the remaining tests
-    await db.user.update({ where: { id: userId }, data: { status: "ACTIVE" } });
+    // Sessions are revoked for a suspended deletion request.
+    const sessions = await db.session.count({ where: { userId: created.userId } });
+    expect(sessions).toBe(0);
+
+    await db.session.deleteMany({ where: { userId: created.userId } });
+    await db.account.deleteMany({ where: { userId: created.userId } });
+    await db.aiDataConsent.deleteMany({ where: { userId: created.userId } });
+    await db.user.delete({ where: { id: created.userId } });
   });
 });
 

@@ -5,10 +5,10 @@
 Local user-flow verification. Each test drives the real application path from a user or API entry
 point to the final visible result, response, database state, or error message.
 
-- `account/`: member home-search memory, consent, data rights, account features, and Better Auth email sign-up/sign-in with Sentinel protection.
+- `account/`: member home-search memory, consent, data rights, account features, AI quota reservation release, and Better Auth email sign-up/sign-in with Sentinel protection.
 - `admin/`: admin dashboards, provider/model controls, and governance flows.
 - `agent/`: agent memory isolation and LPEPH verification API/UI flows.
-- `public/`: public page-map entrypoints and map API validation.
+- `public/`: public page-map entrypoints, map API validation, and public property visibility boundaries.
 
 Flow tests use rendered UI interactions where a UI entry point exists. API-entry flows are valid
 user-facing route verification, but they are not UI E2E coverage; UI behavior needs a rendered

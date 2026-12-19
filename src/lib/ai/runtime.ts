@@ -13,6 +13,7 @@
 import { db } from "@/lib/core/db";
 import {
   estimateAiCost,
+  conservativeAiCostUsd,
   pricingFromCache,
   resolveAiFlavor,
   type AiFlavor,
@@ -209,6 +210,9 @@ export type RunAiCompletionOptions = {
   onReasoningDelta?: (text: string) => void;
 };
 
+/** Output token cap applied when a caller does not pass one (prevents provider-default runaway replies). */
+export const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
+
 /** Chat linkage of a ledger row (AiUsageLog.assistant / chatSessionId / userId). */
 export type UsageContext = { assistant?: string; chatSessionId?: string; userId?: string };
 
@@ -241,14 +245,17 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       system: opts.system,
       prompt: opts.prompt,
       messages: opts.messages,
-      maxTokens: opts.maxTokens,
+      maxTokens: opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       temperature: opts.temperature,
       network: opts.network === true && config.network,
       signal: opts.signal,
       onReasoningDelta: opts.onReasoningDelta,
     });
     const latencyMs = Date.now() - started;
-    const cost = estimateAiCost(model, usage.promptTokens, usage.completionTokens, pricingFromCache(config.modelsCache));
+    const estimated = estimateAiCost(model, usage.promptTokens, usage.completionTokens, pricingFromCache(config.modelsCache));
+    const cost = estimated.pricingKnown
+      ? estimated
+      : { ...estimated, costUsd: conservativeAiCostUsd(usage.promptTokens, usage.completionTokens), source: `${estimated.source}_conservative` };
     const usageLogId = await logUsage({
       cfg: config,
       model,

@@ -61,7 +61,7 @@ export function proxyCachePolicy(pathname: string, contentType: string): CachePo
 }
 
 function cacheControl(policy: CachePolicy): string {
-  return `public, max-age=${policy.freshSeconds}, stale-while-revalidate=${policy.staleSeconds}`;
+  return `public, max-age=${policy.freshSeconds}, s-maxage=${policy.freshSeconds}, stale-while-revalidate=${policy.staleSeconds}`;
 }
 
 export function getFreshProxyResponse(key: string): CachedProxyResponse | null {
@@ -120,13 +120,12 @@ export function clearProxyCache(): void {
   store.inflight.clear();
 }
 
-export function refreshStaleResponse(key: string, entry: CachedProxyResponse, policy: CachePolicy): void {
+export function refreshStaleResponse(key: string, entry: CachedProxyResponse, _policy: CachePolicy): void {
   const now = Date.now();
+  // A failed refresh must never promote stale data back to fresh; keep it stale and retry shortly.
   store.responses.set(key, {
     ...entry,
-    fetchedAt: now,
-    expiresAt: now + policy.freshSeconds * 1000,
-    staleUntil: now + (policy.freshSeconds + policy.staleSeconds) * 1000,
-    cacheControl: cacheControl(policy),
+    expiresAt: Math.min(entry.expiresAt, now),
+    staleUntil: Math.max(entry.staleUntil, now + 60_000),
   });
 }

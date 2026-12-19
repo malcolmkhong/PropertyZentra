@@ -91,6 +91,14 @@ export async function checkViewingRequest(body: ViewingRequest) {
   if (property.status !== "ACTIVE") throw new AppointmentError("This listing is not currently accepting viewing requests.");
   const agentId = property.agentId;
   if (!agentId) throw new AppointmentError("This listing has no assigned agent yet. Please use the general enquiry form.");
+  const agent = await db.user.findUnique({
+    where: { id: agentId },
+    select: { role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
+  });
+  const { isLicenseVerificationActive } = await import("@/lib/auth/permissions");
+  if (!agent || agent.role !== "AGENT" || agent.status !== "ACTIVE" || agent.agentStatus !== "APPROVED" || !isLicenseVerificationActive(agent)) {
+    throw new AppointmentError("This listing's agent is not currently accepting viewing requests. Please use the general enquiry form.", 409);
+  }
 
   const preferredAt = dateValue(body.preferredAt);
   if (!preferredAt) throw new AppointmentError("Please pick a preferred date and time for the viewing.");

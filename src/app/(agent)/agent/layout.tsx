@@ -17,6 +17,7 @@ export const metadata = { title: { default: "Agent Hub", template: "%s | Propert
 export default async function AgentLayout({ children }: { children: React.ReactNode }) {
   const user = await getFreshUser();
   if (!user) redirect("/login?callbackUrl=/agent");
+  if (user.status !== "ACTIVE") redirect("/login?error=ACCOUNT_SUSPENDED");
 
   if (user.role === "ADMIN") redirect("/admin");
   if (user.role !== "AGENT" || user.agentStatus !== "APPROVED") redirect("/account/agent-application");

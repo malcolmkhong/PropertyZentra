@@ -279,7 +279,7 @@ export default async function AreaDetailPage({ params }: { params: Promise<{ slu
           <>
             <TransactionTable rows={transactions} />
             <p className="mt-3 text-xs text-muted-foreground">
-              Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
+              Sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected.
             </p>
           </>
         ) : (

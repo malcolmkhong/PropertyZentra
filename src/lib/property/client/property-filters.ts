@@ -23,7 +23,9 @@ export function toPlainParams(rawParams: RawSearchParams): Record<string, string
 }
 
 const VALID_SORTS = new Set(["newest", "price_asc", "price_desc", "psf_asc", "psf_desc", "size_desc"]);
-const VALID_STATUSES = new Set(["ACTIVE", "PENDING", "SOLD", "RENTED", "INACTIVE"]);
+/** Statuses a public visitor can see: live listings and closed listings kept for market reference. */
+export const PUBLIC_PROPERTY_STATUSES = ["ACTIVE", "SOLD", "RENTED"] as const;
+const VALID_STATUSES = new Set<string>(PUBLIC_PROPERTY_STATUSES);
 
 /** Numeric URL param, or undefined when missing / blank / not a number. */
 function numberParam(value: string | undefined): number | undefined {
@@ -36,6 +38,7 @@ export type PropertyFilters = {
   q?: string;
   area?: string;
   agent?: string;
+  project?: string;
   state?: string;
   type?: string;
   listingType?: string;
@@ -75,6 +78,7 @@ export function parsePropertyFilters(rawParams: RawSearchParams): PropertyFilter
     q: param("q")?.trim() || undefined,
     area: param("area") || undefined,
     agent: param("agent") || undefined,
+    project: param("project")?.trim() || undefined,
     state: param("state") || undefined,
     type: param("type") || undefined,
     listingType: listingType === "SALE" || listingType === "RENT" ? listingType : undefined,

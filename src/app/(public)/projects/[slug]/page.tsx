@@ -32,7 +32,7 @@ import { BuildingViewer } from "./_components/building-viewer";
 
 const getProjectDetail = cache(
   cachedPublicQuery(
-    (slug: string) => db.project.findUnique({ where: { slug }, include: { area: true } }),
+    (slug: string) => db.project.findFirst({ where: { slug, status: "ACTIVE" }, include: { area: true } }),
     ["public-project-detail"],
     { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.projects] },
   ),
@@ -62,12 +62,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!project) notFound();
   const area = project.area;
 
-  const [listings, projectTransactions, projectTransactionCount, areaTransactions, stats, similarProjects] = await Promise.all([
+  const [listings, activeListingCount, projectTransactions, projectTransactionCount, areaTransactions, stats, similarProjects] = await Promise.all([
     db.property.findMany({
       where: { projectId: project.id, status: "ACTIVE" },
       orderBy: { postedAt: "desc" },
       take: 6,
     }),
+    db.property.count({ where: { projectId: project.id, status: "ACTIVE" } }),
     db.transaction.findMany({ where: { projectId: project.id }, orderBy: { date: "desc" }, take: 10 }),
     db.transaction.count({ where: { projectId: project.id } }),
     area ? db.transaction.findMany({ where: { areaId: area.id }, orderBy: { date: "desc" }, take: 5 }) : Promise.resolve([]),
@@ -252,10 +253,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       {/* listings */}
       <Section
         title="Listings in this building"
-        description={`${listings.length} active ${listings.length === 1 ? "listing" : "listings"} inside ${project.name}.`}
+        description={`${activeListingCount} active ${activeListingCount === 1 ? "listing" : "listings"} inside ${project.name}.`}
         action={
           <Button asChild variant="outline">
-            <Link href={`/properties?q=${encodeURIComponent(project.name)}`}>View all</Link>
+            <Link href={`/properties?project=${encodeURIComponent(project.slug)}`}>View all</Link>
           </Button>
         }
       >
@@ -294,7 +295,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <>
             <TransactionTable rows={projectTransactions} />
             <p className="mt-3 text-xs text-muted-foreground">
-              Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
+              Sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected.
             </p>
           </>
         ) : (
@@ -312,7 +313,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                 </h3>
                 <TransactionTable rows={areaTransactions} />
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Sample market data for demonstration — connect NAPIC/JPPH sources in Admin for live data.
+                  Sample market data for demonstration — official NAPIC/JPPH figures will replace them when the live source is connected.
                 </p>
               </div>
             )}

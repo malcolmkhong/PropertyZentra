@@ -1,7 +1,7 @@
 # Remaining Tasks Tracker
 
 Status: active tracker  
-Last audited: 2026-12-16  
+Last audited: 2026-12-16 (hardening pass 2026-12-20 — see §Verification run)  
 Project: PropertyZentra
 
 ## Purpose
@@ -60,6 +60,13 @@ When a task is completed here:
 - **Phase 7:** archive/retention/media tests pass on 2026-12-16. Policy/config gaps: plan §3.3 says MEMBER chats are local 90-day deletion with no cloud backup, but `archiveRoleForAssistant` archives MEMBER/INVESTOR to R2; tenant is user id not agency; one global encryption key; no gzip; 90-day cutoff hardcoded not in `Setting`; admin-only restore; no archive expiry/account-deletion cleanup; media has no delete/orphan cleanup and Preview bucket separation is doc-only. `test:integration` includes the retention and media integration tests.
 - **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; legal pages are not published in app and consent UI shows raw keys. Privacy policy mismatches code: says analysis copies cleaned within 7 days (no such job), omits 90-day R2 archive retention, and `MODEL_TRAINING` allows provider training while v1 plan says no training. Consent history/expiry claims also incomplete.
 - **R12 env:** map refreshed; `PROVIDER_KEY_ENCRYPTION_SECRET` now protects chat archives and AI provider credentials (`aiProviderConfig` + `AiCustomProvider`). `AI_GATEWAY_ID` selects the gateway adapter (default `cloudflare`); `.env.example`/`DEPLOYMENT.md` updated. Vercel/Cloudflare deployment state cannot be verified from repo; no code guard stops Preview using production R2 bucket.
+
+### Verification run (2026-12-20 hardening pass)
+
+- P0 fixes landed: active-status layouts/guards + session revocation on suspend/deletion; admin secret masking/write-only; map marker/popup escaping; AI approval secret encryption/masking; Stripe paid/amount/currency and iPay88 status-bound signature/requery verification; LPEPH public badge/contact/approval/reset/outage/FIRM gates; project/blog/news/AI-map public visibility.
+- P1 fixes landed: contact-agent/report/enquiry routing, closed-listing actions, project filter and count, reduced-home query, map feed limits and stale-refresh fix, notification prefs, listing state transitions, availability settings and notice/day limits, account saved-areas page and export completeness, consent defaults/labels/toggles, notification draft reset, settings section saves and map selector, payment-order review/refund API+UI, backfill confirmation/chunking, usage aggregation, all-role admin users, model-blur save + audit, market-data invalidation, jobs reaper + recurring lock, runtime conservative cost fallback, TomTom key cache clear, docs sync.
+- Verified locally (2026-12-20): `bunx tsc --noEmit`, `bun run lint`, `bun run test:components` (520 pass), `bun run test:integration` (all pass), `bun run test:flow` (all pass), production build (see release log).
+- Still open from the full-system audit (P2/follow-up): price-alert evaluation job, model catalogue driving runtime kill-switch, some admin governance UX polish (logs paging/export UI, approval pagination UI, moderation counters), listing-expiry sweep, and remaining docs/TODO polish.
 
 ### Verification run (2026-12-16)
 

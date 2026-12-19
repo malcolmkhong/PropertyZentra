@@ -5,6 +5,9 @@ import type { Prisma } from "@prisma/client";
 import { APPROVAL_STATUSES, APPROVAL_TYPES, QUEUE_APPROVAL_STATUSES, withAssistantNames, withRequesterNames } from "@/lib/approvals/approvals";
 import { expireStaleProposals } from "@/lib/ai/assistants/actions";
 import { readPagination } from "@/lib/core/pagination";
+import { loadActionPayload } from "@/lib/ai/action-runner";
+import { maskSecrets, secretArgValues } from "@/lib/ai/tools/executors";
+import { toolByName } from "@/lib/ai/tools/catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +44,15 @@ export async function GET(req: NextRequest) {
     const counts: Record<string, number> = Object.fromEntries(APPROVAL_STATUSES.map((s) => [s, 0]));
     for (const row of grouped) counts[row.status] = row._count._all;
 
-    return NextResponse.json({ items: withAssistantNames(await withRequesterNames(items)), total, page, pageSize, counts });
+    // Never send raw or encrypted secret arguments to the admin browser; return masked payloads only.
+    const safeItems = items.map((row) => {
+      const payload = loadActionPayload(row);
+      if (!payload) return row;
+      const secrets = secretArgValues(payload.args ?? {}, toolByName(payload.tool)?.secretArgs);
+      if (secrets.length === 0) return row;
+      return { ...row, payload: JSON.stringify(maskSecrets(payload, secrets)) };
+    });
+    return NextResponse.json({ items: withAssistantNames(await withRequesterNames(safeItems)), total, page, pageSize, counts });
   } catch (e) {
     console.error("GET /api/admin/approvals", e);
     return NextResponse.json({ error: "Failed to load approvals" }, { status: 500 });

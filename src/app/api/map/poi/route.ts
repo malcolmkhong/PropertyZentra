@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPropertyPois } from "@/lib/map/tomtom/poi-feed";
+import { allowMapRequest } from "@/lib/map/public-rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** GET /api/map/poi?lat=3.139&lng=101.687 — cached POIs inside property radius. */
 export async function GET(req: NextRequest) {
+  const rate = allowMapRequest(req);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many map requests. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   const params = req.nextUrl.searchParams;
   const latRaw = params.get("lat");
   const lngRaw = params.get("lng");

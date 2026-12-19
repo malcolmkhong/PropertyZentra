@@ -27,15 +27,20 @@ type Body = Record<string, unknown>;
 
 /** PATCH /api/account rules: any of name (2-80), phone (<=20), bio (<=600), agency (<=80) and the boolean notification flags. */
 export async function updateAccountProfile(userId: string, body: Body) {
-  const existing = await db.user.findUnique({ where: { id: userId }, select: { role: true, agency: true } });
+  const existing = await db.user.findUnique({
+    where: { id: userId },
+    select: { role: true, name: true, agency: true, license: true, licenseVerificationStatus: true },
+  });
   if (!existing) throw new ProfileError("Account not found.", 404);
   const data: Record<string, string | boolean | null> = {};
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   let agencyChanged = false;
+  let nameChanged = false;
   if (body.name !== undefined) {
     const name = text(body.name);
     if (name.length < 2 || name.length > 80) throw new ProfileError("Name must be between 2 and 80 characters.");
     data.name = name;
+    nameChanged = name !== existing.name;
   }
   if (body.phone !== undefined) {
     const phone = text(body.phone);
@@ -60,6 +65,9 @@ export async function updateAccountProfile(userId: string, body: Body) {
     }
   }
   if (existing.role === "AGENT" && agencyChanged) resetLicenseVerification(data, "Agency changed; re-verify with LPEPH.");
+  if (nameChanged && existing.role !== "ADMIN" && existing.licenseVerificationStatus && existing.licenseVerificationStatus !== "UNVERIFIED") {
+    resetLicenseVerification(data, "Name changed; re-verify with LPEPH.");
+  }
   if (Object.keys(data).length === 0) throw new ProfileError("Nothing to update.");
   return db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
 }
@@ -79,15 +87,17 @@ function resetLicenseVerification(data: Record<string, unknown>, reason: string)
 export async function updateAgentProfile(userId: string, body: Body) {
   const existing = await db.user.findUnique({
     where: { id: userId },
-    select: { id: true, phone: true, agency: true, license: true, bio: true, avatar: true, name: true },
+    select: { id: true, phone: true, agency: true, license: true, bio: true, avatar: true, name: true, licenseVerificationStatus: true },
   });
   if (!existing) throw new ProfileError("Account not found.", 404);
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const data: Record<string, string | null> = {};
+  let nameChanged = false;
   if (body.name !== undefined) {
     const name = text(body.name);
     if (name.length < 2 || name.length > 80) throw new ProfileError("Name must be 2-80 characters.");
     data.name = name;
+    nameChanged = name !== existing.name;
   }
   if (body.phone !== undefined) {
     const phone = text(body.phone);
@@ -95,7 +105,13 @@ export async function updateAgentProfile(userId: string, body: Body) {
     data.phone = phone || null;
   }
   if (body.bio !== undefined) data.bio = text(body.bio).slice(0, 2000) || null;
-  if (body.avatar !== undefined) data.avatar = text(body.avatar) || null;
+  if (body.avatar !== undefined) {
+    const avatar = text(body.avatar);
+    if (avatar && !(avatar.startsWith("/api/media/") || avatar.startsWith("/uploads/") || avatar.startsWith("/images/") || /^https:\/\/lh3\.googleusercontent\.com\//.test(avatar))) {
+      throw new ProfileError("Avatar must be an uploaded image or a Google profile photo.");
+    }
+    data.avatar = avatar || null;
+  }
   let nextAgency = existing.agency;
   let nextLicense = existing.license;
   if (body.agency !== undefined) {
@@ -112,6 +128,9 @@ export async function updateAgentProfile(userId: string, body: Body) {
   }
   if (nextAgency !== existing.agency || nextLicense !== existing.license) {
     resetLicenseVerification(data, "Registration or agency changed; re-verify with LPEPH.");
+  }
+  if (nameChanged && existing.licenseVerificationStatus && existing.licenseVerificationStatus !== "UNVERIFIED") {
+    resetLicenseVerification(data, "Name changed; re-verify with LPEPH.");
   }
   if (Object.keys(data).length === 0) throw new ProfileError("Nothing to update.");
   return db.user.update({

@@ -160,18 +160,23 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     limits,
   });
   if (!reserved.ok) return fail(429, { error: reserved.message, code: reserved.code });
+  const failReserved = async (status: number, body: Record<string, unknown>) => {
+    await releaseTurnReservation(reserved.reservationId, { restoreMessage: true });
+    return fail(status, body);
+  };
 
+  try {
   // Session: must belong to this user AND this assistant (another assistant's chat is "not found")
   const requestedSession = typeof request.sessionId === "string" ? request.sessionId.trim() : "";
   const existing = requestedSession ? await db.chatSession.findUnique({ where: { id: requestedSession }, select: { id: true, userId: true, assistant: true, model: true } }) : null;
-  if (requestedSession && (!existing || existing.userId !== account.id || existing.assistant !== key)) return fail(404, { error: "Chat session not found" });
+  if (requestedSession && (!existing || existing.userId !== account.id || existing.assistant !== key)) return failReserved(404, { error: "Chat session not found" });
 
   // A prompt action of a block (GenUI): the block must be in this chat; the model gets a platform line
   let context: { blockId: string; action: string; note: string } | undefined;
   if (request.context !== undefined && request.context !== null) {
-    if (!existing) return fail(400, { error: "A block action needs the chat it belongs to.", code: "INVALID_CONTEXT" });
+    if (!existing) return failReserved(400, { error: "A block action needs the chat it belongs to.", code: "INVALID_CONTEXT" });
     const resolved = await resolveBlockContext({ userId: account.id, sessionId: existing.id, context: request.context });
-    if (!resolved.ok) return fail(resolved.status, { error: resolved.error, code: "INVALID_CONTEXT" });
+    if (!resolved.ok) return failReserved(resolved.status, { error: resolved.error, code: "INVALID_CONTEXT" });
     const { blockId, action } = request.context as BlockTurnContext;
     context = { blockId, action, note: resolved.note };
   }
@@ -196,7 +201,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       previousTier: previousAutoTier(history),
     });
   } catch (e) {
-    if (e instanceof ModelChoiceError) return fail(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
+    if (e instanceof ModelChoiceError) return failReserved(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
     throw e;
   }
 
@@ -210,7 +215,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     await ensureWelcomeGrant(account.id);
     balanceSen = (await db.user.findUnique({ where: { id: account.id }, select: { credits: true } }))?.credits ?? 0;
     if (!free && balanceSen < billing.minimumBalanceSen) {
-      return fail(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
+      return failReserved(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
     }
   }
 
@@ -272,6 +277,10 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       quotaReservationId: reserved.reservationId,
     },
   };
+  } catch (error) {
+    await releaseTurnReservation(reserved.reservationId, { restoreMessage: true });
+    throw error;
+  }
 }
 
 /**

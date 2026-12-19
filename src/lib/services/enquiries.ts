@@ -65,7 +65,7 @@ const MESSAGE_MAX = 5000;
 const PHONE_MAX = 40;
 const DUPLICATE_WINDOW_MS = 60_000;
 
-export type EnquiryRequest = { type?: unknown; name?: unknown; email?: unknown; phone?: unknown; message?: unknown; propertyId?: unknown };
+export type EnquiryRequest = { type?: unknown; name?: unknown; email?: unknown; phone?: unknown; message?: unknown; propertyId?: unknown; agentId?: unknown };
 /** The signed-in account sending the form (null for guests); via "ai_chat" when the assistant sent it. */
 export type EnquirySender = { id: string; email: string; via?: "ai_chat" } | null;
 
@@ -91,8 +91,32 @@ export async function checkEnquiry(body: EnquiryRequest, sender: EnquirySender) 
 
   let property: { id: string; title: string; slug: string; agentId: string | null } | null = null;
   if (body.propertyId && typeof body.propertyId === "string") {
-    property = await db.property.findUnique({ where: { id: body.propertyId }, select: { id: true, title: true, slug: true, agentId: true } });
+    const { PUBLIC_PROPERTY_STATUSES } = await import("./public-property");
+    property = await db.property.findUnique({
+      where: { id: body.propertyId, status: { in: [...PUBLIC_PROPERTY_STATUSES] } },
+      select: { id: true, title: true, slug: true, agentId: true },
+    });
     if (!property) throw new EnquiryError("Referenced property was not found.");
+  }
+
+  // Reports go to platform admins only — never to the agent being reported.
+  let routeAgentId: string | null = null;
+  if (type !== "REPORT") {
+    const explicitAgentId = field(body.agentId) || null;
+    routeAgentId = explicitAgentId ?? property?.agentId ?? null;
+    if (routeAgentId) {
+      const agent = await db.user.findUnique({
+        where: { id: routeAgentId },
+        select: { id: true, role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
+      });
+      const { isLicenseVerificationActive } = await import("@/lib/auth/permissions");
+      if (!agent || agent.role !== "AGENT" || agent.status !== "ACTIVE" || agent.agentStatus !== "APPROVED") {
+        throw new EnquiryError("This agent is not currently accepting enquiries. Please contact the PropertyZentra team instead.", 409);
+      }
+      if (!isLicenseVerificationActive(agent)) {
+        throw new EnquiryError("This agent's LPEPH verification is not active, so enquiries are paused. Please contact the PropertyZentra team instead.", 409);
+      }
+    }
   }
 
   const duplicate = await db.inquiry.findFirst({ where: { email, message, createdAt: { gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) } }, select: { id: true } });
@@ -106,8 +130,8 @@ export async function checkEnquiry(body: EnquiryRequest, sender: EnquirySender) 
     const owner = await db.user.findUnique({ where: { email }, select: { id: true } });
     userId = owner?.id ?? null;
   }
-  if (userId && property?.agentId === userId) throw new EnquiryError("You cannot send an enquiry about your own listing.");
-  return { type, name, email, phone, message, property, agentId: property?.agentId ?? null, userId };
+  if (userId && type !== "REPORT" && routeAgentId === userId) throw new EnquiryError("You cannot send an enquiry about your own listing.");
+  return { type, name, email, phone, message, property, agentId: routeAgentId, userId };
 }
 
 /**
@@ -124,6 +148,10 @@ export async function submitEnquiry(body: EnquiryRequest, sender: EnquirySender)
     },
     select: { id: true },
   });
+  if (type === "REPORT" && agentId) {
+    // Reports are never routed to an agent; admins own the moderation queue.
+    await auditLog({ source: "api", action: "inquiry_create", message: "Report submitted for admin review", meta: { inquiryId: inquiry.id, type, propertyId, agentId: null, hasAccount: Boolean(userId) } });
+  }
   if (agentId) await notifyUser(agentId, "New enquiry received", `${name}: ${preview(message)}`, "/agent/enquiries", "ENQUIRY");
   await auditLog({
     source: "api",

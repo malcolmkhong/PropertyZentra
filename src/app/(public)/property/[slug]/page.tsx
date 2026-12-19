@@ -11,6 +11,7 @@ import { cache, Suspense } from "react";
 import { db } from "@/lib/core/db";
 import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { recordPropertyView } from "@/lib/services/view-counter";
+import { PUBLIC_PROPERTY_STATUSES, toPublicProperty, toPublicAgent } from "@/lib/services/public-property";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import type { MapMarker } from "@/components/map/map-view";
 import { formatRM, formatSqft, parseList } from "@/lib/core/format";
@@ -31,9 +32,9 @@ const LANDED_TYPES = new Set(["TERRACE", "SEMI_DETACHED", "BUNGALOW", "TOWNHOUSE
 
 const getPropertyDetail = cache(
   cachedPublicQuery(
-    (slug: string) =>
-      db.property.findUnique({
-        where: { slug },
+    async (slug: string) => {
+      const property = await db.property.findUnique({
+        where: { slug, status: { in: [...PUBLIC_PROPERTY_STATUSES] } },
         include: {
           area: true,
           project: true,
@@ -47,10 +48,20 @@ const getPropertyDetail = cache(
               bio: true,
               agency: true,
               license: true,
+              licenseVerificationStatus: true,
+              licenseVerificationExpiresAt: true,
+              licenseVerifiedAt: true,
             },
           },
         },
-      }),
+      });
+      if (!property) return null;
+      const publicProperty = toPublicProperty(property);
+      const publicAgent = property.agent
+        ? toPublicAgent(property.agent)
+        : null;
+      return { ...publicProperty, agent: publicAgent };
+    },
     ["public-property-detail"],
     { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.properties] },
   ),
@@ -110,6 +121,10 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
     phone: property.agent?.phone ?? property.agentPhone,
     email: property.agent?.email ?? property.agentEmail,
     avatar: property.agent?.avatar ?? null,
+    verified: property.agent?.verified ?? false,
+    verifiedAt: property.agent?.verifiedAt ?? null,
+    agentUnavailable: Boolean(property.agent && !property.agent.verified),
+    closed: property.status === "SOLD" || property.status === "RENTED",
   };
 
   const facilities = parseList<string>(property.project?.facilities ?? property.facilities);

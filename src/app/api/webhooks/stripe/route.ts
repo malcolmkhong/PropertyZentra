@@ -37,6 +37,18 @@ export async function POST(req: Request) {
       if (!orderId) return NextResponse.json({ received: true, note: "no orderId" });
       const order = await db.paymentOrder.findUnique({ where: { id: orderId } });
       if (!order) return NextResponse.json({ received: true, note: "order not found" });
+      const paid = session.payment_status === "paid";
+      const amountOk = typeof session.amount_total === "number" && session.amount_total === order.amountSen;
+      const currencyOk = (session.currency ?? "").toUpperCase() === order.currency.toUpperCase();
+      const gatewayOk = order.gateway === "STRIPE";
+      if (!paid || !amountOk || !currencyOk || !gatewayOk) {
+        await db.paymentOrder.update({
+          where: { id: order.id },
+          data: { failureNote: `Stripe callback rejected: payment_status=${session.payment_status ?? "unknown"}, amount=${session.amount_total ?? "?"}, currency=${session.currency ?? "?"}`.slice(0, 300) },
+        });
+        await notifyAdmins("Stripe callback rejected", `Order ${order.reference}: verification mismatch (kept ${order.status}).`, "/admin/credits");
+        return NextResponse.json({ received: true, note: "verification mismatch" });
+      }
       await db.paymentOrder.update({
         where: { id: order.id },
         data: { meta: JSON.stringify({ type: event.type, sessionId: session.id, amountTotal: session.amount_total, currency: session.currency }) },

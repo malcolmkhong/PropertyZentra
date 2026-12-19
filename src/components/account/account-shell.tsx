@@ -38,6 +38,7 @@ function accountSections(role: string, agentStatus: string | undefined, badges: 
       links: [
         { label: "Saved Properties", href: "/account/saved-properties", icon: Heart },
         { label: "Saved Searches", href: "/account/saved-searches", icon: BookmarkCheck },
+        { label: "Saved Areas", href: "/account/saved-areas", icon: BookmarkCheck },
         { label: "Price Alerts", href: "/account/alerts", icon: BellRing },
       ],
     },
@@ -52,6 +53,8 @@ function accountSections(role: string, agentStatus: string | undefined, badges: 
       title: "Account",
       links: [
         { label: "My tier", href: "/account/tier", icon: Coins },
+        { label: "Credits", href: "/account/credits", icon: Coins },
+        ...(role === "AGENT" && agentStatus === "APPROVED" ? [] : [{ label: agentStatus === "PENDING" ? "Agent application (pending)" : "Become an Agent", href: "/account/agent-application", icon: ShieldCheck }]),
         { label: "My home search memory", href: "/account/home-search", icon: Brain },
         { label: "AI & data consent", href: "/account/consent", icon: ShieldCheck },
         { label: "My data rights", href: "/account/data-rights", icon: FileDown },

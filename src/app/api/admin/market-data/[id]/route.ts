@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
+import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
@@ -77,6 +78,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const updated = await db.marketStatistic.update({ where: { id }, data });
     await auditLog({ source: "admin", action: "update", message: `Market data updated by ${user.name}`, meta: { id, period: updated.period, scope: updated.scope, scopeValue: updated.scopeValue } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.content);
     return NextResponse.json({ item: updated });
   } catch (err) {
     return NextResponse.json(
@@ -101,6 +103,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
 
     await db.marketStatistic.delete({ where: { id } });
     await auditLog({ source: "admin", action: "delete", message: `Market data deleted by ${user.name}`, meta: { id, period: existing.period, scope: existing.scope, scopeValue: existing.scopeValue } });
+    invalidatePublicCache(PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.content);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

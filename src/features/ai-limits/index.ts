@@ -192,12 +192,34 @@ export async function completeTurnReservation(input: {
   }
 }
 
-/** Close an unfinished reservation after a failed turn. */
-export async function releaseTurnReservation(reservationId: string): Promise<void> {
-  const rows = db.aiQuotaReservation as any;
-  if (!rows) return;
+/** Close an unfinished reservation after a failed turn; optionally restore the reserved message count. */
+export async function releaseTurnReservation(
+  reservationId: string,
+  options: { restoreMessage?: boolean } = {},
+): Promise<void> {
+  const reservationRows = db.aiQuotaReservation as any;
+  const usageRows = db.aiQuotaUsage as any;
+  if (!reservationRows) return;
   try {
-    await rows.update({ where: { id: reservationId }, data: { status: "RELEASED", endedAt: new Date() } });
+    await db.$transaction(async (tx) => {
+      const rows = tx.aiQuotaReservation as any;
+      const usage = tx.aiQuotaUsage as any;
+      const reservation = await rows.findUnique({
+        where: { id: reservationId },
+        select: { usageId: true, status: true },
+      });
+      if (!reservation || reservation.status !== "ACTIVE") return;
+      const updated = await rows.updateMany({
+        where: { id: reservationId, status: "ACTIVE" },
+        data: { status: "RELEASED", endedAt: new Date() },
+      });
+      if (updated.count === 1 && options.restoreMessage && usageRows && usage) {
+        await usage.updateMany({
+          where: { id: reservation.usageId, messages: { gt: 0 } },
+          data: { messages: { decrement: 1 } },
+        });
+      }
+    });
   } catch {
     // Ignore: stale active reservations expire from the 10-minute window.
   }

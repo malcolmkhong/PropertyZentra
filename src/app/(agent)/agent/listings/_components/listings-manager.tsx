@@ -252,7 +252,10 @@ export function ListingsManager({ listings }: { listings: Listing[] }) {
                             ) : (
                               <DropdownMenuItem onClick={() => setStatus(listing, "RENTED")}>Mark as rented</DropdownMenuItem>
                             ))}
-                          {(listing.status === "PENDING" || listing.status === "REJECTED") && (
+                          {(listing.status === "SOLD" || listing.status === "RENTED") && (
+                            <DropdownMenuItem onClick={() => setStatus(listing, "ACTIVE")}>Mark as active again</DropdownMenuItem>
+                          )}
+                          {listing.status === "PENDING" && (
                             <DropdownMenuItem onClick={() => setStatus(listing, "INACTIVE")}>Withdraw</DropdownMenuItem>
                           )}
                           {["PENDING", "REJECTED", "INACTIVE"].includes(listing.status) && (

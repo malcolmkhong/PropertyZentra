@@ -9,6 +9,7 @@ export const metadata = { title: { default: "Admin", template: "%s | PropertyZen
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getFreshUser();
   if (!user) redirect("/login?callbackUrl=/admin");
+  if (user.status !== "ACTIVE") redirect("/login?error=ACCOUNT_SUSPENDED");
   if (user.role !== "ADMIN") redirect("/account");
 
   const [moderationCounts, aiErrorAgents, failedRuns] = await Promise.all([

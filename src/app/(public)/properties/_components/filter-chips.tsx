@@ -27,6 +27,9 @@ export function FilterChips({ values, areas }: { values: FilterValues; areas: Ar
     addChip("area", selectedArea ? selectedArea.name : values.area);
   }
   if (values.state) addChip("state");
+  if (values.agent) addChip("agent", "Agent selected");
+  if (values.status) addChip("status", `Status: ${values.status.split(",").map((status) => labelize(status)).join(", ")}`);
+  if (values.project) addChip("project", "Project selected");
   if (values.type) addChip("type", PROPERTY_TYPE_LABELS[values.type] ?? labelize(values.type));
   if (values.listingType) addChip("listingType", values.listingType === "SALE" ? "For sale" : "For rent");
   if (values.minPrice) addChip("minPrice", `Min ${compactPriceLabel(values.minPrice)}`);

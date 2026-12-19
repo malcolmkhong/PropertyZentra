@@ -20,6 +20,8 @@ import { ASSISTANT_DEFAULT_NAMES } from "@/lib/ai/assistants/defaults";
 import { ServiceError } from "@/lib/services/service-utils";
 import { queueNewMatches } from "@/lib/services/new-match-queue";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
+import { notifyUser } from "@/lib/notifications/notify";
 
 /**
  * PROPOSED: a chat card waiting for its owner (Confirm / Submit for approval);
@@ -116,12 +118,26 @@ async function claimPending(approvalId: string, resolver: string): Promise<void>
 /** Structural side effect of a non-AI approval on the referenced record. */
 async function applySideEffect(type: string, refId: string, approve: boolean): Promise<void> {
   switch (type) {
-    case "PROPERTY":
-      await db.property.update({ where: { id: refId }, data: approve ? { status: "ACTIVE", verification: "VERIFIED" } : { status: "INACTIVE" } });
+    case "PROPERTY": {
+      const property = await db.property.update({
+        where: { id: refId },
+        data: approve ? { status: "ACTIVE", verification: "VERIFIED" } : { status: "INACTIVE" },
+        select: { id: true, title: true, agentId: true },
+      });
+      if (property.agentId) {
+        await notifyUser(
+          property.agentId,
+          approve ? "Listing approved" : "Listing not approved",
+          approve ? `"${property.title}" is now live on the platform.` : `"${property.title}" was not approved by the moderation team.`,
+          "/agent/listings",
+          "LISTING",
+        );
+      }
       // saved-search watchers hear about the new listing from the scheduler tick; queueing never throws
       if (approve) await queueNewMatches([refId]);
       invalidatePublicCache(PUBLIC_CACHE_TAGS.properties);
       break;
+    }
     case "PROJECT":
       if (approve) await db.project.update({ where: { id: refId }, data: { status: "ACTIVE", verified: true } });
       invalidatePublicCache(PUBLIC_CACHE_TAGS.projects);
@@ -141,6 +157,20 @@ async function applySideEffect(type: string, refId: string, approve: boolean): P
 }
 
 export async function resolveApproval(args: ResolveArgs): Promise<ResolveResult> {
+  const preflight = await db.approval.findUnique({ where: { id: args.approvalId } });
+  if (!preflight) throw new ServiceError("Approval not found", 404);
+  if (args.action === "APPROVE" && preflight.type === "PROPERTY") {
+    const property = await db.property.findUnique({
+      where: { id: preflight.refId },
+      select: { agentId: true, agent: { select: { role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true } } },
+    });
+    if (property?.agentId) {
+      const agent = property.agent;
+      if (!agent || agent.role !== "AGENT" || agent.status !== "ACTIVE" || agent.agentStatus !== "APPROVED" || !isLicenseVerificationActive(agent)) {
+        throw new ServiceError("This listing's agent is not active and LPEPH-verified; the listing cannot go live.", 409);
+      }
+    }
+  }
   await claimPending(args.approvalId, args.resolver);
   const approval = await db.approval.findUnique({ where: { id: args.approvalId } });
   if (!approval) throw new ServiceError("Approval not found", 404);

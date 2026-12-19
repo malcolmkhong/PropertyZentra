@@ -78,8 +78,10 @@ export async function getFreshUser(): Promise<{
 export async function requireRole(...roles: SessionUser["role"][]): Promise<
   { user: SessionUser; error: null } | { user: null; error: NextResponse }
 > {
-  const user = await getSessionUser();
-  if (!user) return { user: null, error: NextResponse.json({ error: "Authentication required" }, { status: 401 }) };
+  const fresh = await getFreshUser();
+  if (!fresh) return { user: null, error: NextResponse.json({ error: "Authentication required" }, { status: 401 }) };
+  if (fresh.status !== "ACTIVE") return { user: null, error: NextResponse.json({ error: "This account has been suspended." }, { status: 403 }) };
+  const user: SessionUser = { id: fresh.id, name: fresh.name, email: fresh.email, role: fresh.role };
   if (roles.length && !roles.includes(user.role)) return { user: null, error: NextResponse.json({ error: "Insufficient permissions" }, { status: 403 }) };
   return { user, error: null };
 }

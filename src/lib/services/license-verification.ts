@@ -345,35 +345,38 @@ export async function verifyUserLicense(input: {
   const registrationNumber = parseRegistrationNumber(input.registrationNumber);
   const user = await db.user.findUnique({
     where: { id: input.userId },
-    select: { id: true, name: true, email: true, role: true, license: true, licenseVerificationCategory: true },
+    select: {
+      id: true, name: true, email: true, role: true, agency: true, license: true, licenseVerificationCategory: true,
+      licenseVerificationStatus: true, licenseVerifiedAt: true, licenseVerificationExpiresAt: true,
+      licenseVerifiedName: true, licenseVerifiedFirm: true, licenseVerifiedFirmNo: true, licenseVerifiedPhotoUrl: true,
+    },
   });
   if (!user) throw new LicenseVerificationError("Account not found.", 404);
   if (user.role === "ADMIN") throw new LicenseVerificationError("Administrator accounts do not need LPEPH verification.");
 
+  const prev = { verifiedAt: user.licenseVerifiedAt, expiresAt: user.licenseVerificationExpiresAt, name: user.licenseVerifiedName, firm: user.licenseVerifiedFirm, firmNo: user.licenseVerifiedFirmNo, photo: user.licenseVerifiedPhotoUrl };
+  const retained = user.licenseVerificationStatus === "VERIFIED" && !!prev.expiresAt && prev.expiresAt.getTime() > Date.now();
+  // Keep the last verified snapshot in flight so a LPEPH outage never erases proof already checked.
   await db.user.update({
     where: { id: user.id },
-    data: {
-      license: registrationNumber,
-      licenseVerificationCategory: category,
-      licenseVerificationStatus: "PENDING",
-      licenseVerificationReason: null,
-      licenseVerifiedAt: null,
-      licenseVerificationExpiresAt: null,
-      licenseVerifiedName: null,
-      licenseVerifiedFirm: null,
-      licenseVerifiedFirmNo: null,
-      licenseVerifiedPhotoUrl: null,
-    },
+    data: { license: registrationNumber, licenseVerificationCategory: category, licenseVerificationStatus: "PENDING", licenseVerificationReason: null },
   });
-
   let bis: BisSearchResult;
   try {
     bis = await searchBis(category, registrationNumber);
   } catch (error) {
-    const result = await saveOutcome(user.id, category, registrationNumber, {
-      status: "ERROR",
-      reason: "LPEPH service is unavailable. Please retry.",
-    });
+    const reason = "LPEPH service is unavailable. Previous verification retained; try again later.";
+    if (retained) {
+      const restored = await db.user.updateMany({ where: { id: user.id, license: registrationNumber, licenseVerificationStatus: "PENDING" }, data: { licenseVerificationStatus: "VERIFIED", licenseVerificationReason: reason } });
+      if (restored.count > 0) {
+        const result: LicenseProfile = { status: "VERIFIED", category, registrationNumber, verifiedName: prev.name, verifiedFirm: prev.firm, verifiedFirmNo: prev.firmNo, verifiedAt: prev.verifiedAt, expiresAt: prev.expiresAt, photoUrl: prev.photo, reason };
+        await writeAudit({ userId: user.id, email: user.email, category, registrationNumber, result, actor: input.actor });
+        console.warn("LPEPH verification failed; previous verification retained:", error instanceof Error ? error.message : error);
+        return result;
+      }
+    }
+    const matched = prev.name ? { registrationNo: registrationNumber, name: prev.name, firm: prev.firm ?? "", firmNo: prev.firmNo ?? "", active: true, expiryYear: prev.expiresAt ? prev.expiresAt.getUTCFullYear() : null, imageUrl: prev.photo } : null;
+    const result = await saveOutcome(user.id, category, registrationNumber, { status: "ERROR", reason: "LPEPH service is unavailable. Please retry.", matched, verifiedAt: prev.verifiedAt, expiresAt: prev.expiresAt, photoUrl: prev.photo });
     await writeAudit({ userId: user.id, email: user.email, category, registrationNumber, result, actor: input.actor });
     console.warn("LPEPH verification failed:", error instanceof Error ? error.message : error);
     return result;
@@ -423,7 +426,18 @@ export async function verifyUserLicense(input: {
     return result;
   }
 
-  if (category !== "FIRM" && normalizeName(user.name) !== normalizeName(matched.name)) {
+  if (category === "FIRM") {
+    const expectedFirm = normalizeName(user.agency || user.name);
+    if (!expectedFirm || expectedFirm !== normalizeName(matched.name)) {
+      const result = await saveOutcome(user.id, category, registrationNumber, {
+        status: "REJECTED",
+        reason: "LPEPH firm name differs — update your agency/company name to match LPEPH and recheck.",
+        matched,
+      });
+      await writeAudit({ userId: user.id, email: user.email, category, registrationNumber, result, actor: input.actor });
+      return result;
+    }
+  } else if (normalizeName(user.name) !== normalizeName(matched.name)) {
     const result = await saveOutcome(user.id, category, registrationNumber, {
       status: "REJECTED",
       reason: "LPEPH name differs — update your account name to match LPEPH and recheck.",

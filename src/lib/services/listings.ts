@@ -21,6 +21,7 @@ import { auditLog } from "@/lib/core/audit";
 import { notifyUser } from "@/lib/notifications/notify";
 import { queueNewMatches } from "./new-match-queue";
 import { intOrNull, listingChoice, numberOrNull, textOrNull, uniquePropertySlug, validateListingPayload, type ListingChoiceField } from "@/lib/property/server/listing-fields";
+import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
 export class ListingError extends ServiceError {}
@@ -63,6 +64,19 @@ function withPriceHistory(oldPrice: number, raw: string | null): string {
   return JSON.stringify([{ price: oldPrice, date: new Date().toISOString() }, ...(Array.isArray(history) ? history : []).slice(0, 9)]);
 }
 
+async function assertActiveVerifiedAgent(agentId: string): Promise<void> {
+  const agent = await db.user.findUnique({
+    where: { id: agentId },
+    select: { role: true, status: true, agentStatus: true, licenseVerificationStatus: true, licenseVerificationExpiresAt: true },
+  });
+  if (!agent || agent.role !== "AGENT" || agent.status !== "ACTIVE" || agent.agentStatus !== "APPROVED") {
+    throw new ListingError("Listings can only go live under an active approved agent.");
+  }
+  if (!isLicenseVerificationActive(agent)) {
+    throw new ListingError("This agent's LPEPH verification is not active. The listing cannot go live until verification is current.");
+  }
+}
+
 async function assertExists(kind: "area" | "project" | "agent", id: string | null): Promise<void> {
   if (!id) return;
   const found =
@@ -100,6 +114,7 @@ export async function adminCreateListing(body: Body, actor: ListingActor) {
   await assertExists("area", areaId);
   await assertExists("project", projectId);
   await assertExists("agent", agentId);
+  if (status === "ACTIVE" && agentId) await assertActiveVerifiedAgent(agentId);
 
   const created = await db.property.create({
     data: {
@@ -208,6 +223,10 @@ export async function adminUpdateListing(id: string, body: Body, actor: ListingA
   if (has("areaId")) { const v = textOrNull(body.areaId); await assertExists("area", v); data.area = v ? { connect: { id: v } } : { disconnect: true }; }
   if (has("projectId")) { const v = textOrNull(body.projectId); await assertExists("project", v); data.project = v ? { connect: { id: v } } : { disconnect: true }; }
   if (has("agentId")) { const v = textOrNull(body.agentId); await assertExists("agent", v); data.agent = v ? { connect: { id: v } } : { disconnect: true }; }
+  const nextAgentId = has("agentId") ? textOrNull(body.agentId) : existing.agentId;
+  const activating = data.status === "ACTIVE" && existing.status !== "ACTIVE";
+  const agentChanging = has("agentId") && nextAgentId !== existing.agentId;
+  if (nextAgentId && (activating || agentChanging)) await assertActiveVerifiedAgent(nextAgentId);
   if (has("images")) data.images = JSON.stringify(list(body.images));
   if (has("facilities")) data.facilities = JSON.stringify(list(body.facilities));
   if (Object.keys(data).length === 0) throw new ListingError("No fields to update");
@@ -261,7 +280,10 @@ const AGENT_CONTENT_FIELDS = [
 export const AGENT_STATUS_FLOW: Readonly<Record<string, readonly string[]>> = {
   ACTIVE: ["INACTIVE", "SOLD", "RENTED"],
   INACTIVE: ["ACTIVE", "SOLD", "RENTED"],
+  SOLD: ["ACTIVE"],
+  RENTED: ["ACTIVE"],
   PENDING: ["INACTIVE"],
+  REJECTED: ["INACTIVE"],
 };
 
 async function validatedAgentContent(merged: Body, agentId: string) {
@@ -331,8 +353,15 @@ export async function agentUpdateListing(id: string, body: Body, actor: ListingA
     const requested = choice("status", body.status) ?? "";
     if (requested !== listing.status) {
       if (!(AGENT_STATUS_FLOW[listing.status] ?? []).includes(requested)) throw new ListingError(`Cannot change status from ${listing.status} to ${requested || String(body.status)}.`);
-      if (requested === "ACTIVE" && listing.verification !== "VERIFIED") throw new ListingError("This listing has not been approved by an administrator yet.");
-      data.status = requested;
+      if (requested === "ACTIVE" && listing.verification !== "VERIFIED") {
+        // Edited or previously inactive content needs a fresh moderation pass; queue it instead of blocking forever.
+        data.status = "PENDING";
+        data.verification = "AGENT_SUBMITTED";
+        data.reviewNote = null;
+        backToReview = true;
+      } else {
+        data.status = requested;
+      }
     }
   }
   if (Object.keys(data).length === 0) throw new ListingError("Nothing to update.");

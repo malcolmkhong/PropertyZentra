@@ -75,14 +75,19 @@ export type ChatCharge = { chargedSen: number; balanceAfter: number; unchargedSe
  * is always delivered, so when the balance is too small it is taken to 0 sen and the uncharged rest
  * is written in the ledger note (the next message is then stopped by the balance check).
  */
+async function lockUserCredits(tx: Prisma.TransactionClient, userId: string): Promise<number> {
+  const rows = await tx.$queryRaw<{ credits: number }[]>`SELECT "credits" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  if (rows.length === 0) throw new Error("User not found");
+  return rows[0].credits;
+}
+
 export async function chargeChatTokens(input: { userId: string; tokens: number; senPer1k: number; note: string }): Promise<ChatCharge> {
   const dueSen = creditsForTokens(input.tokens, input.senPer1k);
   return db.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: input.userId }, select: { credits: true } });
-    if (!user) throw new Error("User not found");
-    const chargedSen = Math.min(dueSen, Math.max(0, user.credits));
+    const balance = await lockUserCredits(tx, input.userId);
+    const chargedSen = Math.min(dueSen, Math.max(0, balance));
     const unchargedSen = dueSen - chargedSen;
-    if (chargedSen === 0) return { chargedSen: 0, balanceAfter: user.credits, unchargedSen };
+    if (chargedSen === 0) return { chargedSen: 0, balanceAfter: balance, unchargedSen };
     const note = unchargedSen > 0 ? `${input.note} · ${unchargedSen} sen not charged (balance too low)` : input.note;
     const { balanceAfter } = await applyCreditEventInTransaction(tx, { userId: input.userId, delta: -chargedSen, reason: "CHAT_USAGE", note });
     return { chargedSen, balanceAfter, unchargedSen };
@@ -109,9 +114,8 @@ export function applyCreditEvent(evt: CreditEvent): Promise<{ balanceAfter: numb
 
 /** applyCreditEvent inside a caller's transaction (payment fulfilment marks the order PAID in the same one). */
 export async function applyCreditEventInTransaction(tx: Prisma.TransactionClient, evt: CreditEvent): Promise<{ balanceAfter: number }> {
-  const user = await tx.user.findUnique({ where: { id: evt.userId }, select: { credits: true } });
-  if (!user) throw new Error("User not found");
-  const balanceAfter = user.credits + evt.delta;
+  const current = await lockUserCredits(tx, evt.userId);
+  const balanceAfter = current + evt.delta;
   if (balanceAfter < 0) throw new Error("Insufficient credit balance");
   await tx.user.update({ where: { id: evt.userId }, data: { credits: balanceAfter } });
   await tx.creditTransaction.create({
@@ -151,12 +155,14 @@ export async function ensureWelcomeGrant(userId: string): Promise<void> {
   const grantRow = await db.setting.findUnique({ where: { key: "creditsWelcomeGrantSen" } });
   const grantSen = Math.max(0, Math.round(Number(grantRow?.value ?? "500")));
   if (grantSen === 0) return;
-  const user = await db.user.findUnique({ where: { id: userId }, select: { credits: true } });
-  if (!user || user.credits > 0) return;
-  const alreadyGranted = await db.creditTransaction.count({ where: { userId, reason: "WELCOME_GRANT" } });
-  if (alreadyGranted > 0) return;
   try {
-    await applyCreditEvent({ userId, delta: grantSen, reason: "WELCOME_GRANT", note: "Welcome credit" });
+    await db.$transaction(async (tx) => {
+      const credits = await lockUserCredits(tx, userId);
+      if (credits > 0) return;
+      const alreadyGranted = await tx.creditTransaction.count({ where: { userId, reason: "WELCOME_GRANT" } });
+      if (alreadyGranted > 0) return;
+      await applyCreditEventInTransaction(tx, { userId, delta: grantSen, reason: "WELCOME_GRANT", note: "Welcome credit" });
+    });
   } catch {
     // ignore — non-critical
   }

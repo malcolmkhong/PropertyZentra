@@ -77,6 +77,17 @@ export function estimateAiCost(
   };
 }
 
+/**
+ * Conservative fallback cost for models without known pricing. Uses the highest registry rates so an
+ * unpriced model still counts toward daily cost guards instead of costing zero.
+ */
+export function conservativeAiCostUsd(promptTokens: number, completionTokens: number): number {
+  const rates = Object.values(REGISTRY_PRICING);
+  const promptRate = Math.max(15, ...rates.map((rate) => rate.prompt));
+  const completionRate = Math.max(75, ...rates.map((rate) => rate.completion));
+  return (promptTokens / 1e6) * promptRate + (completionTokens / 1e6) * completionRate;
+}
+
 export function formatAiCost(costUsd: number | null): string {
   if (costUsd === null) return "—";
   if (costUsd === 0) return "$0.0000";

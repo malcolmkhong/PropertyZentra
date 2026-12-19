@@ -14,6 +14,7 @@ import { formatRM } from "@/lib/core/format";
 export const SEARCH_FILTER_KEYS = [
   "q", "area", "state", "type", "listingType", "minPrice", "maxPrice", "beds", "baths",
   "tenure", "furnish", "condition", "parking", "minBuiltUp", "maxBuiltUp", "featured", "reduced",
+  "agent", "status", "project",
 ] as const;
 
 const NUMERIC_KEYS = new Set<string>(["minPrice", "maxPrice", "beds", "baths", "parking", "minBuiltUp", "maxBuiltUp"]);

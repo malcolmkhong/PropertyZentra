@@ -1,6 +1,8 @@
 # PropertyZentra — Agent Build Guide (READ FIRST)
 
 You are building pages for **PropertyZentra**, a production Malaysian subsale property platform.
+
+> Hardening note (2026-12-20): public listing cards use sibling action buttons (no nested interactive elements inside `<Link>`); admin settings secrets are write-only masked fields; account saved areas live at `/account/saved-areas`; agent availability settings live on `/agent/profile`.
 Next.js 16 (App Router, Turbopack) + TypeScript + Tailwind CSS 4 + shadcn/ui (New York) + Prisma (SQLite).
 
 ## Absolute rules

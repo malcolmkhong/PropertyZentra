@@ -8,6 +8,7 @@
  * counts, and Malaysia has no TomTom historical traffic volume.
  */
 import { db } from "@/lib/core/db";
+import { PUBLIC_PROPERTY_STATUSES } from "@/lib/services/public-property";
 import { trafficLevelFromRatio } from "@/lib/map/traffic-level";
 import type { PropertyIntelligence } from "@/lib/map/property-intelligence";
 import { getPropertyIntelligence } from "@/lib/map/property-intelligence";
@@ -96,7 +97,7 @@ async function resolveEndpoint(ref: string) {
   const area = await resolveArea(ref);
   if (area) return { label: area.name, lat: area.latitude, lng: area.longitude, link: `/areas/${area.slug}` };
   const property = await db.property.findFirst({
-    where: { OR: [{ id: ref }, { slug: ref }, { title: { contains: ref } }] },
+    where: { status: { in: [...PUBLIC_PROPERTY_STATUSES] }, OR: [{ id: ref }, { slug: ref }, { title: { contains: ref } }] },
     select: { id: true, slug: true, title: true, latitude: true, longitude: true, area: { select: { latitude: true, longitude: true } } },
   });
   if (property) {
@@ -128,7 +129,7 @@ async function locate(args: ToolArgs) {
   }
   if (propertyRef) {
     const property = await db.property.findFirst({
-      where: { OR: [{ id: propertyRef }, { slug: propertyRef }, { title: { contains: propertyRef } }] },
+      where: { status: { in: [...PUBLIC_PROPERTY_STATUSES] }, OR: [{ id: propertyRef }, { slug: propertyRef }, { title: { contains: propertyRef } }] },
       select: { id: true, slug: true, title: true, latitude: true, longitude: true, area: { select: { id: true, slug: true, name: true, latitude: true, longitude: true } } },
     });
     if (!property) throw new Error(`Listing "${propertyRef}" not found — pass a listing id, slug or title`);

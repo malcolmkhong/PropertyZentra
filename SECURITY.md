@@ -6,7 +6,7 @@
   Passwords stay bcrypt-compatible (cost 10) and are never stored or logged in plaintext.
 - **Google sign-in is primary** (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`):
   Better Auth social provider, verified Google email, trusted-provider account linking to existing
-  PropertyZentra accounts. New verified emails create a normal `USER` account. Email/password sign-in
+  PropertyZentra accounts only when the local email is verified (`requireLocalEmailVerified`). New verified emails create a normal `USER` account. Email/password sign-in
   and sign-up are optional and use the same Better Auth runtime, password hashing and session store.
   Portal rules still run at `/login/continue`.
 - Roles: `USER` | `AGENT` | `ADMIN`, stored in the database and re-read by `getFreshUser()` for
@@ -22,16 +22,20 @@
   fingerprint headers and solves PoW challenges automatically. Risk checks fail open when hosted
   Infra is unreachable or rejects the key; malformed enforcement responses still fail closed.
 - **Account lifecycle hooks** — Better Auth `databaseHooks.user.create` creates default AI consent rows
-  and copies Google profile images to `User.avatar`. `databaseHooks.session.create` blocks accounts
+  (optional consents `AI_MEMORY`, `AI_PRODUCT_ANALYSIS`, `MODEL_TRAINING` start withdrawn; operational
+  processing and cross-border consent start active) and copies Google profile images to `User.avatar`.
+  Admin suspension and data-rights deletion requests revoke the user's `Session` rows. `databaseHooks.session.create` blocks accounts
   whose status is not `ACTIVE` and writes a `signin.blocked` WARN audit row. Email sign-up and Google
   OAuth both run through Better Auth; admin user creation mirrors the credential `Account` row.
 - **LPEPH verification** — signed-in agents and applicants may verify one LPEPH BIS record by choosing
   `FIRM`, `MEMBER`, or `NEGOTIATOR` and entering a registration number. The verifier stores only the
   minimal public-register snapshot (name, registration number, firm, status, expiry, photo URL);
   mobile, email, address and IC are not stored. Verification is point-in-time and expires; license or
-  agency changes reset it. `requireVerifiedAgent()` guards agent writes, enquiries, leads, viewings,
-  uploads, AI tools and API v1 agent keys. Negotiator photos are fetched from LPEPH only after a
-  successful match and copied to R2 for stable delivery.
+  agency, license or name changes reset it; an LPEPH outage retains the last verified snapshot.
+  Agent approve/reinstate, listing approval and public agent contact require active verification.
+  `requireVerifiedAgent()` guards agent writes, enquiries, leads, viewings, uploads, AI tools and
+  API v1 agent keys. Negotiator photos are fetched from LPEPH only after a successful match and
+  copied to R2 for stable delivery.
 
 ## Input validation & injection safety
 
@@ -46,6 +50,12 @@
 
 - Agent/property contact details are server-side selections (no password fields ever leave
   the DB layer).
+- **Public property visibility**: public list, compare, detail API and detail page reads restrict
+  status to `ACTIVE`, `SOLD` and `RENTED`. `PENDING`, `INACTIVE` and `REJECTED` listings are never
+  returned. Public responses omit `reviewNote` and nested/top-level `source`
+  (`src/lib/services/public-property.ts`). Agent contact fields and the LPEPH badge are only exposed
+  while verification is active; reports route only to admins. Project detail requires `ACTIVE` and
+  draft blog/news metadata is never returned.
 - Personal features (saves, alerts, searches) are strictly ownership-scoped: PATCH/DELETE
   verify `userId` before mutation.
 - Minimal collection: name/email/phone only; PDPA-conscious — no trackers, no third-party
@@ -61,8 +71,15 @@
   (`src/lib/ai/providers/secret-box.ts`, `PROVIDER_KEY_ENCRYPTION_SECRET`). Admin APIs return only
   masked previews; write/remove routes require `requireAdminFresh()`. Gateway tokens are read only
   by the gateway adapter and never by wire adapters or client code.
-- Rate limiting: light duplicate-inquiry throttling (429) is implemented; front the app with
-  a reverse proxy (Caddy/Nginx) for production-grade limits and TLS.
+- Rate limiting: duplicate-inquiry throttling, TomTom proxy per-IP limiting and public map feed
+  throttling (`/api/map/traffic`, `/api/map/poi`) are implemented; front the app with a reverse
+  proxy (Caddy/Nginx) for production-grade distributed limits and TLS.
+- **Secret handling**: admin settings mask every secret key server-side and accept masked values as
+  "unchanged"; map marker/popup HTML escapes all dynamic values; AI approval payloads encrypt
+  `secretArgs` at rest and return masked payloads only.
+- **Payment verification**: Stripe fulfils only `payment_status === "paid"` sessions with matching
+  order gateway, amount and currency; iPay88 binds `Status` into the HMAC signature, requires exact
+  success, amount/currency/merchant/ref checks and a strict requery match before fulfilment.
 - **Audit logging** — admin mutations and agent runs write `AUDIT` rows (`SystemLog`) with
   actor, action and metadata.
 - Security headers/TLS are delegated to the reverse proxy (Caddy config in this environment);

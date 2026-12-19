@@ -120,7 +120,9 @@ const SECTION_DEFS: SectionDef[] = [
   },
 ];
 
-const SECRET_KEYS = new Set(["paymentsStripeSecretKey", "paymentsStripeWebhookSecret", "paymentsIpay88MerchantKey", "aiApiKey"]);
+import { SECRET_SETTING_MASK, isSecretSettingKey } from "@/lib/settings/settings-secrets";
+
+const SECRET_KEYS = new Set(["paymentsStripeSecretKey", "paymentsStripeWebhookSecret", "paymentsIpay88MerchantKey", "aiApiKey", "mapProviderApiKey"]);
 /** rows rendered by the hero upload cards, never as generic inputs */
 const HERO_KEYS = new Set(["heroImage", "heroImageSecondary"]);
 
@@ -265,7 +267,9 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
   }
 
   async function save(scope?: string[]) {
-    const keys = scope ? dirtyKeys.filter((key) => scope.includes(key)) : dirtyKeys;
+    const keys = (scope ? dirtyKeys.filter((key) => scope.includes(key)) : dirtyKeys).filter(
+      (key) => !isSecretSettingKey(key) || values[key] !== SECRET_SETTING_MASK,
+    );
     if (keys.length === 0) { toast.info("No changes to save"); return; }
     setSaving(true);
     try {
@@ -298,7 +302,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
             Categories
           </p>
           {sections.map(({ def }) => {
-            const dirtyCount = dirtyKeys.filter((key) => def.keys.includes(key)).length;
+            const dirtyCount = dirtyKeys.filter((key) => sections.find((section) => section.def.id === def.id)?.rows.some((row) => row.key === key)).length;
             return (
               <button
                 key={def.id}
@@ -326,7 +330,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
       {/* Sections */}
       <div className="flex min-w-0 flex-col gap-4">
         {sections.map(({ def, rows }) => {
-          const sectionDirty = dirtyKeys.filter((key) => def.keys.includes(key));
+          const sectionDirty = dirtyKeys.filter((key) => rows.some((row) => row.key === key));
           const lastUpdate = rows.length > 0
             ? rows.reduce((latest, row) => (row.updatedAt > latest ? row.updatedAt : latest), rows[0].updatedAt)
             : null;
@@ -401,7 +405,7 @@ export function SettingsEditor({ initialItems }: { initialItems: SettingRow[] })
                   <Button
                     size="sm"
                     className="ml-auto"
-                    onClick={() => save(def.keys)}
+                    onClick={() => save(rows.map((row) => row.key))}
                     disabled={saving || sectionDirty.length === 0}
                   >
                     {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save changes

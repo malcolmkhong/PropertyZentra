@@ -9,6 +9,13 @@ import { Switch } from "@/components/ui/switch";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
 
 type Consent = { consentType: string; status: string; policyVersion: string | null; grantedAt: string | null; withdrawnAt: string | null };
+const CONSENT_LABELS: Record<string, { title: string; description: string }> = {
+  AI_MEMORY: { title: "Home search memory", description: "Let the assistant remember your saved home-search preferences." },
+  AI_PRODUCT_ANALYSIS: { title: "Personalised answers", description: "Use your past questions and saved preferences to tailor replies." },
+  AI_PROCESSING_INTERNAL: { title: "Internal AI processing", description: "Process your requests to run the assistant." },
+  MODEL_TRAINING: { title: "Model training", description: "Allow your data to help improve models." },
+  CROSS_BORDER_AI: { title: "Cross-border AI processing", description: "Required to send your message to the AI provider." },
+};
 
 export function ConsentManager() {
   const [consents, setConsents] = useState<Consent[]>([]);
@@ -50,8 +57,9 @@ export function ConsentManager() {
       {consents.map((consent) => (
         <div key={consent.consentType} className="flex items-start justify-between gap-4 rounded-lg border p-4">
           <div className="grid gap-1">
-            <p className="text-sm font-medium">{consent.consentType.replaceAll("_", " ")}</p>
-            <Badge variant={consent.status === "ACTIVE" ? "default" : "secondary"}>{consent.status}</Badge>
+            <p className="text-sm font-medium">{CONSENT_LABELS[consent.consentType]?.title ?? consent.consentType.replaceAll("_", " ")}</p>
+            <p className="text-xs text-muted-foreground">{CONSENT_LABELS[consent.consentType]?.description}</p>
+            <Badge variant={consent.status === "ACTIVE" ? "default" : "secondary"}>{consent.status === "ACTIVE" ? "Active" : consent.status === "WITHDRAWN" ? "Withdrawn" : consent.status}</Badge>
             <p className="text-xs text-muted-foreground">Policy {consent.policyVersion ?? "not set"}</p>
           </div>
           <Switch checked={consent.status === "ACTIVE"} onCheckedChange={(value) => void update(consent.consentType, value)} />

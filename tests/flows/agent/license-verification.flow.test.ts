@@ -180,6 +180,7 @@ describe("LPEPH verification workflow", () => {
   });
 
   test("firm flow verifies the firm record", async () => {
+    await db.user.update({ where: { id: users.firm.id }, data: { agency: LPEPH_FIXTURE.firm.name } });
     const result = await verify(users.firm.cookie, "FIRM", "E39999");
     expect(result.status).toBe("VERIFIED");
     expect(result.verifiedName).toBe(LPEPH_FIXTURE.firm.name);

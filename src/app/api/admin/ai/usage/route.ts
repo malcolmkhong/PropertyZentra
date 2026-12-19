@@ -10,60 +10,58 @@ export async function GET() {
   const { error } = await requireAdminFresh();
   if (error) return error;
   try {
-    const rows = await db.aiUsageLog.findMany({ orderBy: { createdAt: "desc" }, take: 300 });
-    // credits charged for a chat reply are written on its completions' rows (meta.creditsSen)
+    const [statusGroups, providerGroups, aggregate, pricedRequests, recentRows] = await Promise.all([
+      db.aiUsageLog.groupBy({ by: ["status"], _count: { _all: true } }),
+      db.aiUsageLog.groupBy({ by: ["providerId", "providerLabel", "status"], _count: { _all: true }, _sum: { totalTokens: true, costUsd: true } }),
+      db.aiUsageLog.aggregate({ _count: { _all: true }, _sum: { promptTokens: true, completionTokens: true, costUsd: true } }),
+      db.aiUsageLog.count({ where: { costUsd: { not: null } } }),
+      db.aiUsageLog.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
+    ]);
+
+    let creditsSen = 0;
+    try {
+      const creditRows = await db.$queryRaw<{ sen: bigint | null }[]>`
+        SELECT COALESCE(SUM(("meta"::jsonb->>'creditsSen')::numeric), 0)::bigint AS sen
+        FROM "AiUsageLog"
+        WHERE "meta" IS NOT NULL AND ("meta"::jsonb ? 'creditsSen')
+      `;
+      creditsSen = Number(creditRows[0]?.sen ?? 0);
+    } catch {
+      creditsSen = 0;
+    }
+
+    const statusCounts = Object.fromEntries(statusGroups.map((g) => [g.status, g._count._all]));
+    const totals = {
+      requests: aggregate._count._all,
+      success: statusCounts.SUCCESS ?? 0,
+      cancelled: statusCounts.CANCELLED ?? 0,
+      errors: (statusCounts.ERROR ?? 0) + (statusCounts.FAILED ?? 0),
+      promptTokens: aggregate._sum.promptTokens ?? 0,
+      completionTokens: aggregate._sum.completionTokens ?? 0,
+      costUsd: aggregate._sum.costUsd ?? 0,
+      pricedRequests,
+      creditsSen,
+    };
+
+    const byProviderMap = new Map<string, { providerId: string; providerLabel: string; requests: number; totalTokens: number; costUsd: number; errors: number }>();
+    for (const g of providerGroups) {
+      const entry = byProviderMap.get(g.providerId) ?? { providerId: g.providerId, providerLabel: g.providerLabel, requests: 0, totalTokens: 0, costUsd: 0, errors: 0 };
+      entry.requests += g._count._all;
+      entry.totalTokens += g._sum.totalTokens ?? 0;
+      entry.costUsd += g._sum.costUsd ?? 0;
+      if (g.status === "ERROR" || g.status === "FAILED") entry.errors += g._count._all;
+      byProviderMap.set(g.providerId, entry);
+    }
+
     const creditsOf = (meta: string | null) => {
       const sen = parseObj<{ creditsSen?: unknown }>(meta, {}).creditsSen;
       return typeof sen === "number" ? sen : null;
     };
-
-    const totals = rows.reduce(
-      (acc, r) => {
-        acc.requests += 1;
-        // a call the user stopped (CANCELLED) is neither a success nor an error (NEW7)
-        if (r.status === "SUCCESS") acc.success += 1;
-        else if (r.status === "CANCELLED") acc.cancelled += 1;
-        else acc.errors += 1;
-        acc.promptTokens += r.promptTokens ?? 0;
-        acc.completionTokens += r.completionTokens ?? 0;
-        if (r.costUsd !== null) {
-          acc.pricedRequests += 1;
-          acc.costUsd += r.costUsd;
-        }
-        acc.creditsSen += creditsOf(r.meta) ?? 0;
-        return acc;
-      },
-      { requests: 0, success: 0, errors: 0, cancelled: 0, promptTokens: 0, completionTokens: 0, costUsd: 0, pricedRequests: 0, creditsSen: 0 },
-    );
-
-    const byProviderMap = new Map<string, { providerId: string; providerLabel: string; requests: number; totalTokens: number; costUsd: number; errors: number }>();
-    for (const r of rows) {
-      const entry = byProviderMap.get(r.providerId) ?? { providerId: r.providerId, providerLabel: r.providerLabel, requests: 0, totalTokens: 0, costUsd: 0, errors: 0 };
-      entry.requests += 1;
-      entry.totalTokens += r.totalTokens ?? 0;
-      if (r.costUsd !== null) entry.costUsd += r.costUsd;
-      if (r.status === "ERROR") entry.errors += 1;
-      byProviderMap.set(r.providerId, entry);
-    }
-
-    const recent = rows.slice(0, 12).map((r) => ({
-      id: r.id,
-      providerId: r.providerId,
-      providerLabel: r.providerLabel,
-      model: r.model,
-      operation: r.operation,
-      status: r.status,
-      promptTokens: r.promptTokens,
-      completionTokens: r.completionTokens,
-      totalTokens: r.totalTokens,
-      tokensEstimated: r.tokensEstimated,
-      costUsd: r.costUsd,
-      pricingKnown: r.pricingKnown,
-      networkEnabled: r.networkEnabled,
-      durationMs: r.durationMs,
-      errorMessage: r.errorMessage,
-      creditsSen: creditsOf(r.meta),
-      createdAt: r.createdAt.toISOString(),
+    const recent = recentRows.map((r) => ({
+      id: r.id, providerId: r.providerId, providerLabel: r.providerLabel, model: r.model, operation: r.operation, status: r.status,
+      promptTokens: r.promptTokens, completionTokens: r.completionTokens, totalTokens: r.totalTokens, tokensEstimated: r.tokensEstimated,
+      costUsd: r.costUsd, pricingKnown: r.pricingKnown, networkEnabled: r.networkEnabled, durationMs: r.durationMs,
+      errorMessage: r.errorMessage, creditsSen: creditsOf(r.meta), createdAt: r.createdAt.toISOString(),
     }));
 
     return NextResponse.json({

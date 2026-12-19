@@ -6,6 +6,7 @@
  * stopped turn starts no retry.
  */
 import { isAiSetupError, type AiCompletionResult, type RunAiCompletionOptions, type UsageLogRef } from "@/lib/ai/runtime";
+import { conservativeAiCostUsd } from "@/lib/ai/providers";
 import { maskSecrets } from "@/lib/ai/tools/executors";
 import { errorMessage } from "@/lib/core/api-client";
 import { liveReasoning } from "@/lib/ai/chat-live-reasoning";
@@ -66,7 +67,7 @@ export function createStepCompleter(options: StepCompleterOptions) {
       try {
         const result = await options.complete({ ...options.request, operation, ...(live ? { onReasoningDelta: live.push } : {}) });
         live?.flush();
-        usage.costUsd += result.costUsd ?? 0;
+        usage.costUsd += result.costUsd ?? conservativeAiCostUsd(result.usage.promptTokens, result.usage.completionTokens);
         usage.promptTokens += result.usage.promptTokens;
         usage.completionTokens += result.usage.completionTokens;
         usage.cachedTokens += result.usage.cachedTokens ?? 0;

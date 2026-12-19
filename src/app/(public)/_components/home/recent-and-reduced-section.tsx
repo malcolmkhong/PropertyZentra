@@ -26,16 +26,13 @@ const getRecentAndReduced = cachedPublicQuery(
         include: PROPERTY_INCLUDE,
       }),
       db.property.findMany({
-        where: { status: "ACTIVE", listingType: "SALE", originalPrice: { not: null } },
+        where: { status: "ACTIVE", listingType: "SALE", originalPrice: { gt: db.property.fields.price } },
         orderBy: { postedAt: "desc" },
-        take: 20,
+        take: 4,
         include: PROPERTY_INCLUDE,
       }),
     ]);
-    // price < originalPrice cannot be expressed as a column comparison in Prisma — filter in JS
-    const reduced = reducedRaw
-      .filter((p) => p.originalPrice != null && p.price < p.originalPrice)
-      .slice(0, 4);
+    const reduced = reducedRaw;
     return { recent, reduced };
   },
   ["public-home-recent"],

@@ -155,7 +155,7 @@ export function AgentCard({ agent, className }: { agent: AgentProfile; className
           </Link>
         </Button>
         <Button asChild size="sm" className="h-9 flex-1 bg-charcoal text-[13px] text-white hover:bg-charcoal-light">
-          <Link href={`/contact-us?agent=${encodeURIComponent(agent.name)}`}>Contact agent</Link>
+          <Link href={`/contact-us?agentId=${encodeURIComponent(agent.id)}&agent=${encodeURIComponent(agent.name)}`}>Contact agent</Link>
         </Button>
       </div>
 

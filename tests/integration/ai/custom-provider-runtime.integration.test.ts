@@ -10,6 +10,7 @@ import { createCustomProvider, deleteCustomProvider, updateCustomProvider } from
 import { runAiCompletion } from "@/lib/ai/runtime";
 import { readAiConfig } from "@/lib/ai/runtime-config";
 import { decryptProviderSecret } from "@/lib/ai/providers/secret-box";
+import { conservativeAiCostUsd } from "@/lib/ai/providers";
 import { executeTool } from "@/lib/ai/tools/executors";
 
 const SUFFIX = Date.now().toString(36);
@@ -88,6 +89,9 @@ describe("custom provider runtime execution", () => {
     expect(calls[0].url).toBe("https://mock-provider.local/v1/chat/completions");
     expect(calls[0].headers.get("authorization")).toBe(`Bearer ${SECRET}`);
     expect(calls[0].body.model).toBe("mock-model");
+    expect(calls[0].body.max_tokens).toBe(2048);
+    expect(result.pricingKnown).toBe(false);
+    expect(conservativeAiCostUsd(1000, 1000)).toBeGreaterThan(0);
     expect(calls[0].body.messages).toEqual([
       { role: "system", content: "sys" },
       { role: "user", content: "hello" },

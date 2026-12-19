@@ -105,11 +105,12 @@ export function AgentsManager({
   }
 
   async function runBackfill() {
+    if (!window.confirm("Recheck up to 10 approved agents against LPEPH? Previously verified snapshots are retained if LPEPH is unavailable.")) return;
     setBackfillBusy(true);
     try {
       const response = await apiJson<{
         summary?: { checked?: number; verified?: number; rejected?: number; errors?: number; skipped?: number };
-      }>("/api/admin/agents/backfill-license-verification", { method: "POST", body: JSON.stringify({ limit: 50 }) }, "LPEPH backfill failed.");
+      }>("/api/admin/agents/backfill-license-verification", { method: "POST", body: JSON.stringify({ limit: 10 }) }, "LPEPH backfill failed.");
       const s = response.summary ?? {};
       toast.success(`LPEPH backfill: checked ${s.checked ?? 0}, verified ${s.verified ?? 0}, rejected ${s.rejected ?? 0}, errors ${s.errors ?? 0}${s.skipped ? `, skipped ${s.skipped}` : ""}`);
     } catch (error) {

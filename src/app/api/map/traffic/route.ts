@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTrafficFeed } from "@/lib/map/traffic-feed";
 import { isTrafficBucket, TRAFFIC_BUCKETS } from "@/lib/map/traffic-buckets";
+import { allowMapRequest } from "@/lib/map/public-rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +13,10 @@ export const runtime = "nodejs";
  * so 100 visitors in the same 10-minute window share one cached feed.
  */
 export async function GET(req: NextRequest) {
+  const rate = allowMapRequest(req);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: "Too many map requests. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   const params = req.nextUrl.searchParams;
   const latRaw = params.get("lat");
   const lngRaw = params.get("lng");

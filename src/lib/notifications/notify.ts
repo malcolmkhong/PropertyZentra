@@ -29,6 +29,14 @@ export async function notifyAdmins(title: string, body: string | null, link?: st
 export type NotificationType = "ENQUIRY" | "APPOINTMENT" | "LISTING" | "ACCOUNT" | "SYSTEM";
 
 /** Notify a single user (fire-and-forget, never throws). */
+const PREF_BY_TYPE: Record<NotificationType, "notifyEnquiry" | "notifyAppointment" | "notifyListing" | "notifyAccount" | null> = {
+  ENQUIRY: "notifyEnquiry",
+  APPOINTMENT: "notifyAppointment",
+  LISTING: "notifyListing",
+  ACCOUNT: "notifyAccount",
+  SYSTEM: null,
+};
+
 export async function notifyUser(
   userId: string,
   title: string,
@@ -37,6 +45,14 @@ export async function notifyUser(
   type: NotificationType = "SYSTEM",
 ): Promise<void> {
   try {
+    const pref = PREF_BY_TYPE[type];
+    if (pref) {
+      const user = await db.user.findUnique({
+        where: { id: userId },
+        select: { notifyEnquiry: true, notifyAppointment: true, notifyListing: true, notifyAccount: true },
+      });
+      if (!user || user[pref] === false) return;
+    }
     await db.notification.create({
       data: {
         userId,

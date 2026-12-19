@@ -36,7 +36,7 @@ type Topic = (typeof TOPICS)[number];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MESSAGE_MAX = 2000;
 
-export function ContactForm({ agentName }: { agentName?: string }) {
+export function ContactForm({ agentName, agentId }: { agentName?: string; agentId?: string }) {
   const agentPrefill = agentName
     ? `Hi ${agentName}, I found your agent profile on PropertyZentra and would like to get in touch about `
     : "";
@@ -69,7 +69,8 @@ export function ContactForm({ agentName }: { agentName?: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: "GENERAL",
+          type: agentId ? "AGENT_CONTACT" : "GENERAL",
+          ...(agentId ? { agentId } : {}),
           name: name.trim(),
           email: email.trim(),
           phone: phone.trim() || undefined,

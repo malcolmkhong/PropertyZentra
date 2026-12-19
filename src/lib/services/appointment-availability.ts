@@ -137,6 +137,13 @@ export async function assertAgentSlotAvailable(
   if (!range) throw new AppointmentError("Invalid viewing date.");
   const weekday = new Date(`${day}T12:00:00+08:00`).getUTCDay();
   if (availability.daysOff.includes(weekday)) throw new AppointmentError("The agent does not offer viewings on this day.", 409);
+  const nowMs = Date.now();
+  if (start.getTime() < nowMs + availability.minNoticeMinutes * MINUTE_MS) {
+    throw new AppointmentError(`Viewings need at least ${availability.minNoticeMinutes} minutes notice. Please choose a later slot.`, 409);
+  }
+  if (range.start.getTime() > nowMs + availability.maxDaysAhead * DAY_MS) {
+    throw new AppointmentError(`Viewings can only be booked up to ${availability.maxDaysAhead} day(s) ahead.`, 409);
+  }
 
   const startMin = hhmmMinutes(availability.workingHours.start)!;
   const endMin = hhmmMinutes(availability.workingHours.end)!;

@@ -30,6 +30,10 @@ export type ExportSnapshot = {
   chatSummaries: unknown[];
   memoryFacts: unknown[];
   consents: unknown[];
+  enquiries: unknown[];
+  appointments: unknown[];
+  notifications: unknown[];
+  creditTransactions: unknown[];
 };
 
 export type DeleteRequest = {
@@ -85,7 +89,7 @@ export async function buildDataExport(user: { id: string; email: string; role: s
     .map((scope) => ({ scopeType: scope.scopeType, scopeId: scope.scopeId, assistant: scope.assistant, namespace: scope.namespace }));
 
   // Each table is scoped by userId or by a chat session that belongs to userId.
-  const [savedProperties, savedSearches, savedAreas, alerts, chats, memoryFacts, consents] = await Promise.all([
+  const [savedProperties, savedSearches, savedAreas, alerts, chats, memoryFacts, consents, enquiries, appointments, notifications, creditTransactions] = await Promise.all([
     safeFindMany(() => db.savedProperty.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
     safeFindMany(() => db.savedSearch.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
     safeFindMany(() => db.savedArea.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
@@ -100,6 +104,10 @@ export async function buildDataExport(user: { id: string; email: string; role: s
         : Promise.resolve([]),
     ),
     safeFindMany(() => db.aiDataConsent.findMany({ where: { userId }, orderBy: { grantedAt: "asc" } })),
+    safeFindMany(() => db.inquiry.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, include: { messages: { orderBy: { createdAt: "asc" } } } })),
+    safeFindMany(() => db.appointment.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
+    safeFindMany(() => db.notification.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
+    safeFindMany(() => db.creditTransaction.findMany({ where: { userId }, orderBy: { createdAt: "asc" } })),
   ]);
 
   const sessionIds = chats.map((chat) => chat.id);
@@ -174,6 +182,27 @@ export async function buildDataExport(user: { id: string; email: string; role: s
       withdrawnAt: iso(consent.withdrawnAt),
       expiresAt: iso(consent.expiresAt),
     })),
+    enquiries: enquiries.map((row: any) => ({
+      ...row,
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+      messages: (row.messages ?? []).map((message: any) => ({
+        id: message.id,
+        authorRole: message.authorRole,
+        authorName: message.authorName,
+        body: message.body,
+        createdAt: iso(message.createdAt),
+      })),
+    })),
+    appointments: appointments.map((row: any) => ({
+      ...row,
+      preferredAt: iso(row.preferredAt),
+      endsAt: iso(row.endsAt),
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+    })),
+    notifications: notifications.map((row: any) => ({ ...row, createdAt: iso(row.createdAt), readAt: iso(row.readAt) })),
+    creditTransactions: creditTransactions.map((row: any) => ({ ...row, createdAt: iso(row.createdAt) })),
   };
 }
 
@@ -193,6 +222,7 @@ export async function requestAccountDeletion(user: { id: string; email: string }
 
   // SUSPENDED stops sign-in (isSignInBlocked) and every requireActiveUser guard.
   await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
+  await db.session.deleteMany({ where: { userId } }).catch(() => undefined);
   await auditLog({
     source: "api",
     action: "account.deletion_requested",

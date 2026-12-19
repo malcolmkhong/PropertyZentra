@@ -22,8 +22,9 @@ export function MapProviderField({
   values: Record<string, string>;
   setValue: (key: string, v: string) => void;
 }) {
-  const provider = getMapProvider(DEFAULT_MAP_PROVIDER)!;
-  const styleOptions = MAP_PROVIDERS.filter((option) => option.id === DEFAULT_MAP_PROVIDER);
+  const selectedId = values.mapProvider || DEFAULT_MAP_PROVIDER;
+  const provider = getMapProvider(selectedId) ?? getMapProvider(DEFAULT_MAP_PROVIDER)!;
+  const styleOptions = MAP_PROVIDERS;
   const apiKey = values.mapProviderApiKey ?? "";
   const apiKeyMissing = provider.requiresKey && apiKey.trim() === "";
 
@@ -61,6 +62,7 @@ export function MapProviderField({
         <Label htmlFor="set-mapProviderApiKey">TomTom API key</Label>
         <Input
           id="set-mapProviderApiKey"
+          type="password"
           value={apiKey}
           onChange={(e) => setValue("mapProviderApiKey", e.target.value)}
           placeholder="Your TomTom Maps API key"

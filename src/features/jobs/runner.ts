@@ -54,6 +54,14 @@ export async function runDueJobs(
     return result;
   }
 
+  // Reap jobs abandoned in RUNNING by a crashed or restarted instance so they can be retried.
+  const staleBefore = new Date(now.getTime() - 10 * 60_000);
+  const reaped = await store.updateMany({
+    where: { status: "RUNNING", updatedAt: { lt: staleBefore } },
+    data: { status: "PENDING", runAfter: now, error: "Recovered from stale RUNNING state" },
+  });
+  if (reaped.count > 0) result.notes.push(`Recovered ${reaped.count} stale running job(s).`);
+
   const due = await store.findMany({
     where: { status: "PENDING", runAfter: { lte: now } },
     orderBy: { runAfter: "asc" },

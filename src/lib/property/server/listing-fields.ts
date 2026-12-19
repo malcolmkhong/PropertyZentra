@@ -185,7 +185,7 @@ export function parseImageList(input: unknown): string[] {
       (u) =>
         u.length > 0 &&
         u.length <= 500 &&
-        (/^https?:\/\//.test(u) || u.startsWith("/api/media/") || u.startsWith("/uploads/") || u.startsWith("/images/")),
+        (u.startsWith("/api/media/") || u.startsWith("/uploads/") || u.startsWith("/images/")),
     )
     .slice(0, 12);
 }

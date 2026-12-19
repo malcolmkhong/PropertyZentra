@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import type { MarketStatistic } from "@prisma/client";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { changeVsYearAgo, type MarketData, type StatWithChange } from "./_components/sections/market-types";
@@ -46,7 +47,7 @@ function latestWithChange(rows: MarketStatistic[]): StatWithChange[] {
   return results;
 }
 
-async function loadMarketData(): Promise<MarketData> {
+const loadMarketData = cachedPublicQuery(async (): Promise<MarketData> => {
   const [national, states, areaStats, typeStats, areas, recentTransactions] = await Promise.all([
     db.marketStatistic.findMany({ where: { scope: "NATIONAL" }, orderBy: { period: "asc" } }),
     db.marketStatistic.findMany({ where: { scope: "STATE" }, orderBy: [{ period: "asc" }, { scopeValue: "asc" }] }),
@@ -92,7 +93,7 @@ async function loadMarketData(): Promise<MarketData> {
     latestPeriod,
     lastUpdated: lastUpdated ? new Date(lastUpdated) : null,
   };
-}
+}, ["public-market-intelligence"], { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.content] });
 
 // ---------------------------------------------------------------------------
 // Page

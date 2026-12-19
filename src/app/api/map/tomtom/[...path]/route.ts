@@ -31,6 +31,56 @@ const ALLOWED_PREFIXES = [
   "/search/",
 ];
 
+const UPSTREAM_TIMEOUT_MS = 15_000;
+const RATE_LIMIT_PER_MINUTE = 600;
+const RATE_WINDOW_MS = 60_000;
+const MAX_RATE_KEYS = 5_000;
+
+type RateStore = { hits: Map<string, number[]> };
+const globalRate = globalThis as typeof globalThis & { __propertyzentraTomTomRate?: RateStore };
+const rateStore: RateStore = globalRate.__propertyzentraTomTomRate ?? { hits: new Map() };
+globalRate.__propertyzentraTomTomRate = rateStore;
+
+function clientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function allowRequest(req: NextRequest): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const key = clientIp(req);
+  if (rateStore.hits.size > MAX_RATE_KEYS) {
+    for (const [existingKey, hits] of rateStore.hits) {
+      if (hits.length === 0 || now - hits[hits.length - 1] > RATE_WINDOW_MS) rateStore.hits.delete(existingKey);
+      if (rateStore.hits.size <= MAX_RATE_KEYS) break;
+    }
+    if (rateStore.hits.size > MAX_RATE_KEYS) {
+      const oldest = rateStore.hits.keys().next().value;
+      if (oldest) rateStore.hits.delete(oldest);
+    }
+  }
+  const recent = (rateStore.hits.get(key) ?? []).filter((time) => now - time < RATE_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT_PER_MINUTE) {
+    rateStore.hits.set(key, recent);
+    const retryAfterSec = Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - recent[0])) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+  recent.push(now);
+  rateStore.hits.set(key, recent);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+async function fetchUpstream(target: URL): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    return await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store", signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function proxyHeaders(entry: { contentType: string; etag: string; cacheControl: string }): HeadersInit {
   return {
     "content-type": entry.contentType,
@@ -51,6 +101,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
 
   if (!ALLOWED_PREFIXES.some((prefix) => suffix.startsWith(prefix))) {
     return NextResponse.json({ error: "Not allowed" }, { status: 404 });
+  }
+
+  const rate = allowRequest(req);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many map requests. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+    );
   }
 
   const key = await readTomTomKey();
@@ -79,7 +137,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
     // Serve stale immediately to keep pan/zoom responsive; revalidate in the
     // background under a singleflight so many users create only one call.
     void loadProxyResponse(cacheKey, policy, async () => {
-      const upstream = await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store" });
+      const upstream = await fetchUpstream(target);
       if (!upstream.ok) {
         refreshStaleResponse(cacheKey, stale, policy);
         throw new Error(`TomTom ${upstream.status}`);
@@ -98,7 +156,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
 
   try {
     const entry = await loadProxyResponse(cacheKey, policy, async () => {
-      const upstream = await fetch(target, { headers: { "accept-encoding": "gzip, deflate, br" }, cache: "no-store" });
+      const upstream = await fetchUpstream(target);
       if (!upstream.ok) throw new Error(`TomTom ${upstream.status}`);
       const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
       const text = contentType.includes("json") ? stripTomTomApiKey(await upstream.text()) : null;

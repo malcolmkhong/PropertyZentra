@@ -60,11 +60,20 @@ export async function decideAgent(
   actor: LifecycleActor,
   note: string | null = null,
 ): Promise<{ agentStatus: string; listingsDeactivated: number; name: string; email: string }> {
-  const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, role: true, agentStatus: true } });
+  const target = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true, name: true, email: true, role: true, agentStatus: true,
+      licenseVerificationStatus: true, licenseVerificationExpiresAt: true,
+    },
+  });
   if (!target) throw new AgentLifecycleError("Agent not found");
   if (target.role === "ADMIN") throw new AgentLifecycleError("Administrators are not managed through the agent lifecycle");
   const rule = TRANSITIONS[action];
   if (!rule.from.includes(target.agentStatus)) throw new AgentLifecycleError(`${rule.refusal} (agent status: ${target.agentStatus})`);
+  if ((action === "approve" || action === "reinstate") && !isLicenseVerificationActive(target)) {
+    throw new AgentLifecycleError("LPEPH verification must be active before approving or reinstating an agent. Ask the agent to verify their registration first.");
+  }
 
   const reviewed = { agentStatus: rule.to, agentReviewedAt: new Date(), agentReviewNote: note };
   let listingsDeactivated = 0;

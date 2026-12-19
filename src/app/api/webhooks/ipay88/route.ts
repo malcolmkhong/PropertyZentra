@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
-import { readIpay88Config, ipay88VerifyResponse, ipay88Requery, fulfillOrder, markOrderFailed } from "@/lib/payments/payments";
+import { readIpay88Config, ipay88VerifyResponse, ipay88AmountMatches, ipay88Requery, fulfillOrder, markOrderFailed } from "@/lib/payments/payments";
 import { notifyAdmins } from "@/lib/notifications/notify";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +50,25 @@ export async function POST(req: Request) {
       await markOrderFailed(order.id, payload.ErrDesc || "Gateway reported failure (Status=0)");
       return NextResponse.json({ received: true, note: "failed" });
     }
+    if (status !== "1") {
+      await db.paymentOrder.update({
+        where: { id: order.id },
+        data: { failureNote: `Callback kept ${order.status} — unexpected Status="${status.slice(0, 20)}"` },
+      });
+      return NextResponse.json({ received: true, note: "status not success" });
+    }
+    const amountOk = ipay88AmountMatches(payload.Amount, order.amountSen);
+    const currencyOk = (payload.Currency ?? "").toUpperCase() === order.currency.toUpperCase();
+    const merchantOk = (payload.MerchantCode ?? "") === config.merchantCode;
+    const refOk = (payload.RefNo ?? "").slice(0, 20) === order.reference.slice(0, 20) || payload.Remark === order.id;
+    if (!amountOk || !currencyOk || !merchantOk || !refOk || order.gateway !== "IPAY88") {
+      await db.paymentOrder.update({
+        where: { id: order.id },
+        data: { failureNote: `Callback rejected: amount=${payload.Amount ?? "?"}, currency=${payload.Currency ?? "?"}, merchant/ref mismatch`.slice(0, 300) },
+      });
+      await notifyAdmins("iPay88 callback rejected", `Order ${order.reference}: verification mismatch (kept ${order.status}).`, "/admin/credits");
+      return NextResponse.json({ received: true, note: "verification mismatch" });
+    }
 
     const verified = ipay88VerifyResponse(config, payload);
     if (verified.ok) {
@@ -61,8 +80,8 @@ export async function POST(req: Request) {
     }
 
     // Signature mismatch -> requery the gateway before trusting anything.
-    const requery = await ipay88Requery(order.reference, order.amountSen);
-    if (requery && /00|RECEIVEDOK|SUCCESS/i.test(requery)) {
+    const requery = await ipay88Requery(order.reference, order.amountSen, order.currency);
+    if (requery.ok) {
       const result = await fulfillOrder(order.id, payload.TxnID ?? refNo);
       if (result.fulfilled) {
         await notifyAdmins("Payment received (iPay88 requery)", `Order ${order.reference} — +${(order.creditsSen / 100).toFixed(2)} credits`, "/admin/credits");
@@ -73,7 +92,7 @@ export async function POST(req: Request) {
     // Ambiguous: keep PENDING for manual review (visible in Admin → Credits → Payment orders).
     await db.paymentOrder.update({
       where: { id: order.id },
-      data: { failureNote: `Callback kept PENDING — signature mismatch${requery ? `, requery="${requery.slice(0, 80)}"` : ""}` },
+      data: { failureNote: `Callback kept PENDING — signature mismatch${requery.raw ? `, requery="${requery.raw.slice(0, 80)}"` : ""}${requery.reason ? ` (${requery.reason})` : ""}`.slice(0, 300) },
     });
     await notifyAdmins("iPay88 callback needs review", `Order ${order.reference}: signature mismatch, kept PENDING. Raw payload stored on the order.`, "/admin/credits");
     return NextResponse.json({ received: true, verified: "pending-review" });

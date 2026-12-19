@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "test": "bun run test:flow",
     "test:flow": "bun tests/support/run-local-flows.ts",
-    "test:integration": "bun tests/support/run-local-flows.ts tests/integration/ai/custom-provider-runtime.integration.test.ts tests/integration/deployment/release-pipeline.integration.test.ts tests/integration/jobs/job-registry.integration.test.ts tests/integration/storage/r2-archive-retention.integration.test.ts tests/integration/storage/r2-archive.integration.test.ts tests/integration/storage/r2-media.integration.test.ts",
+    "test:integration": "bun tests/support/run-local-flows.ts tests/integration/ai/custom-provider-runtime.integration.test.ts tests/integration/deployment/release-pipeline.integration.test.ts tests/integration/jobs/job-registry.integration.test.ts tests/integration/payments/payments-integrity.integration.test.ts tests/integration/storage/r2-archive-retention.integration.test.ts tests/integration/storage/r2-archive.integration.test.ts tests/integration/storage/r2-media.integration.test.ts",
     "test:components": "bun test --timeout 30000 --max-concurrency=1 tests/calendar tests/genui tests/map tests/phase0 tests/refactor",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Landmark, ShieldQuestion } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/banking" },
 };
 
-async function loadProducts(): Promise<ProductView[]> {
+const loadProducts = cachedPublicQuery(async (): Promise<ProductView[]> => {
   const banks = await db.bank.findMany({
     orderBy: { name: "asc" },
     include: { products: { where: { active: true }, orderBy: { rateFrom: "asc" } } },
@@ -40,7 +41,7 @@ async function loadProducts(): Promise<ProductView[]> {
       sourceUrl: p.sourceUrl,
     })),
   );
-}
+}, ["public-banking-products"], { revalidate: 300, tags: [PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.content] });
 
 export default async function BankingPage() {
   const products = await loadProducts();

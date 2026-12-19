@@ -58,6 +58,7 @@ const ORDER_STATUS_BADGE: Record<string, string> = {
   FAILED: "border-transparent bg-destructive text-white",
   CANCELLED: "border-transparent bg-muted text-muted-foreground",
   EXPIRED: "border-transparent bg-muted text-muted-foreground",
+  REFUNDED: "border-transparent bg-amber-600 text-white",
 };
 
 export function CreditsManager({
@@ -84,6 +85,7 @@ export function CreditsManager({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [orderBusy, setOrderBusy] = useState<string | null>(null);
   const skipInitialSearch = useRef(true);
 
   const loadAccounts = useCallback(async (query: string) => {
@@ -116,6 +118,21 @@ export function CreditsManager({
     if (skipInitialSearch.current) { skipInitialSearch.current = false; return; }
     void loadAccounts(debouncedSearch);
   }, [debouncedSearch, loadAccounts]);
+
+  async function orderAction(order: PaymentOrderRow, action: "mark_paid" | "mark_failed" | "refund") {
+    if (action === "refund" && !window.confirm(`Refund ${formatSen(order.creditsSen)} credits to ${order.user.name}? This reverses the purchase.`)) return;
+    setOrderBusy(order.id);
+    try {
+      await apiJson(`/api/admin/credits/orders/${order.id}`, { method: "PATCH", body: JSON.stringify({ action }) }, "Order action failed");
+      toast.success(`Order ${order.reference}: ${labelize(action)}`);
+      await loadHistory();
+      await loadAccounts(search);
+    } catch (e) {
+      toast.error(errorMessage(e, "Order action failed"));
+    } finally {
+      setOrderBusy(null);
+    }
+  }
 
   async function applyAdjustment() {
     if (!adjustingAccount) return;
@@ -281,11 +298,12 @@ export function CreditsManager({
                   <TableHead className="text-right">Credits</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Created</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {orders.length === 0 && (
-                  <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">No payment orders yet</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">No payment orders yet</TableCell></TableRow>
                 )}
                 {orders.map((order) => (
                   <TableRow key={order.id}>
@@ -302,6 +320,23 @@ export function CreditsManager({
                       {order.failureNote && <p className="mt-0.5 max-w-[160px] truncate text-[10px] text-destructive" title={order.failureNote}>{order.failureNote}</p>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {order.status === "PENDING" && (
+                          <>
+                            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={orderBusy === order.id} onClick={() => void orderAction(order, "mark_paid")}>Mark paid</Button>
+                            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={orderBusy === order.id} onClick={() => void orderAction(order, "mark_failed")}>Mark failed</Button>
+                          </>
+                        )}
+                        {order.status === "FAILED" && (
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={orderBusy === order.id} onClick={() => void orderAction(order, "mark_paid")}>Mark paid</Button>
+                        )}
+                        {order.status === "PAID" && (
+                          <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-destructive" disabled={orderBusy === order.id} onClick={() => void orderAction(order, "refund")}>Refund</Button>
+                        )}
+                        {orderBusy === order.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      </div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

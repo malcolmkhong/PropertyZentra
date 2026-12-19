@@ -1,11 +1,17 @@
 # Database
 
 Neon Postgres database via Prisma, schema in `prisma/schema.prisma`. `DATABASE_URL` is the pooled Neon URL; `DIRECT_URL` is the direct Neon URL used by Prisma CLI. The database was created with `prisma db push` and seeded on 2026-12-13.
-SQLite has no native JSON/enum/list types, so:
+Postgres is the only supported database (`@prisma/adapter-pg` with bounded pool and timeouts in
+`src/lib/core/db.ts`):
 
-- **Enums are plain `String` columns** with documented value sets (enforced at app level).
-- **Arrays/objects are JSON strings** parsed via `parseList` / `parseObj` (`@/lib/format`).
-- Swap `datasource db` to `postgresql` to scale; the schema is portable.
+- **Enums are plain `String` columns** with documented value sets enforced at app level.
+- **Arrays/objects are JSON strings** parsed via `parseList` / `parseObj` (`@/lib/core/format`).
+- `PaymentOrder.status` includes `PENDING | PAID | FAILED | CANCELLED | EXPIRED | REFUNDED`.
+- `User` stores LPEPH verification snapshots (`licenseVerificationStatus`, `licenseVerifiedAt`,
+  `licenseVerificationExpiresAt`, verified name/firm/photo) and notification preferences enforced
+  by `src/lib/notifications/notify.ts`.
+- Better Auth owns `Session`, `Account`, `Verification` rows; suspending an account or requesting
+  account deletion revokes the user's sessions.
 
 ## Models
 

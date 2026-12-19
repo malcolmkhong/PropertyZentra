@@ -1,21 +1,22 @@
 /**
  * [INPUT]: depends on Prisma tagged SQL, the shared property filter contract, and Postgres Property/Area/Project tables
- * [OUTPUT]: exports PropertyListItem and queryProperties with DB-level filtering, sorting, counting and pagination
+ * [OUTPUT]: exports PropertyListItem (public fields only) and queryProperties with DB-level filtering, public-status visibility, sorting, counting and pagination
  * [POS]: shared public listing query used by discovery pages and API routes; returns page DTOs without loading every matching row into memory
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
-import type { PropertyFilters } from "@/lib/property/client/property-filters";
+import { PUBLIC_PROPERTY_STATUSES, type PropertyFilters } from "@/lib/property/client/property-filters";
 
-export type PropertyListItem = Prisma.PropertyGetPayload<{
-  include: {
-    area: { select: { name: true; slug: true; state: true } };
-    project: { select: { name: true; slug: true; floors: true } };
-  };
-}> & { psf: number | null };
+type PropertyRecord = Prisma.PropertyGetPayload<object>;
+type PublicProperty = Omit<PropertyRecord, "reviewNote" | "source">;
 
-type PropertyRow = Prisma.PropertyGetPayload<object> & {
+export type PropertyListItem = PublicProperty & {
+  area: Pick<Prisma.AreaGetPayload<object>, "name" | "slug" | "state"> | null;
+  project: Pick<Prisma.ProjectGetPayload<object>, "name" | "slug" | "floors"> | null;
+} & { psf: number | null };
+
+type PropertyRow = PublicProperty & {
   areaName: string | null;
   areaSlug: string | null;
   areaState: string | null;
@@ -33,16 +34,21 @@ function likePattern(value: string): string {
 function buildWhere(filters: PropertyFilters): Prisma.Sql {
   const conditions: Prisma.Sql[] = [];
 
+  const visibleStatuses = PUBLIC_PROPERTY_STATUSES as readonly string[];
+  const publicStatuses = Prisma.join([...PUBLIC_PROPERTY_STATUSES]);
   if (filters.slugs && filters.slugs.length > 0) {
     conditions.push(Prisma.sql`p.slug IN (${Prisma.join(filters.slugs)})`);
+    conditions.push(Prisma.sql`p.status IN (${publicStatuses})`);
   } else {
-    const statuses = filters.status && filters.status.length > 0 ? filters.status : ["ACTIVE"];
+    const requested = (filters.status ?? []).filter((status) => visibleStatuses.includes(status));
+    const statuses = requested.length > 0 ? requested : ["ACTIVE"];
     conditions.push(Prisma.sql`p.status IN (${Prisma.join(statuses)})`);
   }
 
   if (filters.area) conditions.push(Prisma.sql`a.slug = ${filters.area}`);
   if (filters.state) conditions.push(Prisma.sql`a.state = ${filters.state}`);
   if (filters.agent) conditions.push(Prisma.sql`p."agentId" = ${filters.agent}`);
+  if (filters.project) conditions.push(Prisma.sql`(pr.slug = ${filters.project} OR p."projectId" = ${filters.project})`);
   if (filters.type) conditions.push(Prisma.sql`p."propertyType" = ${filters.type}`);
   if (filters.listingType) conditions.push(Prisma.sql`p."listingType" = ${filters.listingType}`);
   if (filters.featured) conditions.push(Prisma.sql`p.featured = true`);
@@ -94,6 +100,16 @@ const FROM_SQL = Prisma.sql`
   LEFT JOIN "Project" pr ON p."projectId" = pr.id
 `;
 
+// Explicit public projection: moderation notes and internal source never leave the database for public reads.
+const PUBLIC_PROPERTY_COLUMNS = Prisma.sql`
+  p.id, p.slug, p.title, p.description, p."listingType", p."propertyType", p.price, p."originalPrice", p."priceHistory",
+  p."areaId", p."projectId", p.address, p.postcode, p.city, p.state, p.latitude, p.longitude,
+  p.bedrooms, p.bathrooms, p."carParks", p."builtUp", p."landArea", p.floor, p."totalFloors",
+  p.tenure, p.furnish, p.condition, p.occupancy, p.facing, p."maintenanceFee", p.facilities, p.images, p."videoUrl",
+  p."agentId", p."agentName", p."agentPhone", p."agentWhatsapp", p."agentEmail", p.agency,
+  p.status, p.verification, p.featured, p."viewCount", p."postedAt", p."expiresAt", p."createdAt", p."updatedAt"
+`;
+
 function toListItem(row: PropertyRow): PropertyListItem {
   const {
     areaName,
@@ -116,7 +132,8 @@ function toListItem(row: PropertyRow): PropertyListItem {
 
 async function fetchPage(filters: PropertyFilters, start: number): Promise<PropertyRow[]> {
   return db.$queryRaw<PropertyRow[]>`
-    SELECT p.*, a.name AS "areaName", a.slug AS "areaSlug", a.state AS "areaState",
+    SELECT ${PUBLIC_PROPERTY_COLUMNS},
+           a.name AS "areaName", a.slug AS "areaSlug", a.state AS "areaState",
            pr.name AS "projectName", pr.slug AS "projectSlug", pr.floors AS "projectFloors",
            COUNT(*) OVER()::int AS "totalCount"
     ${FROM_SQL}

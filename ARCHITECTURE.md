@@ -37,8 +37,9 @@
 | --- | --- | --- |
 | `(public)` | SiteHeader + main + SiteFooter (sticky footer via flex column) | none |
 | `(auth)` | split-screen brand panel | none |
-| `(account)` | account sidebar | session required (redirect `/login?callbackUrl=`) |
-| `(admin)` | AdminShell sidebar (collapsible) | ADMIN role (redirects USER → `/account`) |
+| `(account)` | account sidebar | fresh session + `status === ACTIVE` required (suspended accounts redirect to `/login?error=ACCOUNT_SUSPENDED`) |
+| `(agent)` | Agent shell | fresh session + `status === ACTIVE`; approved/verified checks enforced by API guards |
+| `(admin)` | AdminShell sidebar (collapsible) | fresh `ADMIN` role + `status === ACTIVE` (redirects others) |
 
 ## Data flow rules
 
@@ -53,8 +54,11 @@
    admin approval applies real state transitions (publish, verify, activate). The chat assistants
    turn every write into a confirmation card (an `AI_ACTION` approval: PROPOSED → confirmed by the
    user, or PENDING for an admin) — see `docs/AI-ASSISTANTS.md`.
-4. **JSON-in-string columns** (SQLite) are parsed with `parseList`/`parseObj` helpers from
-   `@/lib/format` — never `JSON.parse` ad hoc in components.
+4. **JSON-in-string columns** (Postgres text columns) are parsed with `parseList`/`parseObj` helpers
+   from `@/lib/core/format` — never `JSON.parse` ad hoc in components.
+5. **Secret boundary** — admin settings APIs return masked placeholders only; real secret values
+   never enter the admin browser. AI action secret arguments are AES-256-GCM encrypted before
+   persistence and masked in approval API responses.
 
 ## Key modules
 
