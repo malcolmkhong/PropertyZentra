@@ -12,6 +12,7 @@ Build and release-infrastructure entry points. These files run outside Next.js r
 - `verify-production.ts`: post-promotion checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets, deployment version, and runtime error log stream; writes `postdeploy.json`.
 - `security-audit-baseline.json`: accepted high/critical production advisory baseline (43 entries after removing `next-auth`).
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
+- `sync-demo-accounts.ts`: non-destructively upserts the ADMIN, AGENT and USER demo users plus their Better Auth credential `Account` rows from `DEMO_ACCOUNTS`; never erases data and never prints passwords.
 - `env-contract.ts`: validates `.env.example`/`.env`/`.env.local` key parity, duplicates, canonical URL origins, secret-template hygiene, and rejects obsolete `AUTH_MODE`/`NEXTAUTH_*` keys; `--vercel` checks required Production key metadata without reading values.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

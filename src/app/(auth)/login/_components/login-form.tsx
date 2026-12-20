@@ -32,13 +32,8 @@ import {
 } from "@/lib/auth/permissions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/core/utils";
+import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
 import { GoogleSignInGate, googleContinueUrl } from "../../_components/google-sign-in";
-
-const DEMO_ACCOUNTS = [
-  { role: "ADMIN", email: "admin@propertyzentra.my", password: "Admin123!" },
-  { role: "AGENT", email: "sarah.lim@propertyzentra.my", password: "Agent123!" },
-  { role: "USER", email: "user@propertyzentra.my", password: "User123!" },
-];
 
 type Errors = { email?: string; password?: string; form?: string };
 

@@ -2,6 +2,7 @@
 import type { User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { db, IMG, daysAgo } from "./helpers";
+import { DEMO_ACCOUNTS } from "../../src/lib/auth/demo-accounts";
 
 type SeedUser = {
   email: string;
@@ -28,22 +29,24 @@ async function createSeedUser(data: SeedUser) {
 }
 
 export async function seedUsers() {
+  const demo = Object.fromEntries(DEMO_ACCOUNTS.map((account) => [account.role, account])) as Record<(typeof DEMO_ACCOUNTS)[number]["role"], (typeof DEMO_ACCOUNTS)[number]>;
   // ================= USERS =================
   const hash = (p: string) => bcrypt.hashSync(p, 10);
+  const agentPassword = hash(demo.AGENT.password);
   const admin = await createSeedUser({
-    email: "admin@propertyzentra.my", password: hash("Admin123!"), name: "Aisyah Rahman", role: "ADMIN", phone: "+603-2711 8888", bio: "Platform administrator", avatar: IMG("team", 0),
+    email: demo.ADMIN.email, password: hash(demo.ADMIN.password), name: "Aisyah Rahman", role: "ADMIN", phone: "+603-2711 8888", bio: "Platform administrator", avatar: IMG("team", 0),
   });
   const agents = await Promise.all([
-    { email: "sarah.lim@propertyzentra.my", name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1), agentStatus: "APPROVED", agentReviewedAt: new Date() },
+    { email: demo.AGENT.email, name: "Sarah Lim", phone: "+6012-335 8821", agency: "Heartland Realty Sdn Bhd", license: "REN 23841", bio: "Klang Valley condominium specialist with 9 years of subsale experience.", avatar: IMG("team", 1), agentStatus: "APPROVED", agentReviewedAt: new Date() },
     { email: "farid.aziz@propertyzentra.my", name: "Farid Aziz", phone: "+6019-772 4103", agency: "Nusa Property Partners", license: "REA 1187", bio: "Landed homes in PJ, Damansara and Shah Alam. Negotiation-first approach.", avatar: IMG("team", 2), agentStatus: "APPROVED", agentReviewedAt: new Date() },
     { email: "wei.jin@propertyzentra.my", name: "Tan Wei Jin", phone: "+6013-448 9065", agency: "Metro Home Consultancy", license: "REN 31792", bio: "Focus on KLCC and Mont Kiara high-rise subsales and rentals.", avatar: IMG("team", 0), agentStatus: "APPROVED", agentReviewedAt: new Date() },
-  ].map((a) => createSeedUser({ ...a, password: hash("Agent123!"), role: "AGENT" })));
+  ].map((a) => createSeedUser({ ...a, password: agentPassword, role: "AGENT" })));
   const demoUser = await createSeedUser({
-    email: "user@propertyzentra.my", password: hash("User123!"), name: "Nurul Huda", role: "USER", phone: "+6017-601 2250", newsletter: true,
+    email: demo.USER.email, password: hash(demo.USER.password), name: "Nurul Huda", role: "USER", phone: "+6017-601 2250", newsletter: true,
   });
   // pending agent application — exercises the admin verification queue
   await createSeedUser({
-    email: "hafiz.rahman@propnasional.my", password: hash("Agent123!"), name: "Hafiz Rahman", role: "USER",
+    email: "hafiz.rahman@propnasional.my", password: agentPassword, name: "Hafiz Rahman", role: "USER",
     phone: "+6011-2334 9980", agency: "Propnasional Realty", license: "REN 45110",
     bio: "New agent covering Kajang and Bangi landed homes.",
     agentStatus: "PENDING", agentAppliedAt: daysAgo(1),
