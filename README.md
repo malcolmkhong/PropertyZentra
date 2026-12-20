@@ -26,6 +26,13 @@ bun run dev                # start on http://localhost:3000
 Public browsing needs no account. Registration only gates personal features
 (saved properties, saved searches, price alerts, saved areas).
 
+If the database was seeded before the current demo credentials, repair the three Better Auth
+login accounts without erasing data:
+
+```bash
+bun run db:demo-accounts
+```
+
 ## Pages & routes
 
 **Public**
@@ -95,6 +102,7 @@ bun run lint       # eslint
 bun run db:push    # push prisma schema
 bun run db:generate# regenerate prisma client
 bun prisma/seed.ts --yes # reseed demo content
+bun run db:demo-accounts # upsert the three demo Better Auth accounts without erasing data
 ```
 
 ## Data disclaimer

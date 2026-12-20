@@ -168,6 +168,7 @@ Required behavior:
 - Local dev may use seeded email/password demo accounts while Google OAuth is unavailable.
 - Existing user passwords remain valid through bcrypt-compatible Better Auth hash/verify.
 - Credential accounts live in the `Account` table; public sign-up, admin user creation and seed users write that row.
+- `bun run db:demo-accounts` non-destructively upserts the three visible `/login` demo users and their credential `Account` rows when the database is missing them or has stale credentials.
 - Suspended accounts cannot create a Better Auth session.
 
 ## Google sign-in

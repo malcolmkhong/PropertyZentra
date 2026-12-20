@@ -1,9 +1,18 @@
-/** Shared seed helpers: Prisma client, deterministic RNG, image lookups and date offsets. */
+/**
+ * [INPUT]: depends on Prisma Client, @prisma/adapter-pg, DATABASE_URL, the deterministic RNG, image asset map and date helpers
+ * [OUTPUT]: exports the shared Prisma client db plus deterministic RNG, image lookups and date offsets for seed modules
+ * [POS]: foundation of prisma/seed/*; connects through the Postgres driver adapter required by the client-engine Prisma schema
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import images from "../../docs/images/image-assets.json";
 import { malaysiaIsoDate } from "../../src/lib/core/format";
 
-export const db = new PrismaClient();
+const connectionString = (process.env.DATABASE_URL ?? "").trim();
+if (!connectionString) throw new Error("DATABASE_URL is required to seed the database");
+
+export const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 // deterministic RNG so repeated seeds stay stable
 function mulberry32(a: number) {
