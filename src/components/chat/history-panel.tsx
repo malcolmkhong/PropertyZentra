@@ -23,9 +23,9 @@ export function HistoryPanel({ sessions, activeId, onOpen, language, t }: {
   t: ChatStrings;
 }) {
   return (
-    <>
+    <div className="flex max-h-[min(26rem,calc(100%-14rem))] min-h-0 shrink flex-col overflow-y-auto border-b bg-background/70 scrollbar-thin">
       <ContextPanel sessionId={activeId} language={language} />
-      <nav aria-label={t.history} className="flex max-h-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-b bg-background/70 p-2 scrollbar-thin">
+      <nav aria-label={t.history} className="flex shrink-0 flex-col gap-0.5 p-2">
         {sessions.length === 0 && <p className="px-2 py-2 text-xs text-muted-foreground">{t.noHistory}</p>}
         {sessions.map((session) => (
           <button
@@ -47,6 +47,6 @@ export function HistoryPanel({ sessions, activeId, onOpen, language, t }: {
           </button>
         ))}
       </nav>
-    </>
+    </div>
   );
 }

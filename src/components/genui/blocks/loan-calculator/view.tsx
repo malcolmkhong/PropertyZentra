@@ -9,14 +9,15 @@ import Link from "next/link";
 import LoanCalculator from "@/components/finance/loan-calculator";
 import { LOAN_CALCULATOR_TEXT } from "@/components/finance/loan-calculator-text";
 import type { BlockViewProps } from "@/lib/genui/types";
+import { cn } from "@/lib/core/utils";
 import { startValues, type LoanCalculatorProps, type LoanCalculatorState } from "./spec";
 
 export function View({ block, props, lang }: BlockViewProps<LoanCalculatorProps, LoanCalculatorState>) {
   const start = startValues(props);
   return (
-    <section aria-label={props.title ?? LOAN_CALCULATOR_TEXT[lang].monthly} className="flex w-full min-w-0 flex-col gap-2">
+    <section aria-label={props.title ?? LOAN_CALCULATOR_TEXT[lang].monthly} className={cn("flex w-full min-w-0 flex-col gap-2", !props.title && !props.subject && "max-sm:pt-10")}>
       {(props.title || props.subject) && (
-        <p className="text-xs text-muted-foreground">
+        <p className="pr-9 text-xs text-muted-foreground max-sm:pr-12">
           {props.title ? <span className="font-medium text-foreground">{props.title}</span> : null}
           {props.title && props.subject ? " · " : ""}
           {props.subject && (props.href ? (

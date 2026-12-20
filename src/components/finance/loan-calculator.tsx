@@ -49,7 +49,7 @@ const LAYOUT = {
     monthlyValue: "mt-1.5 font-serif text-3xl font-semibold tabular-nums text-bronze-dark",
     donutBox: "rounded-lg border p-4",
     schedule: "mt-6",
-    scheduleScroll: "max-h-96 overflow-y-auto rounded-lg border",
+    scheduleScroll: "max-h-96 overflow-auto rounded-lg border",
     donutHeight: 240,
   },
   compact: {
@@ -217,7 +217,7 @@ export default function LoanCalculator({
         <p className="mb-3 text-sm font-medium">{text.schedule}</p>
         <Collapsible open={showAll} onOpenChange={setShowAll}>
           <div className={layout.scheduleScroll}>
-            <Table>
+            <Table wrapperClassName="overflow-visible">
               <TableHeader className="sticky top-0 z-10 bg-muted">
                 <TableRow className="hover:bg-muted">
                   <TableHead>{text.year}</TableHead>

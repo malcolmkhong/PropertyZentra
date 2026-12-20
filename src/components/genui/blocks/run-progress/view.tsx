@@ -101,7 +101,7 @@ export function View({ props, lang, expanded, readOnly, onAction }: BlockViewPro
 
   return (
     <section aria-label={`${text[props.kind]} ${props.name}`} aria-busy={running} className="@container flex w-full min-w-0 flex-col gap-2 rounded-lg border p-3">
-      <header className="flex min-w-0 items-start gap-2 pr-8">
+      <header className="flex min-w-0 items-start gap-2 pr-8 max-sm:pr-12">
         <KindIcon className="mt-0.5 size-4 shrink-0 text-bronze-dark" aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col">
           <p className="truncate text-xs font-medium">

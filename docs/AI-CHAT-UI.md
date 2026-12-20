@@ -31,7 +31,7 @@ progress reaches the screen.
 | `use-chat-session.ts` | Open session of this assistant, loading, New chat, usage totals, card statuses, watching for results that arrive later (while a block is loading / running: `?blocksSince` every 4 s for 5 min, then 10 s / 60 s). |
 | `assistant-api.ts` | Typed client: capabilities, sessions, card actions, reply feedback. |
 | `dock-context.ts`, `dock-styles.ts`, `dock-format.ts` | Shared dock state, class names, relative time / clock formats (credits / tokens / USD formatters are in `src/lib/core/format.ts`). |
-| `use-dock-geometry.ts`, `dock-store.ts`, `chat-types.ts` | Desktop drag / resize (kept on screen); persisted open state / language / geometry, and `openChat(sessionId)` — opens the dock on a chat without a page load (Approval Center "Open chat"; a page loaded with `?aiChat=<sessionId>` does the same and tidies the URL); resize handles sit outside the clipped window so the whole rounded corner resizes; shapes of the API (assistant contract types come from `src/lib/ai/assistants/types.ts`). |
+| `use-dock-geometry.ts`, `dock-store.ts`, `chat-types.ts` | Desktop drag / resize (kept on screen); persisted open state / language / geometry, and `openChat(sessionId)` — opens the dock on a chat without a page load (Approval Center "Open chat"; a page loaded with `?aiChat=<sessionId>` does the same and tidies the URL); resize handles sit outside the clipped window so the whole rounded corner resizes; saved geometry is the preference while viewport clamping stays local, and resizing from a north/west edge keeps the opposite edge fixed; shapes of the API (assistant contract types come from `src/lib/ai/assistants/types.ts`). |
 
 **Fixed bottom bars:** a page component with a fixed bottom bar registers it with
 `useDockBottomOffset()` (`src/hooks/use-dock-bottom-offset.ts`): while mounted, the bar's live
@@ -169,3 +169,8 @@ height is written to `--dock-bottom-offset` on `<html>` and the launcher moves u
   "Confirmed by you", an admin's decision "Approved by …".
 - **Touch targets**: header buttons, the usage chip, the model selector, reply actions and card buttons are 44 px on
   a phone.
+- **Layout guards**: the thought-process grid places its body in the flexible second column; the
+  history/context panel scrolls inside a capped region so the composer stays visible; Expand
+  controls reserve top-right space in block headers; the model list and GenUI tables scroll inside
+  bounded frames; PropertyCard badge and action rows never overlap. `tests/e2e/dock-ui.spec.ts`
+  protects these contracts in Chromium.

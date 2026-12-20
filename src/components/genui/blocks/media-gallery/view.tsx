@@ -6,6 +6,7 @@
  * Expand: every photo in a 3-column grid. An old reply (legacy block) keeps exactly its old strip.
  */
 import { fillText } from "@/lib/chat/chat-i18n";
+import { cn } from "@/lib/core/utils";
 import type { BlockSkeletonProps, BlockViewProps } from "@/lib/genui/types";
 import { MEDIA_GALLERY_TEXT, type MediaGalleryProps } from "./spec";
 
@@ -43,7 +44,7 @@ export function View({ block, props, lang, expanded }: BlockViewProps<MediaGalle
   return (
     <section
       aria-label={props.title ?? fillText(text.photos, { n: props.images.length })}
-      className="@container flex w-full min-w-0 snap-x gap-2 overflow-x-auto pb-1 @[420px]:flex-wrap @[420px]:overflow-visible @[420px]:pb-0"
+      className={cn("@container flex w-full min-w-0 snap-x gap-2 overflow-x-auto pb-1 max-sm:pt-10 @[420px]:flex-wrap @[420px]:overflow-visible @[420px]:pb-0")}
     >
       {shown.map((image, index) => (
         <a

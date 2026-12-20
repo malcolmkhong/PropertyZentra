@@ -96,6 +96,7 @@ not misrepresent a lower layer as proof of a higher one.
 | User-flow | `tests/flows/` · `bun run test:flow` | Real local Next server, real Better Auth sessions, real DB; rendered UI interactions where a UI entry point exists, or real route calls for API-only flows | User action reaches expected visible result, response, DB state, or error through the real app path | Long-term production operations or post-deploy behavior |
 | Integration | `tests/integration/` · `bun run test:integration` | Real local Next server or real services, real DB/storage; external transport may be mocked only when explicitly documented | Critical non-UI paths: cron authentication, job transitions, encrypted storage, media delivery, provider runtime wiring, deployment health/auth endpoints | UI interactions unless explicitly rendered |
 | Component / contract | `tests/calendar/`, `tests/genui/`, `tests/map/`, `tests/phase0/`, `tests/refactor/` · `bun run test:components` | Rendered components in happy-dom/server markup, pure protocol/contract checks, map cache/DB integration cases | Critical user-visible rendering, AI protocol/security contracts, pure calculations and map domain behavior | Full feature correctness across the real app path |
+| Browser E2E | `tests/e2e/` · `bun run test:e2e` | Real local Next server, real Better Auth session, real DB fixture rows, Playwright Chromium | Visual layout, overlap, overflow, scrolling, resize geometry and viewport containment in a real browser | Production network/cross-browser matrix or long-term operations |
 | Static checks | `bun run lint`, `bunx tsc --noEmit`, production build validation | Real repository toolchain | Syntax, types, buildability, dependency and deployment compatibility | Runtime behavior |
 
 **Flow suite note:** `tests/flows/` contains both rendered UI flows and API-entry flows. API-entry
@@ -133,6 +134,16 @@ feature changes UI behavior, require a rendered UI flow, not only API calls.
   `tests/map`, `tests/phase0`, `tests/refactor`.
 - Some map tests touch the local database; they require local DB env.
 - These are retained component/contract/domain tests, not the primary feature pass gate.
+
+### `bun run test:e2e`
+- Runs Playwright browser checks under `tests/e2e/` against a real local Next dev server started
+  by `playwright.config.ts` on `E2E_PORT` (default 3187).
+- Requires local database/runtime env, the three demo accounts (`bun run db:demo-accounts`), and
+  Chromium (`bunx playwright install chromium`).
+- Tests seed unique chat fixtures, sign in through Better Auth, and clean up their sessions and
+  settings. Missing prerequisites fail loudly; tests never skip.
+- Proves browser layout/responsive behaviour; does not replace the flow, integration or component
+  suites and is not run in GitHub CI.
 
 ### Static and CI checks
 `bun run lint`, `bunx tsc --noEmit`, and

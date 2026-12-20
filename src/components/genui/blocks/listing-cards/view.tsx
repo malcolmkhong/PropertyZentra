@@ -111,7 +111,7 @@ export function View({ block, props, state, lang, role, expanded, readOnly, onAc
 
   return (
     <section aria-label={props.title ?? listingCountText(props, lang)} className="@container flex w-full min-w-0 flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="pr-9 text-xs text-muted-foreground max-sm:pr-12">
         {props.title ? `${props.title} · ` : ""}{listingCountText(props, lang)}
       </p>
       <ListingToolbar props={props} lang={lang} role={role} readOnly={readOnly} state={state} onAction={onAction} />

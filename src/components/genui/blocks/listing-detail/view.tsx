@@ -117,8 +117,8 @@ export function View({ props, lang, role, expanded, readOnly, onAction }: BlockV
   const canBook = role === "USER" && !readOnly && (item.status ?? "ACTIVE") === "ACTIVE";
 
   return (
-    <section aria-label={props.title ?? item.title} className="@container flex w-full min-w-0 flex-col gap-3">
-      {props.title && <p className="text-xs font-medium">{props.title}</p>}
+    <section aria-label={props.title ?? item.title} className={cn("@container flex w-full min-w-0 flex-col gap-3", !props.title && "max-sm:pt-10")}>
+      {props.title && <p className="pr-9 text-xs font-medium max-sm:pr-12">{props.title}</p>}
       <div className="flex flex-col gap-3 @[420px]:flex-row @[420px]:items-start">
         <div className="flex w-full flex-col gap-2 @[420px]:w-[min(50%,320px)] @[420px]:shrink-0">
           <PropertyCard property={cardData(item)} />

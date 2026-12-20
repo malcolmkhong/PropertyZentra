@@ -11,7 +11,11 @@ import type { BlockSkeletonProps, BlockViewProps } from "@/lib/genui/types";
 import type { ActionCardProps } from "./spec";
 
 export function View({ props }: BlockViewProps<ActionCardProps>) {
-  return <ActionCards proposals={[props.proposal]} />;
+  return (
+    <div className="pr-9 max-sm:pr-12">
+      <ActionCards proposals={[props.proposal]} />
+    </div>
+  );
 }
 
 export function Skeleton(_: BlockSkeletonProps<ActionCardProps>) {

@@ -2,56 +2,109 @@
 
 /**
  * Position and size of the AI dock panel on desktop: first-open placement,
- * dragging by the header and resizing from any edge or corner. The geometry
- * is persisted by the dock store.
+ * dragging by the header and resizing from any edge or corner. The saved
+ * geometry is the user's preference; viewport clamping is derived from the
+ * live viewport, so a temporarily smaller window does not shrink the dock.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useDockStore, DOCK_MIN_W, DOCK_MIN_H, type DockGeometry } from "@/components/chat/dock-store";
 
 type ResizeDirection = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
+const VIEWPORT_MARGIN = 8;
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+function subscribeViewport(callback: () => void) {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+}
+
+function viewportSnapshot(): string {
+  return `${window.innerWidth}x${window.innerHeight}`;
+}
+
+function clampToViewport(requested: DockGeometry, viewportWidth: number, viewportHeight: number): DockGeometry {
+  const maxWidth = Math.max(1, viewportWidth - VIEWPORT_MARGIN * 2);
+  const maxHeight = Math.max(1, viewportHeight - VIEWPORT_MARGIN * 2);
+  const minWidth = Math.min(DOCK_MIN_W, maxWidth);
+  const minHeight = Math.min(DOCK_MIN_H, maxHeight);
+  const w = clamp(requested.w, minWidth, maxWidth);
+  const h = clamp(requested.h, minHeight, maxHeight);
+  const x = clamp(requested.x, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewportWidth - w - VIEWPORT_MARGIN));
+  const y = clamp(requested.y, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewportHeight - h - VIEWPORT_MARGIN));
+  return { x, y, w, h };
+}
+
+function defaultGeometry(viewportWidth: number, viewportHeight: number): DockGeometry {
+  const w = Math.min(420, viewportWidth - 32);
+  const h = Math.min(580, viewportHeight - 140);
+  return clampToViewport({
+    x: Math.max(16, viewportWidth - w - 20),
+    y: Math.max(16, viewportHeight - h - 90),
+    w,
+    h,
+  }, viewportWidth, viewportHeight);
+}
+
+function clampResize(start: DockGeometry, direction: ResizeDirection, deltaX: number, deltaY: number, viewportWidth: number, viewportHeight: number): DockGeometry {
+  const minWidth = Math.min(DOCK_MIN_W, Math.max(1, viewportWidth - VIEWPORT_MARGIN * 2));
+  const minHeight = Math.min(DOCK_MIN_H, Math.max(1, viewportHeight - VIEWPORT_MARGIN * 2));
+  const left = start.x;
+  const top = start.y;
+  const right = start.x + start.w;
+  const bottom = start.y + start.h;
+  let nextLeft = left;
+  let nextTop = top;
+  let nextRight = right;
+  let nextBottom = bottom;
+  if (direction.includes("e")) nextRight = clamp(right + deltaX, left + minWidth, viewportWidth - VIEWPORT_MARGIN);
+  if (direction.includes("w")) nextLeft = clamp(left + deltaX, VIEWPORT_MARGIN, right - minWidth);
+  if (direction.includes("s")) nextBottom = clamp(bottom + deltaY, top + minHeight, viewportHeight - VIEWPORT_MARGIN);
+  if (direction.includes("n")) nextTop = clamp(top + deltaY, VIEWPORT_MARGIN, bottom - minHeight);
+  return { x: nextLeft, y: nextTop, w: nextRight - nextLeft, h: nextBottom - nextTop };
+}
+
 export function useDockGeometry(open: boolean) {
-  const { geometry, setGeometry } = useDockStore();
-  const [isDesktop, setIsDesktop] = useState(false);
+  const { geometry: savedGeometry, setGeometry } = useDockStore();
+  const viewportKey = useSyncExternalStore(subscribeViewport, viewportSnapshot, () => "1280x900");
+  const [viewportWidth, viewportHeight] = viewportKey.split("x").map(Number);
+  const isDesktop = viewportWidth >= 640;
+
+  const [liveGeometry, setLiveGeometryState] = useState<DockGeometry | null>(null);
+  const liveGeometryRef = useRef<DockGeometry | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; startGeometry: DockGeometry } | null>(null);
-  const resizeRef = useRef<{ direction: string; startX: number; startY: number; startGeometry: DockGeometry } | null>(null);
+  const resizeRef = useRef<{ direction: ResizeDirection; startX: number; startY: number; startGeometry: DockGeometry } | null>(null);
 
-  useEffect(() => {
-    const update = () => setIsDesktop(window.innerWidth >= 640);
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+  const setLiveGeometry = useCallback((next: DockGeometry) => {
+    liveGeometryRef.current = next;
+    setLiveGeometryState(next);
   }, []);
 
-  /**
-   * Keep the panel fully on screen: the minimum size gives way to a smaller window, and the
-   * header (drag handle) always stays reachable.
-   */
-  const clampToViewport = useCallback((requested: DockGeometry): DockGeometry => {
-    const w = Math.min(Math.max(DOCK_MIN_W, requested.w), window.innerWidth - 16);
-    const h = Math.min(Math.max(DOCK_MIN_H, requested.h), window.innerHeight - 16);
-    const x = Math.max(8, Math.min(requested.x, window.innerWidth - w - 8));
-    const y = Math.max(8, Math.min(requested.y, window.innerHeight - h - 8));
-    return { x, y, w, h };
-  }, []);
+  const geometry = useMemo(() => {
+    if (liveGeometry) return liveGeometry;
+    const width = viewportWidth > 0 ? viewportWidth : 1280;
+    const height = viewportHeight > 0 ? viewportHeight : 900;
+    return savedGeometry.x === 0 && savedGeometry.y === 0
+      ? defaultGeometry(width, height)
+      : clampToViewport(savedGeometry, width, height);
+  }, [liveGeometry, savedGeometry, viewportWidth, viewportHeight]);
 
-  // default geometry on first open; afterwards pull the panel back when the window shrinks (F16)
+  // Persist the first-open default once the dock opens on desktop.
   useEffect(() => {
     if (!open || !isDesktop) return;
-    if (geometry.x === 0 && geometry.y === 0) {
-      const w = Math.min(420, window.innerWidth - 32);
-      const h = Math.min(580, window.innerHeight - 140);
-      setGeometry({ x: Math.max(16, window.innerWidth - w - 20), y: Math.max(16, window.innerHeight - h - 90), w, h });
-      return;
+    if (savedGeometry.x === 0 && savedGeometry.y === 0) {
+      setGeometry(defaultGeometry(window.innerWidth, window.innerHeight));
     }
-    const keepOnScreen = () => {
-      const clamped = clampToViewport(geometry);
-      if (clamped.x !== geometry.x || clamped.y !== geometry.y || clamped.w !== geometry.w || clamped.h !== geometry.h) setGeometry(clamped);
-    };
-    keepOnScreen();
-    window.addEventListener("resize", keepOnScreen);
-    return () => window.removeEventListener("resize", keepOnScreen);
-  }, [open, isDesktop, geometry, setGeometry, clampToViewport]);
+  }, [open, isDesktop, savedGeometry, setGeometry]);
+
+  const commitLiveGeometry = useCallback(() => {
+    const next = liveGeometryRef.current;
+    if (!next) return;
+    liveGeometryRef.current = null;
+    setLiveGeometryState(null);
+    setGeometry(next);
+  }, [setGeometry]);
 
   // --- drag by the header ---
   function onHeaderPointerDown(event: React.PointerEvent) {
@@ -67,17 +120,28 @@ export function useDockGeometry(open: boolean) {
     if (!dragRef.current) return;
     const deltaX = event.clientX - dragRef.current.startX;
     const deltaY = event.clientY - dragRef.current.startY;
-    setGeometry(clampToViewport({ ...dragRef.current.startGeometry, x: dragRef.current.startGeometry.x + deltaX, y: dragRef.current.startGeometry.y + deltaY }));
+    setLiveGeometry(clampToViewport({
+      ...dragRef.current.startGeometry,
+      x: dragRef.current.startGeometry.x + deltaX,
+      y: dragRef.current.startGeometry.y + deltaY,
+    }, window.innerWidth, window.innerHeight));
   }
   function onHeaderPointerUp() {
+    if (!dragRef.current) return;
     dragRef.current = null;
+    commitLiveGeometry();
   }
 
   // --- resize from an edge or corner ---
   function onResizePointerDown(direction: ResizeDirection) {
     return (event: React.PointerEvent) => {
       event.stopPropagation();
-      resizeRef.current = { direction, startX: event.clientX, startY: event.clientY, startGeometry: geometry };
+      resizeRef.current = {
+        direction,
+        startX: event.clientX,
+        startY: event.clientY,
+        startGeometry: clampToViewport(geometry, window.innerWidth, window.innerHeight),
+      };
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     };
   }
@@ -86,15 +150,12 @@ export function useDockGeometry(open: boolean) {
     if (!resize) return;
     const deltaX = event.clientX - resize.startX;
     const deltaY = event.clientY - resize.startY;
-    let { x, y, w, h } = resize.startGeometry;
-    if (resize.direction.includes("e")) w = resize.startGeometry.w + deltaX;
-    if (resize.direction.includes("s")) h = resize.startGeometry.h + deltaY;
-    if (resize.direction.includes("w")) { w = resize.startGeometry.w - deltaX; x = resize.startGeometry.x + deltaX; }
-    if (resize.direction.includes("n")) { h = resize.startGeometry.h - deltaY; y = resize.startGeometry.y + deltaY; }
-    setGeometry(clampToViewport({ x, y, w, h }));
+    setLiveGeometry(clampResize(resize.startGeometry, resize.direction, deltaX, deltaY, window.innerWidth, window.innerHeight));
   }
   function onResizePointerUp() {
+    if (!resizeRef.current) return;
     resizeRef.current = null;
+    commitLiveGeometry();
   }
 
   return {
@@ -110,6 +171,7 @@ export function useDockGeometry(open: boolean) {
       onPointerDown: onResizePointerDown(direction),
       onPointerMove: onResizePointerMove,
       onPointerUp: onResizePointerUp,
+      onPointerCancel: onResizePointerUp,
     }),
   };
 }

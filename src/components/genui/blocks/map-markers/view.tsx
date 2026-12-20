@@ -57,7 +57,7 @@ export function View({ props, lang, expanded }: BlockViewProps<MapMarkersProps>)
 
   return (
     <section aria-label={props.title ?? fillText(text.places, { n: props.markers.length })} className="@container flex w-full min-w-0 flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="pr-9 text-xs text-muted-foreground max-sm:pr-12">
         {props.title ? `${props.title} · ` : ""}{fillText(text.places, { n: props.markers.length })}
         {props.unplaced ? ` · ${fillText(text.unplaced, { n: props.unplaced })}` : ""}
       </p>

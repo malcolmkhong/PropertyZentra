@@ -76,7 +76,7 @@ export function ModelPicker({
       }
     >
       <Command className="bg-transparent" defaultValue={value}>
-        <CommandList className="max-h-none">
+        <CommandList className="max-h-[min(55dvh,20rem)]">
           <CommandGroup>
             <ModelItem
               value={AUTO_MODEL}
@@ -100,11 +100,11 @@ export function ModelPicker({
               />
             ))}
           </CommandGroup>
-          <CommandSeparator />
-          <p className="px-3 py-2 text-[11px] text-muted-foreground">
-            {free ? t.freeForYou : t.pricesFooter}
-          </p>
         </CommandList>
+        <CommandSeparator />
+        <p className="shrink-0 px-3 py-2 text-[11px] text-muted-foreground">
+          {free ? t.freeForYou : t.pricesFooter}
+        </p>
       </Command>
     </DockPopover>
   );

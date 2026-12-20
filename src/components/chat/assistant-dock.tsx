@@ -291,6 +291,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
               <div
                 key={edge}
                 {...resizeHandlers(edge)}
+                data-resize-direction={edge}
                 className={cn(
                   "absolute bg-transparent",
                   edge === "n" && "inset-x-4 -top-1 h-2.5 cursor-ns-resize",

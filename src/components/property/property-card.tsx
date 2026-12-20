@@ -126,7 +126,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground">No image</div>
         )}
-        <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
+        <div data-slot="property-card-badges" className="absolute left-2.5 top-2.5 flex max-w-[calc(100%-5.875rem)] flex-wrap gap-1.5 [@media(pointer:coarse)]:max-w-[calc(100%-7.25rem)]">
           <Badge className={cn(isRent ? "bg-charcoal text-white" : "bg-bronze text-white hover:bg-bronze")}>
             {isRent ? "For Rent" : "For Sale"}
           </Badge>
@@ -172,7 +172,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
         </div>
       </div>
       </Link>
-      <div className="absolute right-2.5 top-2.5 z-10 flex gap-1.5">
+      <div data-slot="property-card-actions" className="absolute right-2.5 top-2.5 z-10 flex gap-1.5">
         <button
           type="button"
           onClick={toggleSave}
