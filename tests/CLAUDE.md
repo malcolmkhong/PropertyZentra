@@ -2,9 +2,10 @@
 
 > L2 | Parent: ../.claude/CLAUDE.md
 
-Local verification only. No browser, Playwright, screenshots, production secrets, or silent skips.
+Local verification and browser layout checks only. No production secrets or silent skips.
 
 - `flows/`: user-flow verification through the real local app, auth, routes, services and database. Rendered UI interactions are required where a UI entry point exists; API-entry route calls cover API-only flows. Run with `bun run test:flow`.
+- `e2e/`: Playwright browser checks against a real local Next server, real Better Auth session and seeded database fixtures. Covers visual layout, overlay overlap, scrolling, resize geometry and viewport containment. Run with `bun run test:e2e`.
 - `integration/`: critical non-UI paths against real services, database and storage; external boundaries may be mocked only when documented, and that evidence is partial. Run with `bun run test:integration`.
 - `support/`: shared runner, one real local server, real auth/session helpers and deterministic fixtures. Test files never start their own server and never depend on a fixed or externally started port.
 - `setup/`: DOM environment setup for component tests.

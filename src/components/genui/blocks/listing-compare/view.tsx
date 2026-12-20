@@ -58,7 +58,7 @@ export function View({ props, lang, expanded }: BlockViewProps<ListingComparePro
 
   return (
     <section aria-label={props.title ?? fillText(text.comparing, { n: items.length })} className="flex w-full min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 pr-9 text-xs max-sm:pr-12">
         <p className="text-muted-foreground">
           {props.title ? `${props.title} · ` : ""}{fillText(text.comparing, { n: items.length })}
         </p>

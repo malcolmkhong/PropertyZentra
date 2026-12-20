@@ -6,14 +6,15 @@
  * records the download itself). Narrow: the button goes under the name; 44 px on touch screens.
  */
 import { Download, FileText, ShieldCheck } from "lucide-react";
+import { cn } from "@/lib/core/utils";
 import type { BlockViewProps } from "@/lib/genui/types";
 import { FILE_DOWNLOAD_TEXT, fileFacts, type FileDownloadProps } from "./spec";
 
 export function View({ props, lang }: BlockViewProps<FileDownloadProps>) {
   const text = FILE_DOWNLOAD_TEXT[lang];
   return (
-    <section aria-label={props.title ?? text.download} className="@container flex w-full min-w-0 flex-col gap-2">
-      {props.title && <p className="text-xs font-medium">{props.title}</p>}
+    <section aria-label={props.title ?? text.download} className={cn("@container flex w-full min-w-0 flex-col gap-2", !props.title && "max-sm:pt-10")}>
+      {props.title && <p className="pr-9 text-xs font-medium max-sm:pr-12">{props.title}</p>}
       {props.files.map((file) => (
         <div key={file.href} className="flex flex-col gap-2 rounded-lg border bg-card p-3 @[420px]:flex-row @[420px]:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">

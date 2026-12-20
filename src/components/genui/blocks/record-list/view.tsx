@@ -80,7 +80,7 @@ export function View({ props, state, lang, role, expanded, readOnly, onAction }:
 
   return (
     <section aria-label={props.title ?? recordCountText(props, lang)} className="@container flex w-full min-w-0 flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="pr-9 text-xs text-muted-foreground max-sm:pr-12">
         {props.title ? `${props.title} · ` : ""}{recordCountText(props, lang)}
       </p>
       <ul className="flex flex-col divide-y rounded-lg border">

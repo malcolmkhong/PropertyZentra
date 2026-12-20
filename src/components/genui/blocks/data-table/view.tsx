@@ -12,6 +12,7 @@ import { AnimatedNumber } from "@/components/chat/animated-number";
 import { ScrollHint } from "@/components/chat/scroll-hint";
 import { fillText } from "@/lib/chat/chat-i18n";
 import { enumCodeLabel } from "@/lib/core/format";
+import { cn } from "@/lib/core/utils";
 import type { BlockSkeletonProps, BlockViewProps } from "@/lib/genui/types";
 import { DATA_TABLE_TEXT, rowCountText, type DataTableProps, type DataTableState } from "./spec";
 
@@ -98,8 +99,8 @@ export function View({ block, props, lang, expanded, readOnly }: BlockViewProps<
     setSort((current) => (current?.column !== column ? { column, descending: false } : current.descending ? undefined : { column, descending: true }));
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1">
-      {props.title && <p className="text-xs font-medium">{props.title}</p>}
+    <div className={cn("flex w-full min-w-0 flex-col gap-1", !props.title && "max-sm:pt-10")}>
+      {props.title && <p className="pr-9 text-xs font-medium max-sm:pr-12">{props.title}</p>}
       <TableFrame>
         <thead>
           <tr className="border-b bg-muted/50">

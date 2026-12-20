@@ -116,8 +116,8 @@ export default function AreaTable({
 
   return (
     <div>
-      <div className={cn("max-h-96 overflow-y-auto rounded-lg border", scrollClassName)} data-testid="area-table-scroll">
-        <Table>
+      <div className={cn("max-h-96 overflow-auto rounded-lg border", scrollClassName)} data-testid="area-table-scroll">
+        <Table wrapperClassName="overflow-visible">
           <TableHeader className="sticky top-0 z-10 bg-muted">
             <TableRow className="hover:bg-muted">
               <TableHead className="w-[30%]">{label("area")}</TableHead>

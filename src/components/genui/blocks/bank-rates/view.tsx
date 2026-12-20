@@ -200,7 +200,7 @@ export function View({ block, props, state, lang, expanded, onAction }: BlockVie
 
   return (
     <section aria-label={props.title ?? productCountText(props, lang)} className="@container flex w-full min-w-0 flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
+      <p className="pr-9 text-xs text-muted-foreground max-sm:pr-12">
         {props.title ? `${props.title} · ` : ""}{productCountText(props, lang)}{filters ? ` · ${filters}` : ""}
       </p>
       {tabs.length > 1 && (

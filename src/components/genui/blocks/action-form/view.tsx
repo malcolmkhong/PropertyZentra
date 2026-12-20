@@ -20,11 +20,15 @@ export function View({ props, state, lang, readOnly, onAction }: BlockViewProps<
 
   // the card's live status; a cancelled / expired card brings the form back
   if (state?.submitted && !proposalClosed(prepared)) {
-    return <ProposalNote approvalId={state.submitted} lang={lang} label={title} className="rounded-lg border border-dashed px-3 py-2 text-xs" />;
+    return <ProposalNote approvalId={state.submitted} lang={lang} label={title} className="rounded-lg border border-dashed px-3 py-2 pr-9 text-xs max-sm:pr-12" />;
   }
 
   // on success the server saves { submitted: approvalId } in the block state: the form turns into the card's status line
-  return <ToolForm tool={props.tool} initial={props.values} lang={lang} readOnly={readOnly} title={title} onSubmit={(args) => onAction(props.tool, args)} />;
+  return (
+    <div className="pr-9 max-sm:pr-12">
+      <ToolForm tool={props.tool} initial={props.values} lang={lang} readOnly={readOnly} title={title} onSubmit={(args) => onAction(props.tool, args)} />
+    </div>
+  );
 }
 
 export function Skeleton(_: BlockSkeletonProps<ActionFormProps>) {

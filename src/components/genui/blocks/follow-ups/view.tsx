@@ -21,7 +21,7 @@ export function View({ props, lang, readOnly, onAction }: BlockViewProps<FollowU
     }
   };
   return (
-    <div role="group" aria-label={FOLLOW_UPS_TEXT.heading[lang]} className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label={FOLLOW_UPS_TEXT.heading[lang]} className="flex flex-wrap gap-1.5 pr-9 max-sm:pr-12">
       {props.chips.map((text) => (
         <PromptSuggestion
           key={text}
