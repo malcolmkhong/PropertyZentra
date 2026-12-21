@@ -122,7 +122,7 @@ export function DatasetGovernanceDashboard() {
     <div className="grid gap-4">
       <div>
         <h1 className="text-xl font-semibold">Dataset Governance</h1>
-        <p className="text-sm text-muted-foreground">Evaluation snapshots use aggregate cohorts only. Cohorts below 20 are suppressed.</p>
+        <p className="text-sm text-muted-foreground">Evaluation snapshots use aggregate cohorts only. Exports include only accounts with active MODEL_TRAINING consent, and cohorts below 20 are suppressed.</p>
       </div>
 
       {error && <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}

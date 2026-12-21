@@ -7,9 +7,11 @@
 import { db } from "@/lib/core/db";
 import { DEFAULT_MATRIX, MATRIX_SETTING_KEY } from "@/lib/ai/permission-catalog";
 import { AI_LIMIT_SETTINGS } from "@/features/ai-limits";
+import { DATA_RETENTION_SETTINGS } from "@/features/data-retention";
 
 export const FEATURE_SETTING_KEYS = [
   ...AI_LIMIT_SETTINGS.map((setting) => ({ ...setting, group: "ai-limits" })),
+  ...DATA_RETENTION_SETTINGS.map((setting) => ({ ...setting, group: "retention" })),
   { key: "creditsEnabled", value: "true", group: "credits", label: "Credit system enabled" },
   { key: "creditsWelcomeGrantSen", value: "500", group: "credits", label: "Welcome grant (sen)" },
   { key: "creditsUsdToMyrRate", value: "4.70", group: "credits", label: "USD→MYR rate (AI credit price floor)" },

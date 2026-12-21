@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on GET /api/admin/data/access-audit and its row contract
+ * [INPUT]: depends on GET /api/admin/data/access-audit (JSON and CSV) and its row contract
  * [OUTPUT]: exports the AccessAuditDashboard component for /admin/data/access-audit
- * [POS]: admin-only audit reader; displays actor, target, reason and time without exposing secrets
+ * [POS]: admin-only audit reader; filters actor, action, date range and source, and downloads server-side CSV
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 "use client";
@@ -51,17 +51,29 @@ type AuditPayload = {
 export function AccessAuditDashboard() {
   const [actorId, setActorId] = useState("");
   const [action, setAction] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [scope, setScope] = useState("");
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const queryParams = useCallback(() => {
+    const params = new URLSearchParams();
+    if (actorId.trim()) params.set("actorId", actorId.trim());
+    if (action.trim()) params.set("action", action.trim());
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (scope) params.set("scope", scope);
+    return params;
+  }, [actorId, action, from, to, scope]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (actorId.trim()) params.set("actorId", actorId.trim());
-      if (action.trim()) params.set("action", action.trim());
+      const params = queryParams();
       const payload = await apiJson<AuditPayload>(`/api/admin/data/access-audit?${params.toString()}`);
       setRows(payload.rows ?? []);
       setWarnings(payload.warnings ?? []);
@@ -71,28 +83,30 @@ export function AccessAuditDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [actorId, action]);
+  }, [queryParams]);
 
   useEffect(() => { void load(); }, [load]);
 
-  function exportCsv() {
-    const header = ["createdAt", "source", "action", "actorId", "scopeType", "scopeId", "namespace", "key", "reason", "detail"];
-    const quote = (value: string | null) => `"${(value ?? "").replaceAll('"', '""')}"`;
-    const lines = [header.join(",")];
-    for (const row of rows) {
-      lines.push([
-        row.createdAt, row.source, row.action, row.actorId, row.scopeType,
-        row.scopeId, row.namespace, row.key, row.reason, row.detail,
-      ].map(quote).join(","));
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const params = queryParams();
+      params.set("format", "csv");
+      const response = await fetch(`/api/admin/data/access-audit?${params.toString()}`);
+      if (!response.ok) throw new Error(`Export failed (${response.status})`);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "propertyzentra-access-audit.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success("Audit export downloaded");
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not export access audit"));
+    } finally {
+      setExporting(false);
     }
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "propertyzentra-access-audit.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success("Audit export downloaded");
   }
 
   return (
@@ -109,8 +123,8 @@ export function AccessAuditDashboard() {
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Refresh
           </Button>
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={rows.length === 0}>
-            <Download className="h-4 w-4" />
+          <Button variant="outline" size="sm" onClick={() => void exportCsv()} disabled={exporting || rows.length === 0}>
+            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Export CSV
           </Button>
         </div>
@@ -119,11 +133,24 @@ export function AccessAuditDashboard() {
       <Card>
         <CardHeader>
           <CardTitle>Filters</CardTitle>
-          <CardDescription>Filter by actor id or action text. Leave both empty for recent events.</CardDescription>
+          <CardDescription>Filter by actor, action, Malaysia calendar date range or audit source.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Input value={actorId} onChange={(event) => setActorId(event.target.value)} placeholder="Actor id" aria-label="Actor id" />
           <Input value={action} onChange={(event) => setAction(event.target.value)} placeholder="Action contains" aria-label="Action" />
+          <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} aria-label="From date" />
+          <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} aria-label="To date" />
+          <select
+            className="h-9 rounded-md border bg-background px-3 text-sm"
+            value={scope}
+            onChange={(event) => setScope(event.target.value)}
+            aria-label="Audit source"
+          >
+            <option value="">All sources</option>
+            <option value="MEMORY">Memory</option>
+            <option value="KB">Knowledge base</option>
+            <option value="SYSTEM">System</option>
+          </select>
         </CardContent>
       </Card>
 
@@ -142,7 +169,7 @@ export function AccessAuditDashboard() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Recent audit events</CardTitle>
+          <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Audit events</CardTitle>
           <CardDescription>{rows.length} event(s)</CardDescription>
         </CardHeader>
         <CardContent>
@@ -161,7 +188,7 @@ export function AccessAuditDashboard() {
               <TableBody>
                 {rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-4 text-center text-muted-foreground">No audit events found.</TableCell>
+                    <TableCell colSpan={6} className="py-4 text-center text-muted-foreground">{loading ? "Loading audit events…" : "No audit events found."}</TableCell>
                   </TableRow>
                 ) : (
                   rows.map((row) => (

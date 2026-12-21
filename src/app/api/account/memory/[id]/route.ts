@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
 import { forgetMemory, undoMemory, updateMemory } from "@/features/memory";
-import { canAccessScope, memberMemoryScopes, normalizeScope } from "@/features/memory/permissions";
+import { canAccessScope, memberMemoryScopes, normalizeScope, type MemberMemoryCaller } from "@/features/memory/permissions";
 import { hasActiveConsent } from "@/features/consent";
 import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
 import type { MemoryCategory } from "@/features/memory";
@@ -34,10 +34,10 @@ function storedText(raw: unknown): string {
 }
 
 /** Resolve a memory id only through scopes this caller owns; returns null for any other row. */
-async function ownedMemory(id: string, caller: { id: string; role: "USER" | "AGENT" | "ADMIN"; agencyId?: string | null }) {
+async function ownedMemory(id: string, caller: MemberMemoryCaller) {
   const scopes = memberMemoryScopes(caller).map(normalizeScope).filter((scope) => canAccessScope(caller, scope));
   if (scopes.length === 0) return null;
-  const rows = (db as unknown as { aiMemory?: any }).aiMemory;
+  const rows = db.aiMemory;
   if (!rows) return null;
   for (const scope of scopes) {
     const row = await rows.findFirst({

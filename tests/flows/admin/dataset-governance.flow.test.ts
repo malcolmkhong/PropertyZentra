@@ -97,11 +97,13 @@ describe("dataset governance", () => {
     const body = await exported.json() as {
       export?: {
         schema?: string;
+        consentGate?: string;
         cohorts?: Array<{ role?: string; status?: string; count?: number }>;
         suppressedCohorts?: number;
       };
     };
     expect(body.export?.schema).toBe("propertyzentra.dataset-export.v1");
+    expect(body.export?.consentGate).toBe("MODEL_TRAINING");
     expect(Array.isArray(body.export?.cohorts)).toBe(true);
     expect(typeof body.export?.suppressedCohorts).toBe("number");
     for (const cohort of body.export?.cohorts ?? []) expect(cohort.count ?? 0).toBeGreaterThanOrEqual(20);

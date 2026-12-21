@@ -1,5 +1,6 @@
 # src/features/owner-analytics/
-> L2 | Parent: src/CLAUDE.md
+> L2 | Parent: .claude/CLAUDE.md
 
-Owner analytics feature. `types.ts` defines the dashboard payload contract and the selectable ranges, and stays free of imports so a client component can read it. `aggregate.ts` owns every read: it counts `User` and `Property` rows, sums `AiUsageLog` calls, tokens and cost, counts `AiMemory` facts and `AiMemoryEvent` writes, and counts `KbDocument`, `KbChunk` and `KbChange` rows. Each metric states the table behind it. A metric with no reliable source comes back `null` with a reason in `warnings` rather than a zero: memory reads and knowledge retrievals have no log table, cost sums cover only provider-priced calls, and token sums cover only the calls that recorded tokens. A table missing from the deployed database blanks its whole section instead of failing the request. `index.ts` is the single entry point for consumers.
+Owner analytics feature. `types.ts` defines the dashboard payload contract and selectable ranges without imports so client components can read it. `aggregate.ts` owns every read: it counts `User` and `Property` rows, aggregates `AiUsageLog` calls, tokens, cached tokens from `meta.cachedTokens`, provider-priced USD and configured-rate MYR estimates, provider/model breakdowns, daily and monthly Malaysia-time trends, and counts assistant `ChatMessage` replies, `AiMemory` facts and writes, memory `retrieved` events, and `KbDocument`/`KbChunk`/`KbChange` rows. Each metric names its table; unavailable metrics stay `null` with a reason in `warnings` instead of a fabricated zero. `index.ts` is the single entry point for consumers.
+
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

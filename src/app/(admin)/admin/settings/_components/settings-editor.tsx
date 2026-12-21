@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
+  Archive,
   Bot,
   Building2,
   ChevronDown,
@@ -116,6 +117,21 @@ const SECTION_DEFS: SectionDef[] = [
     icon: Coins,
     keys: [...PAYMENT_SETTING_KEYS],
     custom: "payments",
+    defaultOpen: false,
+  },
+  {
+    id: "retention",
+    title: "Data retention",
+    description: "Daily governance cleanup cutoffs for memory tombstones, audit, usage and consent rows",
+    icon: Archive,
+    keys: [
+      "retentionMemoryDeletedDays",
+      "retentionMemoryExpiredDays",
+      "retentionAuditDays",
+      "retentionUsageDays",
+      "retentionConsentDays",
+    ],
+    custom: null,
     defaultOpen: false,
   },
 ];

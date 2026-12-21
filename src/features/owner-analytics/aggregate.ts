@@ -5,6 +5,8 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
+import { DEFAULT_USD_TO_MYR } from "@/lib/ai/providers";
+import { malaysiaIsoDate } from "@/lib/core/format";
 import type { Prisma } from "@prisma/client";
 import type {
   AccountsSection,
@@ -12,18 +14,20 @@ import type {
   CountBucket,
   KnowledgeSection,
   MemorySection,
+  ModelUsage,
   OwnerAnalytics,
   PreviousWindow,
   ProviderUsage,
   RecentUsage,
   UsageSection,
+  UsageTrendPoint,
 } from "./types";
 
 /** Days in each selectable range. "all" has no bound, so it carries no comparison window. */
 const RANGE_DAYS: Record<Exclude<AnalyticsRangeKey, "all">, number> = { "7d": 7, "30d": 30, "90d": 90 };
 
 /** Memory events that record a write to a fact. Reads are recorded by the "admin_access" action only. */
-const MEMORY_WRITE_ACTIONS = ["committed", "proposed", "confirmed", "edited", "forgotten", "undone"];
+const MEMORY_WRITE_ACTIONS = ["committed", "proposed", "confirmed", "edited", "forgotten", "undone", "superseded"];
 
 type Store = {
   aiUsageLog?: any;
@@ -115,8 +119,8 @@ async function readAccounts(from: Date | null): Promise<AccountsSection> {
   };
 }
 
-/** AI usage ledger: calls, tokens, cost, and the providers behind them. */
-async function readUsage(from: Date | null, to: Date): Promise<UsageSection> {
+/** AI usage ledger: calls, tokens, cached tokens, cost, breakdowns and trend buckets. */
+async function readUsage(from: Date | null, to: Date, usdToMyr: number): Promise<UsageSection> {
   const usage = table("aiUsageLog");
   if (!usage) {
     return {
@@ -124,55 +128,132 @@ async function readUsage(from: Date | null, to: Date): Promise<UsageSection> {
       note: "The AI usage ledger is not available in this database.",
       requests: null, successful: null, errors: null, cancelled: null,
       promptTokens: null, completionTokens: null, totalTokens: null, rowsWithTokenData: null,
-      costUsd: null, pricedRequests: null, unpricedRequests: null, averageDurationMs: null,
-      byProvider: [], recent: [],
+      costUsd: null, costMyr: null, usdToMyr, pricedRequests: null, unpricedRequests: null,
+      averageDurationMs: null, messages: null, cachedTokens: null, rowsWithCachedTokenData: null,
+      byProvider: [], byModel: [], dailyTrend: [], monthlyTrend: [], recent: [],
     };
   }
 
   const where = from ? { createdAt: { gte: from, lte: to } } : { createdAt: { lte: to } };
+  const messageWhere = from
+    ? { role: "ASSISTANT", createdAt: { gte: from, lte: to } }
+    : { role: "ASSISTANT", createdAt: { lte: to } };
 
-  const [requests, successful, errors, cancelled, tokenRows, costRows, durationRows, providerRows, recentRows] = await Promise.all([
-    safeCount(() => usage.count({ where })),
-    safeCount(() => usage.count({ where: { ...where, status: "SUCCESS" } })),
-    safeCount(() => usage.count({ where: { ...where, status: "ERROR" } })),
-    safeCount(() => usage.count({ where: { ...where, status: "CANCELLED" } })),
-    safeRows(() => usage.findMany({ where, select: { promptTokens: true, completionTokens: true, totalTokens: true } })),
-    safeRows(() => usage.findMany({ where, select: { costUsd: true } })),
-    safeRows(() => usage.findMany({ where, select: { durationMs: true } })),
-    safeRows(() => usage.findMany({ where, select: { providerId: true, providerLabel: true, totalTokens: true, costUsd: true } })),
+  const messagesPromise = (async (): Promise<number | null> => {
+    const table = (db as unknown as { chatMessage?: any }).chatMessage;
+    if (!table) return null;
+    try {
+      return await table.count({ where: messageWhere });
+    } catch {
+      return null;
+    }
+  })();
+  const [aggregateRows, recentRows, messages] = await Promise.all([
+    safeRows(() => usage.findMany({
+      where,
+      select: {
+        providerId: true, providerLabel: true, model: true, status: true,
+        promptTokens: true, completionTokens: true, totalTokens: true, costUsd: true,
+        durationMs: true, meta: true, createdAt: true,
+      },
+    })),
     safeRows(() => usage.findMany({ where, orderBy: { createdAt: "desc" }, take: 12 })),
+    messagesPromise,
   ]);
 
-  const rows = tokenRows ?? [];
-  const promptTokens = rows.reduce((sum, row: any) => sum + (row.promptTokens ?? 0), 0);
-  const completionTokens = rows.reduce((sum, row: any) => sum + (row.completionTokens ?? 0), 0);
-  const totalTokens = rows.reduce((sum, row: any) => sum + (row.totalTokens ?? 0), 0);
-  const rowsWithTokenData = rows.filter((row: any) => row.totalTokens !== null && row.totalTokens !== undefined).length;
+  const rows = aggregateRows ?? [];
+  const cachedOf = (row: any): number | null => {
+    if (!row.meta) return null;
+    try {
+      const meta = JSON.parse(row.meta);
+      const value = meta?.cachedTokens;
+      return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const requests = aggregateRows === null ? null : rows.length;
+  const successful = aggregateRows === null ? null : rows.filter((row: any) => row.status === "SUCCESS").length;
+  const errors = aggregateRows === null ? null : rows.filter((row: any) => row.status === "ERROR").length;
+  const cancelled = aggregateRows === null ? null : rows.filter((row: any) => row.status === "CANCELLED").length;
+
+  const promptTokens = aggregateRows === null ? null : rows.reduce((sum: number, row: any) => sum + (row.promptTokens ?? 0), 0);
+  const completionTokens = aggregateRows === null ? null : rows.reduce((sum: number, row: any) => sum + (row.completionTokens ?? 0), 0);
+  const totalTokens = aggregateRows === null ? null : rows.reduce((sum: number, row: any) => sum + (row.totalTokens ?? 0), 0);
+  const rowsWithTokenData = aggregateRows === null ? null : rows.filter((row: any) => row.totalTokens !== null && row.totalTokens !== undefined).length;
+
+  let cachedTokens = 0;
+  let rowsWithCachedTokenData = 0;
+  for (const row of rows) {
+    const cached = cachedOf(row);
+    if (cached !== null) {
+      cachedTokens += cached;
+      rowsWithCachedTokenData += 1;
+    }
+  }
 
   // Cost is only known for the rows the provider priced; an unpriced call still counts as a call but adds no cost.
-  const costValues = (costRows ?? []).map((row: any) => row.costUsd).filter((value: number | null): value is number => value !== null && value !== undefined);
-  const pricedRequests = costValues.length;
-  const costUsd = costRows === null ? null : costValues.reduce((sum, value) => sum + value, 0);
-  const durations = (durationRows ?? []).map((row: any) => row.durationMs).filter((value: number | null): value is number => value !== null && value !== undefined);
-  const averageDurationMs = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null;
+  const costValues = rows.map((row: any) => row.costUsd).filter((value: number | null): value is number => value !== null && value !== undefined);
+  const pricedRequests = aggregateRows === null ? null : costValues.length;
+  const costUsd = aggregateRows === null ? null : costValues.reduce((sum: number, value: number) => sum + value, 0);
+  const costMyr = costUsd === null ? null : Math.round(costUsd * usdToMyr * 1_000_000) / 1_000_000;
+  const durations = rows.map((row: any) => row.durationMs).filter((value: number | null): value is number => value !== null && value !== undefined);
+  const averageDurationMs = durations.length ? durations.reduce((sum: number, value: number) => sum + value, 0) / durations.length : null;
 
   const providerMap = new Map<string, ProviderUsage>();
-  for (const row of providerRows ?? []) {
-    const entry = providerMap.get(row.providerId) ?? {
+  const modelMap = new Map<string, ModelUsage>();
+  const dailyMap = new Map<string, UsageTrendPoint>();
+  const monthlyMap = new Map<string, UsageTrendPoint>();
+  for (const row of rows) {
+    const cached = cachedOf(row) ?? 0;
+    const providerEntry = providerMap.get(row.providerId) ?? {
       providerId: row.providerId,
       providerLabel: row.providerLabel ?? row.providerId,
       requests: 0,
       pricedRequests: 0,
       totalTokens: 0,
+      cachedTokens: 0,
       costUsd: 0,
     };
-    entry.requests += 1;
-    entry.totalTokens += row.totalTokens ?? 0;
+    providerEntry.requests += 1;
+    providerEntry.totalTokens += row.totalTokens ?? 0;
+    providerEntry.cachedTokens += cached;
     if (row.costUsd !== null && row.costUsd !== undefined) {
-      entry.pricedRequests += 1;
-      entry.costUsd += row.costUsd;
+      providerEntry.pricedRequests += 1;
+      providerEntry.costUsd += row.costUsd;
     }
-    providerMap.set(row.providerId, entry);
+    providerMap.set(row.providerId, providerEntry);
+
+    const modelKey = `${row.providerId}\u0000${row.model}`;
+    const modelEntry = modelMap.get(modelKey) ?? {
+      providerId: row.providerId,
+      providerLabel: row.providerLabel ?? row.providerId,
+      model: row.model,
+      requests: 0,
+      pricedRequests: 0,
+      totalTokens: 0,
+      cachedTokens: 0,
+      costUsd: 0,
+    };
+    modelEntry.requests += 1;
+    modelEntry.totalTokens += row.totalTokens ?? 0;
+    modelEntry.cachedTokens += cached;
+    if (row.costUsd !== null && row.costUsd !== undefined) {
+      modelEntry.pricedRequests += 1;
+      modelEntry.costUsd += row.costUsd;
+    }
+    modelMap.set(modelKey, modelEntry);
+
+    const day = malaysiaIsoDate(row.createdAt);
+    const month = day.slice(0, 7);
+    for (const [map, bucket] of [[dailyMap, day], [monthlyMap, month]] as const) {
+      const point = map.get(bucket) ?? { bucket, requests: 0, totalTokens: 0, costUsd: 0 };
+      point.requests += 1;
+      point.totalTokens += row.totalTokens ?? 0;
+      if (row.costUsd !== null && row.costUsd !== undefined) point.costUsd += row.costUsd;
+      map.set(bucket, point);
+    }
   }
 
   const recent: RecentUsage[] = (recentRows ?? []).map((row: any) => ({
@@ -194,15 +275,23 @@ async function readUsage(from: Date | null, to: Date): Promise<UsageSection> {
     successful,
     errors,
     cancelled,
-    promptTokens: tokenRows === null ? null : promptTokens,
-    completionTokens: tokenRows === null ? null : completionTokens,
-    totalTokens: tokenRows === null ? null : totalTokens,
-    rowsWithTokenData: tokenRows === null ? null : rowsWithTokenData,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    rowsWithTokenData,
     costUsd,
-    pricedRequests: costRows === null ? null : pricedRequests,
-    unpricedRequests: requests === null ? null : requests - (costRows === null ? 0 : pricedRequests),
+    costMyr,
+    usdToMyr,
+    pricedRequests,
+    unpricedRequests: requests === null ? null : requests - (pricedRequests ?? 0),
     averageDurationMs,
+    messages,
+    cachedTokens: aggregateRows === null ? null : cachedTokens,
+    rowsWithCachedTokenData: aggregateRows === null ? null : rowsWithCachedTokenData,
     byProvider: [...providerMap.values()].sort((a, b) => b.requests - a.requests),
+    byModel: [...modelMap.values()].sort((a, b) => b.requests - a.requests),
+    dailyTrend: [...dailyMap.values()].sort((a, b) => a.bucket.localeCompare(b.bucket)),
+    monthlyTrend: [...monthlyMap.values()].sort((a, b) => a.bucket.localeCompare(b.bucket)),
     recent,
   };
 }
@@ -222,18 +311,16 @@ async function readMemory(from: Date | null): Promise<MemorySection> {
 
   const eventWhere = from ? { createdAt: { gte: from } } : undefined;
 
-  const [facts, eventCount, writes, adminAccessEvents, factsByStatus, factsByNamespace, eventsByAction] = await Promise.all([
+  const [facts, eventCount, writes, adminAccessEvents, reads, factsByStatus, factsByNamespace, eventsByAction] = await Promise.all([
     safeCount(() => memories.count()),
     safeCount(() => events.count(eventWhere ? { where: eventWhere } : {})),
     safeCount(() => events.count({ where: { ...(eventWhere ?? {}), action: { in: MEMORY_WRITE_ACTIONS } } })),
     safeCount(() => events.count({ where: { ...(eventWhere ?? {}), action: "admin_access" } })),
+    safeCount(() => events.count({ where: { ...(eventWhere ?? {}), action: "retrieved" } })),
     groupCount(memories, "status"),
     groupCount(memories, "namespace"),
     groupCount(events, "action", eventWhere),
   ]);
-
-  // The memory service never records a chat-side read, so the event log cannot answer "how often was memory read".
-  const reads: number | null = null;
 
   return {
     available: facts !== null && eventCount !== null,
@@ -320,12 +407,13 @@ async function readPrevious(previousFrom: Date | null, previousTo: Date | null):
 function collectWarnings(usage: UsageSection, memory: MemorySection, knowledge: KnowledgeSection): string[] {
   const warnings: string[] = [];
   if (!usage.available) warnings.push(usage.note ?? "AI usage is unavailable.");
+  if (usage.available && usage.messages === null) warnings.push("Chat message count is unavailable.");
   if (usage.unpricedRequests) {
     warnings.push(`${usage.unpricedRequests} AI call(s) carry no provider price, so the cost total is a lower bound.`);
   }
   if (!memory.available) warnings.push(memory.note ?? "Memory metrics are unavailable.");
   if (memory.available && memory.reads === null) {
-    warnings.push("Memory reads are unavailable: the memory service records writes and admin access, but never a chat-side read.");
+    warnings.push("Memory retrieval count is unavailable: AiMemoryEvent could not be read.");
   }
   if (!knowledge.available) warnings.push(knowledge.note ?? "Knowledge base metrics are unavailable.");
   if (knowledge.available && knowledge.reads === null) {
@@ -339,13 +427,24 @@ function collectWarnings(usage: UsageSection, memory: MemorySection, knowledge: 
  * Every number comes from a table that exists in the schema; a metric with no reliable source stays null
  * and is named in `warnings` instead of being reported as zero.
  */
+async function readUsdToMyr(): Promise<number> {
+  try {
+    const row = await db.setting.findUnique({ where: { key: "creditsUsdToMyrRate" }, select: { value: true } });
+    const parsed = Number(row?.value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_USD_TO_MYR;
+  } catch {
+    return DEFAULT_USD_TO_MYR;
+  }
+}
+
 export async function getOwnerAnalytics(range: AnalyticsRangeKey): Promise<OwnerAnalytics> {
   const now = new Date();
   const { from, to, previousFrom, previousTo } = windows(range, now);
+  const usdToMyr = await readUsdToMyr();
 
   const [accounts, usage, memory, knowledge, previous] = await Promise.all([
     readAccounts(from),
-    readUsage(from, to),
+    readUsage(from, to, usdToMyr),
     readMemory(from),
     readKnowledge(from),
     readPrevious(previousFrom, previousTo),

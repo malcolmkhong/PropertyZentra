@@ -1063,13 +1063,46 @@ model AiMemory {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   expiresAt      DateTime?
+  deletedAt      DateTime?
+  supersededAt   DateTime?
+  supersededBy   String?
   lastUsedAt     DateTime?
   useCount       Int       @default(0)
+  revisions      AiMemoryRevision[]
 
   @@unique([scopeType, scopeId, assistant, namespace, key])
   @@index([scopeType, scopeId, status, updatedAt])
   @@index([namespace, status, expiresAt])
   @@index([assistant, status, confidence])
+  @@index([scopeType, scopeId, assistant, namespace, status, expiresAt])
+}
+
+// Immutable snapshot per memory mutation; cascades when the owning fact is purged.
+model AiMemoryRevision {
+  id             String    @id @default(cuid())
+  memoryId       String
+  memory         AiMemory  @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  revision       Int
+  action         String
+  status         String
+  key            String
+  value          String
+  category       String
+  confidence     Float
+  sourceType     String
+  sourceChatId   String?
+  sourceMessageId String?
+  expiresAt      DateTime?
+  deletedAt      DateTime?
+  supersededBy   String?
+  reason         String?
+  actorType      String    @default("SYSTEM")
+  actorId        String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([memoryId, revision])
+  @@index([memoryId, createdAt])
+  @@index([createdAt])
 }
 
 model ChatArchive {

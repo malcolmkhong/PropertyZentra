@@ -59,7 +59,16 @@ afterAll(async () => {
   await db.aiChatSummary.deleteMany({ where: { chatSessionId: { in: SESSION_IDS } } });
   await db.chatMessage.deleteMany({ where: { sessionId: { in: SESSION_IDS } } });
   await db.chatSession.deleteMany({ where: { id: { in: SESSION_IDS } } });
-  await db.aiJobLedger.deleteMany({ where: { scope: RECURRING_SCOPE } });
+  await db.aiJobLedger.deleteMany({
+    where: {
+      scope: {
+        in: [
+          RECURRING_SCOPE,
+          RECURRING_SCOPE.replace("CHAT_ARCHIVE_RETENTION", "DATA_GOVERNANCE_RETENTION"),
+        ],
+      },
+    },
+  });
   await db.systemLog.deleteMany({
     where: { source: "archive-retention", message: { contains: STAMP.toString() } },
   });

@@ -1,13 +1,68 @@
 /**
  * [INPUT]: depends on db from @/lib/core/db, auditLog from @/lib/core/audit, and memory scopes from @/features/memory/permissions
- * [OUTPUT]: exports buildDataExport() and requestAccountDeletion() for the member data-rights pages and APIs
- * [POS]: read/request boundary of member PDPA self-service; every query is anchored to the session user id
+ * [OUTPUT]: exports buildDataExport() and requestAccountDeletion() for the member data-rights pages and APIs; fulfilment.ts owns admin purge
+ * [POS]: read/request boundary of member PDPA self-service; every query is anchored to the session user id and never hard-deletes
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import type {
+  AiChatSummary,
+  AiDataConsent,
+  AiMemory,
+  AiMemoryRevision,
+  Appointment,
+  ChatMessage,
+  ChatSession,
+  CreditTransaction,
+  Notification,
+  PriceAlert,
+  Prisma,
+  SavedArea,
+  SavedProperty,
+  SavedSearch,
+} from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { notifyAdmins } from "@/lib/notifications/notify";
 import { memberMemoryScopes } from "@/features/memory/permissions";
+
+type IsoDates<T, K extends keyof T> = Omit<T, K> & { [P in K]: string | null };
+
+export type MemoryExportFact = Omit<AiMemory, "createdAt" | "updatedAt" | "expiresAt" | "lastUsedAt"> & {
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+};
+
+export type MemoryRevisionExport = Omit<AiMemoryRevision, "createdAt" | "expiresAt" | "deletedAt"> & {
+  createdAt: string;
+  expiresAt: string | null;
+  deletedAt: string | null;
+};
+
+export type SavedPropertyExport = IsoDates<SavedProperty, "createdAt">;
+export type SavedSearchExport = IsoDates<SavedSearch, "createdAt">;
+export type SavedAreaExport = IsoDates<SavedArea, "createdAt">;
+export type PriceAlertExport = IsoDates<PriceAlert, "createdAt" | "lastNotifiedAt">;
+export type ChatExport = Pick<ChatSession, "id" | "assistant" | "title" | "language" | "messageCount"> & {
+  createdAt: string | null;
+  updatedAt: string | null;
+  lastMessageAt: string | null;
+};
+export type MessageExport = Pick<ChatMessage, "id" | "sessionId" | "role" | "content" | "model"> & { createdAt: string | null };
+export type ChatSummaryExport = Pick<AiChatSummary, "id" | "chatSessionId" | "summary" | "status"> & { createdAt: string | null };
+export type ConsentExport = Pick<AiDataConsent, "consentType" | "status" | "policyVersion" | "source"> & {
+  grantedAt: string | null;
+  withdrawnAt: string | null;
+  expiresAt: string | null;
+};
+export type InquiryMessageExport = { id: string; authorRole: string; authorName: string; body: string; createdAt: string | null };
+export type InquiryExport = IsoDates<Omit<Prisma.InquiryGetPayload<{ include: { messages: true } }>, "messages">, "createdAt" | "updatedAt"> & {
+  messages: InquiryMessageExport[];
+};
+export type AppointmentExport = IsoDates<Appointment, "preferredAt" | "endsAt" | "createdAt" | "updatedAt">;
+export type NotificationExport = IsoDates<Notification, "createdAt" | "readAt">;
+export type CreditTransactionExport = IsoDates<CreditTransaction, "createdAt">;
 
 export type ExportSnapshot = {
   schemaVersion: 1;
@@ -21,20 +76,23 @@ export type ExportSnapshot = {
     status: string;
     createdAt: string;
   };
-  savedProperties: unknown[];
-  savedSearches: unknown[];
-  savedAreas: unknown[];
-  alerts: unknown[];
-  chats: unknown[];
-  messages: unknown[];
-  chatSummaries: unknown[];
-  memoryFacts: unknown[];
-  consents: unknown[];
-  enquiries: unknown[];
-  appointments: unknown[];
-  notifications: unknown[];
-  creditTransactions: unknown[];
+  savedProperties: SavedPropertyExport[];
+  savedSearches: SavedSearchExport[];
+  savedAreas: SavedAreaExport[];
+  alerts: PriceAlertExport[];
+  chats: ChatExport[];
+  messages: MessageExport[];
+  chatSummaries: ChatSummaryExport[];
+  memoryFacts: MemoryExportFact[];
+  memoryRevisions: MemoryRevisionExport[];
+  consents: ConsentExport[];
+  enquiries: InquiryExport[];
+  appointments: AppointmentExport[];
+  notifications: NotificationExport[];
+  creditTransactions: CreditTransactionExport[];
 };
+
+export { fulfilAccountDeletion, listDeletionRequests, type DeletionFulfilmentSummary, type DeletionRequestRecord } from "./fulfilment";
 
 export type DeleteRequest = {
   requestId: string;
@@ -111,7 +169,8 @@ export async function buildDataExport(user: { id: string; email: string; role: s
   ]);
 
   const sessionIds = chats.map((chat) => chat.id);
-  const [messages, summaries] = await Promise.all([
+  const memoryIds = memoryFacts.map((row) => row.id);
+  const [messages, summaries, memoryRevisions] = await Promise.all([
     safeFindMany(() =>
       sessionIds.length
         ? db.chatMessage.findMany({ where: { sessionId: { in: sessionIds } }, orderBy: { createdAt: "asc" } })
@@ -120,6 +179,11 @@ export async function buildDataExport(user: { id: string; email: string; role: s
     safeFindMany(() =>
       sessionIds.length
         ? db.aiChatSummary.findMany({ where: { chatSessionId: { in: sessionIds } }, orderBy: { createdAt: "asc" } })
+        : Promise.resolve([]),
+    ),
+    safeFindMany(() =>
+      memoryIds.length
+        ? db.aiMemoryRevision.findMany({ where: { memoryId: { in: memoryIds } }, orderBy: { createdAt: "asc" } })
         : Promise.resolve([]),
     ),
   ]);
@@ -168,10 +232,16 @@ export async function buildDataExport(user: { id: string; email: string; role: s
     })),
     memoryFacts: memoryFacts.map((row) => ({
       ...row,
-      createdAt: iso(row.createdAt),
-      updatedAt: iso(row.updatedAt),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
       expiresAt: iso(row.expiresAt),
       lastUsedAt: iso(row.lastUsedAt),
+    })),
+    memoryRevisions: memoryRevisions.map((row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      expiresAt: iso(row.expiresAt),
+      deletedAt: iso(row.deletedAt),
     })),
     consents: consents.map((consent) => ({
       consentType: consent.consentType,
@@ -182,11 +252,11 @@ export async function buildDataExport(user: { id: string; email: string; role: s
       withdrawnAt: iso(consent.withdrawnAt),
       expiresAt: iso(consent.expiresAt),
     })),
-    enquiries: enquiries.map((row: any) => ({
+    enquiries: enquiries.map((row) => ({
       ...row,
       createdAt: iso(row.createdAt),
       updatedAt: iso(row.updatedAt),
-      messages: (row.messages ?? []).map((message: any) => ({
+      messages: (row.messages ?? []).map((message) => ({
         id: message.id,
         authorRole: message.authorRole,
         authorName: message.authorName,
@@ -194,15 +264,15 @@ export async function buildDataExport(user: { id: string; email: string; role: s
         createdAt: iso(message.createdAt),
       })),
     })),
-    appointments: appointments.map((row: any) => ({
+    appointments: appointments.map((row) => ({
       ...row,
       preferredAt: iso(row.preferredAt),
       endsAt: iso(row.endsAt),
       createdAt: iso(row.createdAt),
       updatedAt: iso(row.updatedAt),
     })),
-    notifications: notifications.map((row: any) => ({ ...row, createdAt: iso(row.createdAt), readAt: iso(row.readAt) })),
-    creditTransactions: creditTransactions.map((row: any) => ({ ...row, createdAt: iso(row.createdAt) })),
+    notifications: notifications.map((row) => ({ ...row, createdAt: iso(row.createdAt), readAt: iso(row.readAt) })),
+    creditTransactions: creditTransactions.map((row) => ({ ...row, createdAt: iso(row.createdAt) })),
   };
 }
 
@@ -218,7 +288,7 @@ export async function requestAccountDeletion(user: { id: string; email: string }
 
   const requestedAt = new Date();
   const requestId = `delreq_${userId}_${requestedAt.getTime()}`;
-  const note = `PDPA deletion request ${requestId} at ${requestedAt.toISOString()}. Awaiting admin/offline purge. No production data was deleted by this request.`;
+  const note = `PDPA deletion request ${requestId} at ${requestedAt.toISOString()}. Awaiting admin fulfilment from the deletion queue. No production data was deleted by this request.`;
 
   // SUSPENDED stops sign-in (isSignInBlocked) and every requireActiveUser guard.
   await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
@@ -231,7 +301,7 @@ export async function requestAccountDeletion(user: { id: string; email: string }
   });
   await notifyAdmins(
     `Deletion request ${requestId}`,
-    `A member asked us to delete their personal data. The account is suspended. Final removal needs a reviewed admin/offline purge; no data has been deleted yet.`,
+    `A member asked us to delete their personal data. The account is suspended. Final removal awaits reviewed admin fulfilment in Admin → Deletion Requests; no data has been deleted yet.`,
   );
 
   return {
@@ -239,6 +309,6 @@ export async function requestAccountDeletion(user: { id: string; email: string }
     status: "PENDING_ADMIN_REVIEW",
     accountStatus: "SUSPENDED",
     requestedAt: requestedAt.toISOString(),
-    note: "Your account is suspended. Final deletion requires an admin/offline purge; no data has been deleted yet.",
+    note: "Your account is suspended. Final deletion requires reviewed admin fulfilment; no data has been deleted yet.",
   };
 }

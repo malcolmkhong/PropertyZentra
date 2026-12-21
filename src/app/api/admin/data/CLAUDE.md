@@ -1,0 +1,17 @@
+# src/app/api/admin/data/
+> L2 | Parent: `.claude/CLAUDE.md`
+
+Admin-only data governance API surface under `requireAdminFresh()`. Routes never return provider secrets; exports return CSV with `Cache-Control: no-store` and record an admin AUDIT export row.
+
+- `access-audit/route.ts`: merged MEMORY/KB/SYSTEM audit rows with actor/action/date/scope filters and server-side CSV; secret-like text is redacted.
+- `analytics/route.ts`: owner analytics payload (calls, messages, tokens, cached tokens, USD/MYR cost, model/provider split, trends, accounts, memory, KB).
+- `archive/route.ts`: list and checksum-verified restore of encrypted chat archives.
+- `consent/route.ts`: read-only paginated consent audit with search/type/status filters and CSV export.
+- `datasets/route.ts`: dataset snapshots; export is MODEL_TRAINING-consent gated and suppresses cohorts below 20.
+- `deletion-requests/route.ts`: PDPA deletion queue and reviewed fulfilment.
+- `knowledge/route.ts`: knowledge-base admin CRUD.
+- `memory/route.ts`: memory governance list/search/pagination/CSV export, reason-gated detail, edit and forget.
+- `memory/metrics/route.ts`: admin-only aggregate memory metrics for a day window (facts/stale, extraction/conflict, retrieval/token/feedback, shadow mode, stored eval pass rate); no fact values or writes.
+- `memory/consolidate/route.ts`: reason-gated manual consolidation for one user-owned memory row; checks `AI_PROCESSING_INTERNAL` and `AI_MEMORY` consent, runs the same extraction/consolidation service, and audits `memory_consolidate` without returning raw values.
+
+[PROTOCOL]: Update this header on change, then check CLAUDE.md

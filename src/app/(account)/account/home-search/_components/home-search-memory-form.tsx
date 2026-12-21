@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * [INPUT]: uses apiJson from @/lib/core/api-client against /api/account/memory routes
- * [OUTPUT]: renders the account memory screen: preference facts, drafts, confirm/undo/delete actions
- * [POS]: client island of app/(account)/account/home-search; no localStorage, all rows come from AiMemory
+ * [INPUT]: uses apiJson from @/lib/core/api-client against /api/account/memory, /sources, /feedback and /[id] routes
+ * [OUTPUT]: renders the account memory screen: preference facts, drafts, confirm/undo/delete actions, recent memory sources and feedback
+ * [POS]: client island of app/(account)/account/home-search; no localStorage, all rows come from AiMemory and AiMemoryEvent
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Loader2, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, Loader2, Pencil, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +28,20 @@ type Memory = {
 };
 
 type Response = { memories: Memory[]; error?: string };
+
+type SourceItem = {
+  id: string;
+  key: string;
+  value: string;
+  category: string;
+  namespace: string;
+  layer: "core" | "relevant";
+  score: number;
+  why: string;
+};
+
+type SourceEvent = { id: string; createdAt: string; chatSessionId: string | null; sources: SourceItem[] };
+type SourcesResponse = { events?: SourceEvent[] };
 
 function displayValue(raw: string): string {
   try {
@@ -50,12 +64,21 @@ export function HomeSearchMemoryForm() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [sourceEvents, setSourceEvents] = useState<SourceEvent[]>([]);
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [correction, setCorrection] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const data = await apiJson<Response>("/api/account/memory");
+      const [data, sourceData] = await Promise.all([
+        apiJson<Response>("/api/account/memory"),
+        apiJson<SourcesResponse>("/api/account/memory/sources").catch(() => ({ events: [] as SourceEvent[] })),
+      ]);
       setMemories(data.memories ?? []);
+      setSourceEvents(sourceData.events ?? []);
       setError(null);
     } catch (e) {
       setError(errorMessage(e, "Could not load your memory"));
@@ -106,6 +129,67 @@ export function HomeSearchMemoryForm() {
     });
   }
 
+  async function consolidate() {
+    setBusy("consolidate");
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await apiJson<{ outcomes?: Array<{ action?: string }> }>("/api/account/memory/consolidate", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      const changed = (data.outcomes ?? []).filter((outcome) => outcome.action && outcome.action !== "NOOP" && outcome.action !== "REJECTED").length;
+      setNotice(changed > 0 ? `Consolidated ${changed} memory update(s).` : "No new memory suggestions.");
+      await load();
+    } catch (e) {
+      setError(errorMessage(e, "Could not consolidate memory"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function giveFeedback(memoryId: string, verdict: "relevant" | "not_relevant") {
+    setBusy(`feedback:${memoryId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiJson("/api/account/memory/feedback", { method: "POST", body: JSON.stringify({ memoryId, verdict }) });
+      setFeedback((prev) => ({ ...prev, [memoryId]: verdict }));
+      setNotice("Feedback saved.");
+    } catch (e) {
+      setError(errorMessage(e, "Could not save memory feedback"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveCorrection(memoryId: string) {
+    const value = correction.trim();
+    if (!value) {
+      setError("Correction cannot be empty.");
+      return;
+    }
+    setBusy(`feedback:${memoryId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiJson(`/api/account/memory/${memoryId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ value, reason: "Corrected from memory sources" }),
+      });
+      await apiJson("/api/account/memory/feedback", { method: "POST", body: JSON.stringify({ memoryId, verdict: "correction" }) });
+      setFeedback((prev) => ({ ...prev, [memoryId]: "correction" }));
+      setCorrecting(null);
+      setCorrection("");
+      setNotice("Correction saved.");
+      await load();
+    } catch (e) {
+      setError(errorMessage(e, "Could not correct memory"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (!loaded) {
     return <Card><CardContent className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading your memory…</CardContent></Card>;
   }
@@ -113,6 +197,7 @@ export function HomeSearchMemoryForm() {
   return (
     <div className="space-y-6">
       {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+      {notice && <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">{notice}</p>}
       <Card>
         <CardHeader>
           <CardTitle>Your search preferences</CardTitle>
@@ -150,7 +235,13 @@ export function HomeSearchMemoryForm() {
             <CardTitle>Pending suggestions</CardTitle>
             <CardDescription>Facts picked up from chat. Nothing here reaches your assistant until you confirm.</CardDescription>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => void load()} aria-label="Refresh memory"><RefreshCw className="h-4 w-4" /></Button>
+          <div className="flex items-center gap-1">
+            <Button size="xs" variant="outline" disabled={busy === "consolidate"} onClick={() => void consolidate()}>
+              {busy === "consolidate" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+              Consolidate now
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => void load()} aria-label="Refresh memory"><RefreshCw className="h-4 w-4" /></Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {pending.length === 0 && <p className="text-sm text-muted-foreground">No suggestions waiting for review.</p>}
@@ -203,6 +294,61 @@ export function HomeSearchMemoryForm() {
               ))}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Memory used in recent answers</CardTitle>
+          <CardDescription>See which saved facts reached your assistant. Mark a fact relevant, not relevant, or correct it.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {sourceEvents.length === 0 && <p className="text-sm text-muted-foreground">No memory has been used in a recent answer yet.</p>}
+          {sourceEvents.slice(0, 3).map((event) => (
+            <div key={event.id} className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Answer · {formatDate(event.createdAt)}</p>
+              {event.sources.map((source) => (
+                <div key={`${event.id}:${source.id}`} className="rounded-lg border p-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-medium">{source.value}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {source.key} · {source.layer === "core" ? "pinned" : "relevant"}
+                        {feedback[source.id] ? ` · feedback: ${feedback[source.id].replaceAll("_", " ")}` : ""}
+                      </p>
+                      <details className="mt-1 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer">Why this memory</summary>
+                        <p className="mt-1">{source.why}</p>
+                      </details>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-1.5">
+                      <Button size="xs" variant={feedback[source.id] === "relevant" ? "default" : "outline"} disabled={busy === `feedback:${source.id}`} onClick={() => void giveFeedback(source.id, "relevant")}>
+                        <ThumbsUp className="h-3 w-3" /> Relevant
+                      </Button>
+                      <Button size="xs" variant={feedback[source.id] === "not_relevant" ? "default" : "outline"} disabled={busy === `feedback:${source.id}`} onClick={() => void giveFeedback(source.id, "not_relevant")}>
+                        <ThumbsDown className="h-3 w-3" /> Not relevant
+                      </Button>
+                      <Button size="xs" variant="ghost" disabled={busy === `feedback:${source.id}`} onClick={() => { setCorrecting(source.id); setCorrection(source.value); }}>
+                        <Pencil className="h-3 w-3" /> Correct
+                      </Button>
+                    </div>
+                  </div>
+                  {correcting === source.id && (
+                    <div className="mt-2 flex flex-wrap gap-2 border-t pt-2">
+                      <input
+                        aria-label="Corrected memory value"
+                        value={correction}
+                        onChange={(event) => setCorrection(event.target.value)}
+                        className="min-w-0 flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
+                      />
+                      <Button size="xs" disabled={busy === `feedback:${source.id}`} onClick={() => void saveCorrection(source.id)}>Save correction</Button>
+                      <Button size="xs" variant="ghost" disabled={busy === `feedback:${source.id}`} onClick={() => { setCorrecting(null); setCorrection(""); }}>Cancel</Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ))}
         </CardContent>
       </Card>
     </div>
