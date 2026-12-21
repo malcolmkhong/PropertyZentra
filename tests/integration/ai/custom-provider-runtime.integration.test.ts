@@ -11,7 +11,7 @@ import { runAiCompletion } from "@/lib/ai/runtime";
 import { readAiConfig } from "@/lib/ai/runtime-config";
 import { decryptProviderSecret } from "@/lib/ai/providers/secret-box";
 import { conservativeAiCostUsd } from "@/lib/ai/providers";
-import { executeTool } from "@/lib/ai/tools/executors";
+import { executeAuthorizedTool } from "@/lib/ai/tools/executors";
 
 const SUFFIX = Date.now().toString(36);
 const PROVIDER_KEY = `rt${SUFFIX}`;
@@ -129,17 +129,18 @@ describe("custom provider runtime execution", () => {
   test("ai_provider_update tool routes custom provider changes through the custom service", async () => {
     const before = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
     const ctx = { userId: "test-admin", userName: "Runtime Test", role: "ADMIN" as const };
+    const authorization = { ok: true, tool: { name: "ai_provider_update" }, policy: { actorRole: "ADMIN" } } as never;
     try {
-      const dry = await executeTool(
-        "ai_provider_update",
+      const dry = await executeAuthorizedTool(
+        authorization,
         { provider: PROVIDER_ID, model: "tool-model", baseUrl: "https://tool-provider.local/v1" },
         { ...ctx, dryRun: true },
       );
       expect(dry.summary.length).toBeGreaterThan(0);
       expect((await readAiConfig(PROVIDER_ID)).model).toBe("mock-model");
 
-      const result = await executeTool(
-        "ai_provider_update",
+      const result = await executeAuthorizedTool(
+        authorization,
         { provider: PROVIDER_ID, model: "tool-model", baseUrl: "https://tool-provider.local/v1", apiKey: "sk-tool-secret-123456789" },
         ctx,
       );

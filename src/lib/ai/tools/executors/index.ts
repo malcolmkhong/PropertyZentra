@@ -1,14 +1,23 @@
 /**
+ * [INPUT]: depends on every tool executor module and ToolAuthorization from the policy kernel
+ * [OUTPUT]: exports executeAuthorizedTool(), previewTool(), PREFLIGHT_TOOLS, maskSecrets(), secretArgValues() and executor types
+ * [POS]: sole executor dispatch layer; live execution requires a policy authorization and preflight is dry-run only
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * AI tool executors — the single read/write layer the chat assistant uses to
  * interact with the platform. Every tool declares its permission catalog ID
- * (enforced by gate.ts) and scopes data by the caller's role:
+ * (enforced by policy/index.ts + gate.ts) and scopes data by the caller's role:
  *   ADMIN -> platform-wide; AGENT -> own business data; USER -> own + public.
+ *
+ * Live execution is only exported through `executeAuthorizedTool`, which takes a
+ * policy authorization; `previewTool` is dry-run preflight only.
  *
  * Tool outputs are structured: `summary` goes back to the LLM, `data` (cards /
  * tables / images) is rendered by the chat UI, never shown as raw JSON by
  * default (raw payloads stay in ChatMessage.meta and SystemLog for audit).
  */
 import type { ExecutorMap, ToolArgs, ToolContext, ToolResult } from "./types";
+import type { ToolAuthorization } from "@/lib/ai/policy";
 import { propertyReadExecutors } from "./property-reads";
 import { mapReadExecutors } from "./map-reads";
 import { listingsExecutors } from "./listings";
@@ -74,8 +83,28 @@ export const PREFLIGHT_TOOLS = new Set([
   "credits_adjust", "daily_bonus_set", "api_subscription_write", "profile_update", "alert_write", "agent_apply",
 ]);
 
-export async function executeTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<ToolResult> {
+async function runExecutor(name: string, args: ToolArgs, ctx: ToolContext): Promise<ToolResult> {
   const fn = EXECUTORS[name];
   if (!fn) throw new Error("The assistant has no way to do this — it is done by a person in the admin screens");
   return fn(args, ctx);
+}
+
+/**
+ * Execute a tool only after the policy kernel authorized the same tool and actor.
+ * `executeTool` is intentionally not exported: every live call enters through the gate or
+ * the stored-action runner after `authorizeToolForPolicy` / `authorizeStoredTool`.
+ */
+export async function executeAuthorizedTool(
+  authorization: Extract<ToolAuthorization, { ok: true }>,
+  args: ToolArgs,
+  ctx: ToolContext,
+): Promise<ToolResult> {
+  if (!authorization.ok) throw new Error("The tool call is not authorized");
+  return runExecutor(authorization.tool.name, args, { ...ctx, role: authorization.policy.actorRole });
+}
+
+/** Preflight only: dry-run a write tool without touching data. Never a live execution path. */
+export async function previewTool(name: string, args: ToolArgs, ctx: ToolContext): Promise<ToolResult> {
+  if (!PREFLIGHT_TOOLS.has(name)) throw new Error("This action has no preflight check");
+  return runExecutor(name, args, { ...ctx, dryRun: true });
 }

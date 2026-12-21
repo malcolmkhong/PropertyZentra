@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on previewTool, catalog definitions, secret masking and preview field/move formatters
+ * [OUTPUT]: exports previewAction(), toPreviewView(), changeLine() and ActionPreview
+ * [POS]: dry-run validation and before/after description for stored action proposals and revalidation; never executes a write
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Action preview — checks an AI write request WITHOUT doing it and describes what it would
  * change. Every proposed action runs it before its confirmation card (or approval) is created
  * (src/lib/ai/assistants/actions.ts): an invalid request never becomes a card, and the card shows
@@ -10,7 +15,7 @@
  * write — see PREFLIGHT_TOOLS. The wording of the changes lives in ./previews (field labels and
  * values; per-tool moves for action-style tools such as publish / suspend / pause).
  */
-import { executeTool, maskSecrets, secretArgValues, PREFLIGHT_TOOLS, type ToolArgs, type ToolContext } from "@/lib/ai/tools/executors";
+import { previewTool, maskSecrets, secretArgValues, PREFLIGHT_TOOLS, type ToolArgs, type ToolContext } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { fieldChanges, type ActionChange } from "@/lib/ai/tools/previews/fields";
 import { isSensitiveAction, moveChanges } from "@/lib/ai/tools/previews/moves";
@@ -49,7 +54,7 @@ export async function previewAction(toolName: string, args: ToolArgs, ctx: ToolC
     return { ok: true, errors: [], checked: false, changes: changesOf(toolName, shownArgs, undefined), notes: ["This request is not checked in advance."], sensitive };
   }
   try {
-    const result = await executeTool(toolName, args, { ...ctx, dryRun: true });
+    const result = await previewTool(toolName, args, ctx);
     const preview = result.preview ?? {};
     const changes = changesOf(toolName, shownArgs, preview.before);
     const notes = [...(preview.notes ?? [])];

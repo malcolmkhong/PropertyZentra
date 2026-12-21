@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { TOOLS, toolByName, toolsForRole } from "@/lib/ai/tools/catalog";
-import { executeTool } from "@/lib/ai/tools/executors";
+import { executeAuthorizedTool } from "@/lib/ai/tools/executors";
 import { withoutMissingBlockRefs } from "@/lib/ai/chat-blocks";
 import { COMPONENT_SPECS, componentSpec } from "@/lib/genui/registry";
 import { hasBlockView } from "@/components/genui/views";
@@ -22,8 +22,9 @@ describe("distance_get AI tool", () => {
   });
 
   test("executor is registered and rejects missing endpoints cleanly", async () => {
+    const authorization = { ok: true, tool: { name: "distance_get" }, policy: { actorRole: "USER" } } as never;
     await expect(
-      executeTool("distance_get", {}, { role: "USER" } as never),
+      executeAuthorizedTool(authorization, {}, { role: "USER" } as never),
     ).rejects.toThrow("from and to are required");
   });
 });

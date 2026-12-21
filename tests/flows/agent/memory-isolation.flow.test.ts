@@ -32,6 +32,8 @@ async function createAgent(key: keyof typeof EMAILS, agency: string) {
   const user = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (!user) throw new Error(`missing agent ${key}`);
   userIds[key] = user.id;
+  const { setConsent } = await import("@/features/consent");
+  await setConsent(user.id, "AI_MEMORY", true, "2026-12-20", "flow-test-setup");
 
   const signIn = await fetch(`${server.origin}/api/auth/sign-in/email`, {
     method: "POST",

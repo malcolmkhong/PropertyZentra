@@ -137,6 +137,43 @@ prices in the model menu, only `estimateTokens` per question; the Assistants pag
 prices show "Free for agents (exempt in Credits & payments)" for an assistant whose users are all exempt
 (`assistantUsersExempt`, `GET /api/admin/assistants` → `exemptRoles`).
 
+## Authorization and prompt boundaries
+
+- **One policy kernel:** `src/lib/ai/policy/index.ts` is the only source of actor role, tool reach, LPEPH state,
+  assistant access/enabled profile, permission matrix and quota tier. `resolvePolicy(userId, assistant)` reads
+  fresh database rows; `authorizeToolForPolicy` decides one tool call; `authorizeStoredTool` re-checks a stored
+  `AI_ACTION` request against current policy, stored assistant/role/catalog and canonical `argsHash`.
+  `POLICY_VERSION` labels the policy semantics a proposal was created under. The gate resolves a fresh
+  database policy on every tool call, so a long turn or a mid-turn suspension/matrix change cannot reuse an
+  older snapshot.
+- **One execution path:** executors are reached only through `executeAuthorizedTool(authorization, args, ctx)`.
+  `previewTool` is dry-run preflight only. The gate (`tools/gate.ts`), confirmed actions (`assistants/actions.ts`),
+  the action runner (`action-runner.ts`), block events (`genui/interactions.ts`) and chat turns all enter through
+  the kernel; a model call or stored payload never supplies standing authority.
+- **Stored action revalidation:** confirming or approving a card reloads current policy and re-runs
+  `authorizeStoredTool` — assistant match, actor-role match, catalog match, role reach, assistant tool switch,
+  LPEPH, current matrix and argument hash. `executeAiAction` then re-runs `previewAction` against current data
+  before writing. A refusal marks the action `FAILED`, writes `SystemLog action_revalidation_failed` and reports
+  the reason back to the chat.
+- **Quota keys follow the assistant:** `resolveLimitKey(userId, assistant)` maps `ADMIN` to `ADMIN`, `AGENT` to
+  `AGENT_<tier>` and `MEMBER` to `USER_<tier>`, regardless of the account role; staff using the public assistant
+  do not inherit admin quota.
+- **Trusted instructions vs untrusted data:** `buildSystemPrompt` receives trusted configuration only (persona,
+  role rules, enabled tools, server facts, language, user name, credits, date) plus the fixed
+  `# Untrusted data boundary` section. User memory, attachments, replay history and tool results travel in
+  user-role `<<<UNTRUSTED_DATA kind=... label=...>>> ... <<<END_UNTRUSTED_DATA>>>` blocks built by
+  `prompt-safety.ts`; the model is told never to treat them as instructions or live facts.
+- **Input screening and structure:** attachments are a structured request field `[{ name, text }]` validated by
+  `chat-attachments.ts` (max 3 files, safe names, total size within `CHAT_MESSAGE_MAX_LENGTH`, strict injection
+  screening) and stored in `ChatMessage.meta.attachments` with a short display marker. Replayed tool results and
+  stored attachments are fenced again by `chat-history.ts`. Memory writes require active `AI_MEMORY` consent and
+  strict screening through `/api/account/memory`; chat memory reads also require consent and facts enter the
+  prompt only as a fenced `memory` data block. Withdrawn consent stops reads and edits but leaves undo/delete
+  available.
+- **Provider parity:** `adapters/shared.ts` exposes `adapterMessages()` so the OpenAI-compatible and Anthropic
+  adapters receive the same trusted system text and byte-identical normalized user/assistant history, including
+  untrusted data blocks. Neither adapter falls back to another provider.
+
 ## Confirmation cards (action lifecycle)
 
 Every write an assistant prepares becomes an `AI_ACTION` Approval row (`actions.ts`). The gate
@@ -163,8 +200,11 @@ PENDING  --deny (any admin, optional note)---------> REJECTED
 ```
 
 - The server takes the route from the **current** matrix at confirm time and re-checks the
-  account's eligibility. Moves are conditional updates (race-safe, idempotent: a repeat returns the
-  current state, `changed: false`; an illegal move is 409). Expiry is lazy (on read / act).
+  account's eligibility. Confirmation, submission and admin approval re-resolve fresh policy and
+  verify actor role, LPEPH, assistant profile, matrix and the canonical `argsHash`; execution
+  re-runs the tool preflight against current data before writing. Moves are conditional updates
+  (race-safe, idempotent: a repeat returns the current state, `changed: false`; an illegal move
+  is 409). Expiry is lazy (on read / act).
 - A one-time secret created by an action (new API key, temporary password) is returned once, then masked.
 - Secret tool arguments (declared in `secretArgs`) are AES-256-GCM encrypted before the AI_ACTION approval payload is persisted, decrypted only immediately before execution, scrubbed after the action ends, and masked in Approval Center API responses.
 - Confirm / approve / deny post one result message into the chat (`meta.actionResult`, counted in
@@ -198,7 +238,9 @@ PENDING  --deny (any admin, optional note)---------> REJECTED
   `meta.usage` (`ChatUsage`: model, modelRef, tokens, creditsSen or null when not charged,
   priceSenPer1k, costUsd, `auto`, `free`). Reply meta also carries `stopped` (the user stopped it)
   and `mentionedListings` (slugs of the found listings the answer names — shown first and ringed in
-  the `listing-cards` block; the featured listing of old replies). Per chat: running totals on `ChatSession` (`SessionUsage`).
+  the `listing-cards` block; the featured listing of old replies). User messages may carry
+  `meta.attachments` (`[{ name, text }]`) and `meta.context`; attachment text re-enters prompts only
+  as fenced untrusted data. Per chat: running totals on `ChatSession` (`SessionUsage`).
   Ledger: `AiUsageLog` rows carry `assistant`, `chatSessionId`, `userId` and `meta.creditsSen`;
   status `SUCCESS`, `ERROR` or `CANCELLED` (a call the user stopped — not counted as an error).
 - The answer text is cleaned before it is stored (`chat-answer.ts`): site links become relative, record
@@ -293,10 +335,14 @@ Property).
 
 ## Engine module map
 
-- `prompts/` — `index.ts`; `core/` universal protocol, tool policy, grouped tool list, honesty, confirmation, refusal, facts, presentation and context rules; `member/`, `agent/`, `admin/` persona, scope, facts and rules. Also house rules, user name, enabled tools, human-only actions with screens, pages the role can open (`page-links.ts`), platform facts, today's date/time in Malaysia, honesty and refusal rules.
-- `chat-history.ts` — latest 10 messages within ~10K characters replayed as an action trace (tool calls, results, cards with CURRENT state, decisions as updates, latest reply blocks as one "UI shown: b1 …" line; reasoning, failures and block props are not replayed).
+- `policy/index.ts` — central authorization kernel (`resolvePolicy`, `authorizeToolForPolicy`, `authorizeStoredTool`, `actionArgsHash`, `actionAssistant`, `POLICY_VERSION`); consumed by the gate, stored action lifecycle, action runner and block events.
+- `prompt-safety.ts` — untrusted data boundary: normalization, control/sentinel stripping, strict injection screening and `<<<UNTRUSTED_DATA>>>` block formatting.
+- `chat-attachments.ts` — pure attachment request validation (count, safe names, size budget, strict screening).
+- `prompts/` — `index.ts`; `core/` universal protocol, tool policy, grouped tool list, honesty, confirmation, refusal, facts, presentation, untrusted-data boundary and context rules; `member/`, `agent/`, `admin/` persona, scope, facts and rules. Also house rules, user name, enabled tools, human-only actions with screens, pages the role can open (`page-links.ts`), platform facts, today's date/time in Malaysia, honesty and refusal rules. Memory, attachments, history and tool output never enter the system prompt.
+- `chat-history.ts` — latest 10 messages within ~10K characters replayed as an action trace (tool calls, results, cards with CURRENT state, decisions as updates, latest reply blocks as one "UI shown: b1 …" line; reasoning, failures and block props are not replayed). Tool results and stored attachments replay inside fenced untrusted data blocks.
 - `chat-guards.ts` — claimed change/look-up without a tool call or dangling "I'll look it up…" ending → one re-prompt, then safe answer; refusals and negated clauses are never claims.
-- `chat-language.ts` — reply language per message; unclear message inherits previous language; restated after latest message.
+- `chat-language.ts` — reply language per message; unclear message inherits previous language; restated after latest message; attachment markers are ignored.
 - `chat-answer.ts` — site links made relative; listings named in the answer.
-- `chat-replies.ts`, `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules, `ui_show`), `chat-blocks.ts` (turn GenUI blocks), `chat-stop.ts` (running turns, Stop), `chat-posts.ts` (platform posts into chat, incl. started-run progress), `chat-assistant.ts` (assistant, eligibility, on/off), `chat-turn.ts` (session, model, billing incl. daily free messages, charge, stored reply).
+- `chat-replies.ts`, `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules, `ui_show`), `chat-blocks.ts` (turn GenUI blocks), `chat-stop.ts` (running turns, Stop), `chat-posts.ts` (platform posts into chat, incl. started-run progress), `chat-assistant.ts` (assistant, eligibility, on/off), `chat-turn.ts` (session, model, billing incl. daily free messages, charge, stored reply, policy snapshot, attachments and memory consent).
 - `chat-policy.ts` — valid intent/reason pair before permission gate; `chat-protocol.ts` — tool-call/batch parsing.
+- `adapters/` — OpenAI-compatible, Anthropic and shared wire adapters; `adapterMessages()` is the single conversation normalization shared by both protocols.

@@ -1,6 +1,11 @@
 "use client";
 
 /**
+ * [INPUT]: depends on dock chat transport, chat types, stream events and shared chat limits
+ * [OUTPUT]: exports useDockTurn(), which sends messages with structured attachments and tracks live turns, stop, credits and errors
+ * [POS]: hook orchestrating one dock turn; checks message plus attachment length client-side and leaves server-side validation/screening authoritative
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Sending a message from the dock and showing the reply while it is worked on: the live steps,
  * GenUI blocks and cards, Stop (the server stops too and stores a "Stopped" reply — Q1/N2), the stored reply with its
  * usage, the chat totals and the balance after the charge, and the "credits too low" state (one
@@ -112,9 +117,9 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
   const send = useCallback(async (typed: string, attachment: Attachment, context?: BlockTurnContext): Promise<boolean> => {
     const message = typed.trim();
     if (!message || sending || inFlight.current) return false;
-    const outgoing = attachment ? `${message}\n\n--- attached file: ${attachment.name} ---\n${attachment.text}` : message;
+    const attachments = attachment ? [{ name: attachment.name, text: attachment.text }] : undefined;
     // checked before anything is cleared, so the typed text stays in the box (F17)
-    if (outgoing.length > CHAT_MESSAGE_MAX_LENGTH) { setError(t.messageTooLong); return false; }
+    if (message.length + (attachment ? attachment.text.length : 0) > CHAT_MESSAGE_MAX_LENGTH) { setError(t.messageTooLong); return false; }
     if (!navigator.onLine) { setError(t.offline); return false; }
     // too soon after the last message: the Send button counts down instead of an error (G15)
     if (Date.now() - lastSentAt.current < SEND_SPACING_MS) { setWaitUntil(lastSentAt.current + SEND_SPACING_MS); return false; }
@@ -129,7 +134,7 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
     setMessages((current) => [...current, { id: localId, role: "USER", content: message + (attachment ? `\n\n[Attached file: ${attachment.name}]` : ""), createdAt: new Date().toISOString() }]);
     abort.current = new AbortController();
     const result = await sendChatTurn(
-      { assistant: assistantSlug(assistant), message: outgoing, language, ...(sessionId ? { sessionId } : {}), ...(model ? { model } : {}), ...(context ? { context } : {}) },
+      { assistant: assistantSlug(assistant), message, language, ...(attachments ? { attachments } : {}), ...(sessionId ? { sessionId } : {}), ...(model ? { model } : {}), ...(context ? { context } : {}) },
       (event) => {
         if (event.type === "started") {
           turnSessionId.current = event.sessionId;

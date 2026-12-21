@@ -35,7 +35,7 @@ short written summary. This is *controlled* generative UI:
 | `src/components/genui/blocks/<id>/view.tsx` | client | `View` + `Skeleton` |
 | `src/lib/genui/present.ts` | both, pure | `resolveView`, `skeletonFor`, `present` (fallback chain, secret masking, caps), `mergeProps`, `newBlockId`, `replyUiMeta`, `SECRET_RESULT_TOOLS`, `REGISTRY_SPECS` |
 | `src/lib/genui/store.ts` | server | `ChatBlock` rows: `saveTurnBlocks`, `blocksForMessages`, `listSessionBlocks`, `getBlock`, `updateBlock`, `updateBlocksByOwner`, `addReplyBlock` |
-| `src/lib/genui/interactions.ts` | server | block events (state / rerun / propose), rerun rate limit, prompt-action context note |
+| `src/lib/genui/interactions.ts` | server | block events (state / rerun / propose), fresh policy snapshot per event, rerun rate limit, prompt-action context note |
 | `src/lib/genui/legacy.ts` | both, pure | old replies → read-only virtual blocks |
 | `src/lib/genui/prompt.ts` | both, pure | the "Blocks" section of the system prompt |
 | `src/lib/genui/i18n.ts` | both | chrome strings en / zh / ms (Expand, Show all, Updated below, …) |

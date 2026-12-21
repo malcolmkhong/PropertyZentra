@@ -1,10 +1,10 @@
 /**
- * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers) and shared HTTP helpers
+ * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers), shared adapterMessages normalization and HTTP helpers
  * [OUTPUT]: exports anthropicAdapter for Anthropic messages wire protocol
- * [POS]: wire adapter layer; gateway-agnostic and reads only cfg baseUrl/chatPath/headers
+ * [POS]: wire adapter layer; sends the trusted system field plus the same normalized conversation as the OpenAI-compatible adapter, reading only cfg baseUrl/chatPath/headers
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { estTokens, joinReasoning, postJson, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
+import { adapterMessages, estTokens, joinReasoning, postJson, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
 
 export async function anthropicAdapter(args: AdapterArgs): Promise<AdapterResult> {
   const { cfg, system, prompt, maxTokens, temperature, network, messages } = args;
@@ -21,7 +21,8 @@ export async function anthropicAdapter(args: AdapterArgs): Promise<AdapterResult
     model: cfg.model,
     max_tokens: typeof maxTokens === "number" && maxTokens > 0 ? maxTokens : 2048,
     system,
-    messages: messages ?? [{ role: "user", content: prompt }],
+    // the same normalized user/assistant history the OpenAI-compatible adapter sends
+    messages: adapterMessages({ messages, prompt }),
   };
   const temp = temperatureFor(cfg, temperature);
   if (temp !== undefined) body.temperature = temp;

@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: accepts user message text only
+ * [OUTPUT]: exports ChatLanguage, detectMessageLanguage() and replyLanguageFor()
+ * [POS]: reply-language detection; strips attachment markers so attached files do not decide the answer language
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Reply language of the chat assistant: the language the user writes in (English, Bahasa Melayu
  * or Chinese). The dock's language dropdown is the UI language and the fallback when a message
  * says too little to tell ("ok", "RM 500k?", a listing slug).
@@ -31,7 +36,9 @@ const LATIN_WORD = /[a-z]+(?:'[a-z]+)?/g;
 /** The language a message is written in, or null when it is too short or mixed to tell. */
 export function detectMessageLanguage(text: string): ChatLanguage | null {
   // an attached file says nothing about the language the user speaks
-  const typed = text.split(/\n--- attached file:/)[0] ?? text;
+  const typed = text
+    .replace(/\n\n\[Attached file:[^\]]*\]/g, "")
+    .split(/\n--- attached file:/)[0] ?? text;
   const hanCount = typed.match(HAN)?.length ?? 0;
   const words = typed.toLowerCase().match(LATIN_WORD) ?? [];
   if (hanCount >= 2 && hanCount >= words.length) return "zh";

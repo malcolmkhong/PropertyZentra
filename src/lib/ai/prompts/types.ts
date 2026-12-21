@@ -1,4 +1,11 @@
-/** Types shared by the system-prompt builder and the role prompt folders. */
+/**
+ * [INPUT]: depends on chat language, assistant profile enums, tool catalog and actor role types
+ * [OUTPUT]: exports SystemPromptInput, PromptSection and RolePrompt contracts
+ * [POS]: type layer of the system-prompt builder; trusted inputs only, with no memory or attachment fields
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Types shared by the system-prompt builder and the role prompt folders.
+ */
 import type { ChatLanguage } from "@/lib/ai/chat-language";
 import type { AssistantKey, ConfirmChanges } from "@/lib/ai/assistants/types";
 import type { ToolDef } from "@/lib/ai/tools/catalog";
@@ -20,8 +27,6 @@ export type SystemPromptInput = {
   language: ChatLanguage;
   userName: string;
   creditsLine: string;
-  /** optional user-provided memory facts; injected after the stable prompt prefix */
-  memoryLines?: string[];
   /** the current time (default now) — today's date is stated in Malaysia time */
   now?: Date;
 };

@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on runtime config types and core error helpers; no provider-specific state
+ * [OUTPUT]: exports adapterMessages(), AdapterArgs, AdapterResult, token estimation, reasoning helpers, timeout HTTP helpers and sampling rules
+ * [POS]: shared wire-adapter plumbing; adapterMessages() gives OpenAI-compatible and Anthropic protocols the same normalized user/assistant history
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Shared plumbing for the wire adapters: request arguments, HTTP helpers and
  * the per-provider rules for optional sampling parameters.
  */
@@ -30,6 +35,26 @@ export type AdapterResult = {
 };
 
 export const estTokens = (text: string): number => Math.ceil((text ?? "").length / 4);
+
+/**
+ * Wire conversation shared by every adapter. The trusted system instruction travels in its own
+ * field; every user/assistant message (including fenced untrusted-data blocks) stays byte-identical
+ * across protocols. Consecutive same-role messages merge and the list always starts with a user
+ * turn, matching both OpenAI chat-completions and Anthropic messages requirements.
+ */
+export function adapterMessages(args: Pick<AdapterArgs, "messages" | "prompt">): ChatMessageInput[] {
+  const source = args.messages && args.messages.length > 0 ? args.messages : [{ role: "user" as const, content: args.prompt }];
+  const merged: ChatMessageInput[] = [];
+  for (const message of source) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    const content = typeof message.content === "string" ? message.content : "";
+    const last = merged[merged.length - 1];
+    if (last && last.role === message.role) last.content = `${last.content}\n\n${content}`;
+    else merged.push({ role: message.role, content });
+  }
+  while (merged.length > 0 && merged[0].role !== "user") merged.shift();
+  return merged.length > 0 ? merged : [{ role: "user", content: args.prompt }];
+}
 
 /** Non-empty reasoning parts joined into one text (duplicates dropped), or undefined when there is none. */
 export function joinReasoning(parts: unknown[]): string | undefined {

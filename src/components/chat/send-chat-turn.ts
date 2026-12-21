@@ -1,6 +1,11 @@
 "use client";
 
 /**
+ * [INPUT]: depends on POST /api/ai/chat and shared chat/GenUI contract types
+ * [OUTPUT]: exports sendChatTurn(), TurnPayload, TurnReply and TurnResult
+ * [POS]: client transport for one chat turn; sends attachments as a structured file array, never as concatenated prompt text
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Sends one message to POST /api/ai/chat and reads the reply as it is worked on
  * (newline-delimited JSON: started → thinking / reasoning_delta / step_started / block_start /
  * step_finished / block_patch / block_end / action_proposed … → message or error).
@@ -10,7 +15,7 @@ import type { BlockTurnContext, UiBlock } from "@/lib/genui/types";
 import type { ChatMessage, TurnProgressEvent } from "./chat-types";
 
 /** `context`: the message comes from a block's `prompt` action ("Compare these" on b1). */
-export type TurnPayload = { assistant: AssistantSlug; message: string; language: string; sessionId?: string; model?: ModelChoice; context?: BlockTurnContext };
+export type TurnPayload = { assistant: AssistantSlug; message: string; language: string; sessionId?: string; model?: ModelChoice; context?: BlockTurnContext; /** structured text attachments; the server screens each file before prompt use */ attachments?: { name: string; text: string }[] };
 
 /** Final `message` event: the stored reply (with its blocks) plus the chat's running totals and the balance after the charge. */
 export type TurnReply = {

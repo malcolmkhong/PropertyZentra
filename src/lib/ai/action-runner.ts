@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on the policy kernel (fresh resolution + stored authorization), previewAction, authorized executor dispatch and chat/notification services
+ * [OUTPUT]: exports executeAiAction(), rejectAiAction(), loadActionPayload(), protectActionArgs(), revealActionArgs(), scrubSecretArgs(), actionTitle and stored payload types
+ * [POS]: final execution boundary for claimed AI_ACTION approvals; revalidates current account, assistant, role, LPEPH, matrix and args hash, re-runs preview, then executes and reports the outcome
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * AI action runner — executes (or drops) a stored AI_ACTION approval and pushes the outcome back
  * into the requester's chat session (+ a notification when someone else decided). Called by the
  * action lifecycle (src/lib/ai/assistants/actions.ts: the owner's Confirm) and by resolveApproval
@@ -7,10 +12,11 @@
  * as "done".
  */
 import { db } from "@/lib/core/db";
-import { executeTool, maskSecrets, secretArgValues, type ToolArgs, type ActorRole } from "@/lib/ai/tools/executors";
+import { executeAuthorizedTool, maskSecrets, secretArgValues, type ToolArgs, type ActorRole } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { catalogItem } from "@/lib/ai/permission-catalog";
-import { changeLine, type ActionPreview } from "@/lib/ai/tools/preview";
+import { changeLine, previewAction, type ActionPreview } from "@/lib/ai/tools/preview";
+import { actionAssistant, authorizeStoredTool, resolvePolicy } from "@/lib/ai/policy";
 import type { AssistantKey } from "@/lib/ai/assistants/types";
 import { notifyUser } from "@/lib/notifications/notify";
 import { postToChat } from "@/lib/ai/chat-posts";
@@ -37,6 +43,10 @@ export type StoredActionPayload = {
   /** the permission matrix said APPROVAL when it was proposed */
   needsApproval?: boolean;
   sensitive?: boolean;
+  /** SHA-256 of tool + canonical plaintext args; catches stored-request tampering */
+  argsHash?: string;
+  /** policy semantics version at proposal time */
+  policyVersion?: string;
 };
 
 /** Who decided: the owner confirming their own card, or an admin approving / denying. */
@@ -82,13 +92,6 @@ export function revealActionArgs(toolName: string, args: ToolArgs): ToolArgs {
   return next;
 }
 
-const ROLE_ASSISTANT: Record<ActorRole, AssistantKey> = { ADMIN: "ADMIN", AGENT: "AGENT", USER: "MEMBER" };
-
-/** The assistant a request came from (rows before W7 have none: derived from the actor role). */
-export function actionAssistant(payload: Pick<StoredActionPayload, "assistant" | "role">): AssistantKey {
-  return payload.assistant ?? ROLE_ASSISTANT[payload.role ?? "ADMIN"];
-}
-
 /** The action's plain-language name ("Update listing"), never the internal tool key. */
 export const actionTitle = (tool: string | undefined, fallback: string) => (tool ? toolByName(tool)?.title : undefined) ?? fallback;
 
@@ -122,7 +125,7 @@ export async function executeAiAction(approvalId: string, decider: ActionDecider
     return { ok: false, summary: `The AI action could not be run — ${error}.`, outcome: `Couldn't apply: ${error}. Nothing was changed.`, error };
   }
   const title = actionTitle(payload.tool, approval.title);
-  const role = payload.role ?? "ADMIN";
+  let role: ActorRole = payload.role ?? "ADMIN";
   const argSecrets = secretArgValues(payload.args ?? {}, toolByName(payload.tool)?.secretArgs);
   const input = maskSecrets(payload.args, argSecrets);
   const approvedBy = decider.via === "approve" ? `Approved by ${decider.name}` : "Confirmed";
@@ -132,8 +135,26 @@ export async function executeAiAction(approvalId: string, decider: ActionDecider
   let toolEntry: Record<string, unknown>;
   let link: string | undefined;
   try {
+    // Stored approvals carry intent, never standing authority: reload current DB policy, assistant,
+    // role, LPEPH, profile tool, matrix and canonical argument binding before execution.
+    const resolution = await resolvePolicy(payload.userId, actionAssistant(payload));
+    if (!resolution.ok) {
+      await db.systemLog.create({ data: { level: "AUDIT", source: "ai_gate", action: "action_revalidation_failed", message: `Refused stored action for ${payload.userId}: ${resolution.message}`, meta: JSON.stringify({ approvalId, assistant: actionAssistant(payload), code: resolution.code }) } }).catch(() => {});
+      throw new Error(resolution.message);
+    }
+    const policy = resolution.policy;
+    role = policy.actorRole;
     const execArgs = revealActionArgs(payload.tool, payload.args ?? {});
-    const result = await executeTool(payload.tool, execArgs, { userId: payload.userId, userName: payload.userName, role, sessionId: payload.sessionId || undefined });
+    const authorization = authorizeStoredTool(policy, payload, execArgs);
+    if (!authorization.ok) {
+      await db.systemLog.create({ data: { level: "AUDIT", source: "ai_gate", action: "action_revalidation_failed", message: `Refused stored action ${payload.tool} for ${policy.actorRole} ${policy.user.id}: ${authorization.reason}`, meta: JSON.stringify({ approvalId, assistant: policy.assistant, code: authorization.code, policyVersion: policy.policyVersion }) } }).catch(() => {});
+      throw new Error(authorization.reason);
+    }
+    const ctx = { userId: policy.user.id, userName: policy.user.name || policy.user.email, role: policy.actorRole, sessionId: payload.sessionId || undefined };
+    // Re-run the tool's own dry-run checks against current data before the write.
+    const preview = await previewAction(payload.tool, execArgs, ctx);
+    if (!preview.ok) throw new Error(preview.errors.join(" ") || "The request is no longer valid.");
+    const result = await executeAuthorizedTool(authorization, execArgs, ctx);
     resultSecrets = result.secrets ?? [];
     link = result.link;
     const done = maskSecrets(resultText(result.summary, payload.preview, resultSecrets.length > 0), resultSecrets);

@@ -96,7 +96,10 @@
 - `src/instrumentation.ts` — starts the scheduler in the Node runtime.
 - `src/features/memory/` — centralized memory services. One engine, isolated scopes (`MEMBER`, `INVESTOR`, `AGENT`, `ADMIN`, `VISITOR`). `read-memory.ts` reads active facts with a token cap; `permissions.ts` resolves scope and denies cross-user/cross-role access. The model never calls memory writes as tools.
 - `src/features/memory/admin.ts` — governance services for `/admin/data/memory`: masked list, reason-gated detail, edit/delete, and `AiMemoryEvent` audit rows. All database access fails closed before migration.
-- `src/lib/ai/chat-memory-context.ts` — chat-to-memory bridge. Resolves scope from server account data only and formats memory as labelled user-provided context. `chat-turn.ts` calls this fail-soft before the engine; an absent memory table or feature flag never blocks chat.
+- `src/lib/ai/chat-memory-context.ts` — chat-to-memory bridge. Resolves scope from server account data only and emits plain data lines; `chat-engine.ts` fences them as an untrusted `memory` block (never system instructions). `chat-turn.ts` reads only when `AI_MEMORY` consent is active and fails soft when the table is absent; an absent memory table or feature flag never blocks chat.
+- `src/lib/ai/policy/index.ts` — central authorization policy kernel. Resolves fresh account, assistant, actor role, enabled tools, LPEPH state, permission matrix and quota key; authorizes live tool calls and re-authorizes stored `AI_ACTION` approvals with canonical argument hashes.
+- `src/lib/ai/prompt-safety.ts` — untrusted data boundary helpers. Normalizes and screens memory, attachment and tool-output text, and formats fenced `<<<UNTRUSTED_DATA>>>` blocks; trusted system prompts never embed those values.
+- `src/lib/ai/chat-attachments.ts` — pure validation for structured chat attachments (count, safe file names, size budget within the message limit and strict injection screening).
 - `src/features/knowledge-base/` — role-isolated KB retrieval. `search.ts` filters approved sources before ranking and returns citation-ready chunks. `admin-workflow.ts` imports draft documents, chunks text, publishes approvals and writes `KbChange` audit rows. `knowledge_search` is a registered read tool with `KB1` permission and a fail-soft executor; profiles must enable it explicitly. `/admin/data/knowledge` lists, imports and publishes documents.
 - `src/lib/ai/discovery/` — Cloudflare Workers AI model discovery and `AiModelCatalogue` sync for `/admin/ai/models`. This catalogue dashboard is separate from runtime provider/model selection; provider model refresh uses `POST /api/admin/ai/models {providerId}` through `services/ai-models.ts` → `syncAiModels` → `listProviderModels`.
 - `src/lib/ai/runtime.ts` + `src/lib/ai/runtime-config.ts` — single server-only completion entry point (`runAiCompletion`), model sync (`syncAiModels`), connection probe (`testAiConnection`), usage ledger and readiness/routing config. `readAiConfig(providerId?)` resolves the selected or named provider; `runtimeReady` fails closed when required provider fields are missing or, in gateway mode, the active gateway is unconfigured; `withGatewayRoute` resolves the effective gateway route. Model discovery calls the provider listing API directly.
@@ -105,8 +108,11 @@
 - `src/lib/ai/assistants/` — the three chat assistants (Console / Agent / PropertyZentra): contract
   `types.ts` (client-safe), routing + Auto `routing.ts`, profiles (`defaults.ts`, `profiles.ts`,
   `store.ts`), `models.ts`, `billing.ts`, card lifecycle `actions.ts`; engine around them in
-  `src/lib/ai/chat-*.ts` (`chat-turn.ts` per request, `chat-engine.ts` tool loop), gate in
-  `src/lib/ai/tools/gate.ts`. Credit prices: `src/lib/credits.ts` + `src/lib/ai/providers/credit-pricing.ts`.
+  `src/lib/ai/chat-*.ts` (`chat-turn.ts` per request, `chat-engine.ts` tool loop), policy kernel in
+  `src/lib/ai/policy/`, gate in `src/lib/ai/tools/gate.ts`. Stored actions and confirmed cards
+  revalidate fresh policy and argument hashes in `action-runner.ts` before executing through
+  `executeAuthorizedTool`. Wire adapters in `src/lib/ai/adapters/` share `adapterMessages()`
+  normalization. Credit prices: `src/lib/credits.ts` + `src/lib/ai/providers/credit-pricing.ts`.
   See `docs/AI-ASSISTANTS.md` and `.claude/CLAUDE.md`.
 - `src/components/chat/` — AI assistant dock on the prompt-kit kit (one root mount, one window per
   assistant). `ai-dock-loader.tsx` is the root-layout mount: it renders the launcher and lazily

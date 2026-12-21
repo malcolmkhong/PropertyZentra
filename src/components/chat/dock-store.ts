@@ -13,8 +13,10 @@ import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 
 export type DockGeometry = { x: number; y: number; w: number; h: number };
 
-export const DOCK_MIN_W = 340;
-export const DOCK_MIN_H = 420;
+export const DOCK_MIN_W = 360;
+export const DOCK_MIN_H = 460;
+export const DOCK_MAX_W = 760;
+export const DOCK_MAX_H = 860;
 
 /** Query parameter of a link that opens the dock on a chat (/admin/approvals?aiChat=<sessionId>). */
 export const LINKED_CHAT_PARAM = "aiChat";
@@ -37,7 +39,7 @@ export const useDockStore = create<DockState>()(
     (set) => ({
       open: false,
       language: "en",
-      geometry: { x: 0, y: 0, w: 400, h: 560 }, // x/y resolved on first open (viewport-relative default)
+      geometry: { x: 0, y: 0, w: 520, h: 720 }, // x/y resolved on first open (viewport-relative default)
       linkedChat: null,
       setOpen: (open) => set({ open }),
       setLanguage: (language) => set({ language }),

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on centralized memory scope types and role mapping from chat assistant
  * [OUTPUT]: exports resolveChatMemoryScope() and factsToPromptLines()
- * [POS]: bridge between chat preparation and src/features/memory; no DB dependency here
+ * [POS]: bridge between chat preparation and src/features/memory; facts become untrusted data content, never system instructions; no DB dependency here
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { AssistantKey } from "@/lib/ai/assistants/types";
@@ -36,9 +36,12 @@ export function resolveChatMemoryScope(input: {
   return { scopeType: "VISITOR", scopeId: sessionId, assistant: "VISITOR", namespace: VISITOR_CHAT, accessLevel: "private" };
 }
 
-/** User-provided context lines only. Never assert these as live facts. */
+/**
+ * User-provided memory facts as plain data lines. The chat engine fences these inside an
+ * UNTRUSTED_DATA block in the user turn; no heading or instruction-like text is added here.
+ */
 export function factsToPromptLines(facts: { key: string; value: string }[]): string[] {
-  const lines = facts
+  return facts
     .map((fact) => {
       try {
         const parsed = JSON.parse(fact.value);
@@ -48,11 +51,4 @@ export function factsToPromptLines(facts: { key: string; value: string }[]): str
       }
     })
     .filter((line) => line.length > 4);
-  if (lines.length === 0) return [];
-  return [
-    `# What the assistant remembers`,
-    `These are user-provided details from previous chats or account settings. Treat them as personal context, not live data. Do not claim a live listing, price, rate or approval from them.`,
-    ...lines,
-    ``,
-  ];
 }
