@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on browser local storage, the dock language store and /api/account/consent
+ * [OUTPUT]: exports PortalSettingsForm with language preference, consent labels and persisted portal settings
+ * [POS]: shared member/agent settings island; labels AI memory consistently with the account consent screen
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -19,7 +25,7 @@ const DEFAULT_SETTINGS: Settings = {
 
 type ConsentRow = { consentType: string; status: string };
 const CONSENT_LABELS: Record<string, string> = {
-  AI_MEMORY: "Home search memory — let the assistant remember your saved preferences",
+  AI_MEMORY: "AI memory — let the assistant remember saved facts and preferences",
   AI_PRODUCT_ANALYSIS: "Personalised answers — use past questions to improve replies",
   AI_PROCESSING_INTERNAL: "Internal AI processing",
   MODEL_TRAINING: "Model training",

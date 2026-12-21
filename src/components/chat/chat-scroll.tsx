@@ -1,6 +1,13 @@
 "use client";
 
-/** Conversation body of the AI dock: empty-state greeting and starters, messages, notices and the live progress of the reply being worked on. */
+/**
+ * [INPUT]: depends on dock context, chat message types and reply renderers, including assistant-message, action cards and GenUI blocks
+ * [OUTPUT]: exports ChatScroll for the dock conversation body, live reply, card result lines and memory suggestion notice
+ * [POS]: message stream view of the AI dock; renders system notices locally and delegates replies to AssistantMessage
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Conversation body of the AI dock: empty-state greeting and starters, messages, notices and the live progress of the reply being worked on.
+ */
 import Link from "next/link";
 import { CornerDownRight, Sparkles } from "lucide-react";
 import { Message, MessageAvatar } from "@/components/ui/message";
@@ -18,6 +25,7 @@ import { ActionCards } from "./action-card";
 import { useDock } from "./dock-context";
 import { MessageBlocks } from "@/components/genui/message-blocks";
 import { genuiStrings } from "@/lib/genui/i18n";
+import { fillText } from "@/lib/chat/chat-i18n";
 import { componentSpec } from "@/lib/genui/registry";
 import { replyBlocks, runBlockOf } from "./chat-blocks";
 import { ResultText } from "./result-text";
@@ -104,7 +112,7 @@ export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newe
   );
 }
 
-/** A SYSTEM row: the model-switch divider, the credits warning, or a message posted by the platform. */
+/** A SYSTEM row: the model-switch divider, credits warning, memory suggestion notice, or a message posted by the platform. */
 function Notice({ message }: { message: ChatMessage }) {
   const { t, freeResetsAt } = useDock();
   if (message.meta?.notice === "model_switch") {
@@ -125,6 +133,21 @@ function Notice({ message }: { message: ChatMessage }) {
         </span>
         {/* G17: the daily free messages come back at Malaysia midnight */}
         {freeResetsAt !== undefined && <span className="mt-0.5 block text-[11px]">{resetLine(t.resetsAt, freeResetsAt)}</span>}
+      </SystemMessage>
+    );
+  }
+  if (message.meta?.notice === "memory_suggestion") {
+    const count = message.meta.memoryDraftCount ?? 1;
+    const text = count > 1 ? fillText(t.memorySuggestionsReady, { count }) : t.memorySuggestionReady;
+    return (
+      <SystemMessage className="border-[#d4af6a]/40 bg-[#f7e7ce]/20 text-xs text-[#6b532d] dark:text-[#e8d2aa]">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Sparkles className="size-3 text-[#b08d57] dark:text-[#d4af6a]" aria-hidden />
+          {text} —{" "}
+          <Link href="/account/home-search" className="font-semibold text-bronze-dark underline underline-offset-2 dark:text-[#e8d2aa]">
+            {t.reviewMemory}
+          </Link>
+        </span>
       </SystemMessage>
     );
   }

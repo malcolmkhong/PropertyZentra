@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services, chat-summary replay, attachment validation, prompt screening and chat engine
  * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome
- * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, and stores screened user messages before the engine runs
+ * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, stores screened user messages, and stores safe reply memory ids/layer/source metadata (never values) for the dock chip
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * prepareChatTurn: assistant + policy → consent → quota → session → history → model/billing → store message → retrieve memory/summary.
@@ -29,7 +29,7 @@ import { chatSendWait } from "@/lib/ai/chat-throttle";
 import { trackRunningTurn } from "@/lib/ai/chat-stop";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
-import { loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
+import { chatReplyMemoryMeta, loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 import { parseAttachments } from "@/lib/ai/chat-attachments";
 import { recordMemoryRetrieval, recordMemoryUsage, type RetrievedMemory } from "@/features/memory";
 import { loadChatSummaryForPrompt } from "@/features/chat-summary";
@@ -342,6 +342,7 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       ...(turn.free ? { free: true } : {}),
     };
     // the old top-level fields stay for older readers
+    const memory = chatReplyMemoryMeta(turn.memoryUsage, input.summaryText);
     const meta = {
       tools: result.tools,
       ...(result.reasoning ? { reasoning: result.reasoning } : {}),
@@ -351,6 +352,7 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       model: usage.model,
       language: result.language,
       usage,
+      ...(memory ? { memory } : {}),
       ...(result.checks.length > 0 ? { engineChecks: result.checks } : {}),
       ...(result.partial ? { partial: true } : {}),
       ...(result.stopped ? { stopped: true } : {}),

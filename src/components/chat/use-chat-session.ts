@@ -1,10 +1,15 @@
 "use client";
 
 /**
+ * [INPUT]: depends on session and memory-activity APIs, GenUI block types, session payloads and memory notice helpers
+ * [OUTPUT]: exports useChatSession() and polling constants for the open session, messages, blocks, actions, usage and memory suggestion notice
+ * [POS]: session state hook of the AI dock; restores drafts notice on load, preserves it across refreshes, and watches delayed replies/runs/blocks
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Conversation state of the AI dock: the open session of this assistant, loading it, starting a
- * new one, and watching for results that arrive later — approval decisions posted back, background
+ * new one, watching for results that arrive later — approval decisions posted back, background
  * runs, GenUI blocks still changing (a run's progress card), and a reply still being written when
- * the page was reloaded mid-answer.
+ * the page was reloaded mid-answer — and restoring the quiet memory suggestion notice for open drafts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +17,8 @@ import { errorMessage } from "@/lib/core/api-client";
 import type { ActionStatus, AssistantKey, SessionUsage } from "@/lib/ai/assistants/types";
 import { isLiveBlockStatus, type UiBlock } from "@/lib/genui/types";
 import type { ApprovalOutcomes, BlockMap, ChatMessage, SessionPayload } from "./chat-types";
-import { fetchSession } from "./assistant-api";
+import { fetchMemoryActivity, fetchSession } from "./assistant-api";
+import { memoryNoticeId, withMemoryNotice } from "./memory-notice";
 import { blockMapOf, mergeBlocks, withAddedBlockIds } from "./chat-blocks";
 
 /** Same as the chat route's maxDuration: a reply can still be on its way this long after the user's message. */
@@ -82,7 +88,13 @@ export function useChatSession(assistant: AssistantKey, open: boolean, latestSes
   /** `replaceMessages`: a full read of another (or the same) chat — its blocks replace the kept ones too. */
   const applyPayload = useCallback((data: SessionPayload, replaceMessages: boolean) => {
     // replace only when something was added, so a secret shown once is not swapped for its masked copy
-    setMessages((current) => (replaceMessages || data.messages.length !== current.length ? data.messages : [...current]));
+    setMessages((current) => {
+      const next = replaceMessages || data.messages.length !== current.length ? data.messages : [...current];
+      if (replaceMessages) return next;
+      const noticeId = memoryNoticeId(data.session.id);
+      const kept = current.find((message) => message.id === noticeId);
+      return kept && !next.some((message) => message.id === noticeId) ? [...next, kept] : next;
+    });
     setSessionUsage(data.usage ?? null);
     if (data.actions) setStoredActions(data.actions);
     setWaitingForReply(replyStillComing(data.messages));
@@ -95,11 +107,14 @@ export function useChatSession(assistant: AssistantKey, open: boolean, latestSes
   const loadSession = useCallback(async (id: string, quiet = false) => {
     const version = ++conversationVersion.current;
     try {
-      const data = await fetchSession(assistant, id);
+      const [data, activity] = await Promise.all([
+        fetchSession(assistant, id),
+        fetchMemoryActivity(id).catch(() => null),
+      ]);
       if (version !== conversationVersion.current) return;
       setSessionId(data.session.id);
       setStoredActions(data.actions ?? {});
-      applyPayload(data, true);
+      applyPayload({ ...data, messages: withMemoryNotice(data.messages, data.session.id, activity?.count ?? 0) }, true);
       watchingSince.current = Date.now();
     } catch (error) {
       if (!quiet) toast.error(errorMessage(error, "Failed to load conversation"));

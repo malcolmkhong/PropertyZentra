@@ -55,7 +55,7 @@ function accountSections(role: string, agentStatus: string | undefined, badges: 
         { label: "My tier", href: "/account/tier", icon: Coins },
         { label: "Credits", href: "/account/credits", icon: Coins },
         ...(role === "AGENT" && agentStatus === "APPROVED" ? [] : [{ label: agentStatus === "PENDING" ? "Agent application (pending)" : "Become an Agent", href: "/account/agent-application", icon: ShieldCheck }]),
-        { label: "My home search memory", href: "/account/home-search", icon: Brain },
+        { label: "AI memory", href: "/account/home-search", icon: Brain },
         { label: "AI & data consent", href: "/account/consent", icon: ShieldCheck },
         { label: "My data rights", href: "/account/data-rights", icon: FileDown },
         { label: "Help & support", href: "/account/help", icon: Shield },

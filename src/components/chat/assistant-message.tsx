@@ -1,9 +1,14 @@
 "use client";
 
 /**
+ * [INPUT]: depends on dock context, markdown/GenUI renderers, reply feedback API, usage display and MemoryChip
+ * [OUTPUT]: exports AssistantAvatar and AssistantMessage for one stored reply with steps, blocks, links, memory chip, feedback and usage
+ * [POS]: reply renderer of the AI dock; renders safe meta.memory through MemoryChip and never resolves fact values from chat metadata
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * One AI reply in the dock (DESIGN D1 order): how the AI worked → confirmation cards → answer
  * text → GenUI blocks (cards, charts, tables, photos; an old reply's photos, listing card and
- * tables through the legacy adapter) → related links → copy, 👍 / 👎 (saved) and the usage line.
+ * tables through the legacy adapter) → related links → memory chip, copy, 👍 / 👎 (saved) and the usage line.
  */
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
@@ -23,6 +28,7 @@ import { readableMarkdownTables } from "./markdown-tables";
 import { AiProcess } from "./ai-process";
 import { ActionCards } from "./action-card";
 import { MessageUsage } from "./message-usage";
+import { MemoryChip } from "./memory-chip";
 import { ScrollHint } from "./scroll-hint";
 import { saveFeedback } from "./assistant-api";
 import { useDock } from "./dock-context";
@@ -156,6 +162,7 @@ export function AssistantMessage({ message, isNewest, outcomes }: {
 
         {/* wraps instead of cutting the usage line off when the dock is narrow (N14) */}
         <MessageActions className="-ml-1 flex-wrap gap-0.5">
+          {message.meta?.memory?.used?.length ? <MemoryChip memory={message.meta.memory} actorRole={actorRole} /> : null}
           <MessageCopyButton text={copyText} t={t} />
           <ReplyFeedback messageId={message.id} saved={message.meta?.feedback ?? null} t={t} />
           {usage && <MessageUsage usage={usage} steps={tools.length} />}

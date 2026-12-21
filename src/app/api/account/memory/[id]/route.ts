@@ -66,7 +66,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
   const isUndo = body.undo === true;
   if (!isUndo && !(await hasActiveConsent(user.id, "AI_MEMORY"))) {
-    return NextResponse.json({ error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
+    return NextResponse.json({ error: "AI memory is switched off. Turn on AI memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
   }
   let safeValue: string | undefined;
   if (body.value !== undefined) {

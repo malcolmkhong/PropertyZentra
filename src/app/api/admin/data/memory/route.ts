@@ -6,7 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
-import { forgetAdminMemory, getAdminMemory, listAdminMemory, updateAdminMemory } from "@/features/memory";
+import { forgetAdminMemory, getAdminMemory, listAdminMemory, updateAdminMemory, type MemoryScopeType } from "@/features/memory";
 import { readPagination } from "@/lib/core/pagination";
 import { buildCsv } from "@/lib/core/csv";
 import { auditLog } from "@/lib/core/audit";
@@ -14,16 +14,23 @@ import { malaysiaIsoDate } from "@/lib/core/format";
 
 export const dynamic = "force-dynamic";
 
+const SCOPE_TYPES: readonly MemoryScopeType[] = ["VISITOR", "MEMBER", "INVESTOR", "AGENT", "AGENCY", "ADMIN_PERSONAL", "PLATFORM_WORK"];
+
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function bodyRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;
   const params = req.nextUrl.searchParams;
+  const scopeType = text(params.get("scopeType"));
   const filters = {
-    scopeType: (text(params.get("scopeType")) || undefined) as any,
+    ...(SCOPE_TYPES.includes(scopeType as MemoryScopeType) ? { scopeType: scopeType as MemoryScopeType } : {}),
     namespace: text(params.get("namespace")) || undefined,
     status: text(params.get("status")) || undefined,
     search: text(params.get("search")) || undefined,
@@ -64,23 +71,23 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;
-  const body = await req.json().catch(() => ({}));
-  const result = await getAdminMemory(text((body as any).id), user.id, text((body as any).reason));
+  const body = bodyRecord(await req.json().catch(() => ({})));
+  const result = await getAdminMemory(text(body.id), user.id, text(body.reason));
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }
 
 export async function PATCH(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;
-  const body = await req.json().catch(() => ({}));
-  const result = await updateAdminMemory(text((body as any).id), user.id, text((body as any).reason), (body as any).value);
+  const body = bodyRecord(await req.json().catch(() => ({})));
+  const result = await updateAdminMemory(text(body.id), user.id, text(body.reason), body.value);
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }
 
 export async function DELETE(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;
-  const body = await req.json().catch(() => ({}));
-  const result = await forgetAdminMemory(text((body as any).id), user.id, text((body as any).reason));
+  const body = bodyRecord(await req.json().catch(() => ({})));
+  const result = await forgetAdminMemory(text(body.id), user.id, text(body.reason));
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }

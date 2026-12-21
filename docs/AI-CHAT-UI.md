@@ -18,8 +18,11 @@ progress reaches the screen.
 | `usage-meter.tsx`, `chat-usage.ts` | Context meter: chat credits (paying users) or tokens (free use — admins and agents), details popover with "Free today: X of N messages left" for members with a daily free allowance, 402 balance warning with Top up. |
 | `message-usage.tsx` | Per-reply usage line ("Auto → MiniMax-M2 · 3K · 4 sen", "… · free" for a daily free message) with an in/out tokens tooltip; it wraps instead of being cut off. |
 | `history-panel.tsx` | This assistant's past chats (title, relative time, credits). |
-| `chat-scroll.tsx` | Conversation body: greeting and starters, messages, live reply ("Thinking…" / running steps, live block skeletons), "still working" after a reload; quiet lines for card results and run results whose progress card is in the chat; a context chip on messages sent by a block's prompt action. |
-| `assistant-message.tsx` | One stored reply: steps → confirmation cards → "Stopped" label (`meta.stopped`) → answer text (newest one revealed progressively) → GenUI blocks (anchored `[[b1]]` blocks inside the text, the rest after it; old replies through the legacy adapter) → links → copy (without anchors), 👍 / 👎 (saved), usage line. Link chips show the page name (`linkLabel`, else `pageLabelFor` from `src/lib/ai/page-links.ts`), never a raw path. |
+| `chat-scroll.tsx` | Conversation body: greeting and starters, messages, live reply ("Thinking…" / running steps, live block skeletons), "still working" after a reload; quiet lines for card results, run results whose progress card is in the chat, and the local memory suggestion notice with a Review memory link; a context chip on messages sent by a block's prompt action. |
+| `assistant-message.tsx` | One stored reply: steps → confirmation cards → "Stopped" label (`meta.stopped`) → answer text (newest one revealed progressively) → GenUI blocks (anchored `[[b1]]` blocks inside the text, the rest after it; old replies through the legacy adapter) → links → memory chip (when `meta.memory.used` has entries), copy (without anchors), 👍 / 👎 (saved), usage line. Link chips show the page name (`linkLabel`, else `pageLabelFor` from `src/lib/ai/page-links.ts`), never a raw path. |
+| `memory-chip.tsx` | Memory transparency chip: role/source labels (`Memory used`, `Private memory`, `Agency shared`, `Private + agency`, `Admin memory`), champagne-gold text shimmer on appearance and popover open, owned `/api/account/memory` fact resolution at open, removed-fact row, layer/source badges and Review memory link. Chat metadata carries ids/layer/source only. |
+| `memory-notice.ts` | Local-only helper: adds/updates/removes the quiet `memory_suggestion` SYSTEM notice (`{count} memory suggestions ready — Review memory`) for one session; never stored. |
+| `context-panel.tsx` | Context & summary panel under the dock header: rolling summary, context you gave, "Included as context in new replies" note and Manage memory link to `/account/home-search`. |
 | `chat-blocks.ts` | The dock's block map (by id, highest `rev` wins; fed by the stream, the stored reply, `blocksSince` reads and block actions), anchors (`replyParts`, `withoutAnchors`), `runBlockOf`. Blocks themselves: `src/components/genui/` — `docs/AI-GENUI.md`. |
 | `markdown-tables.ts` | Enum codes the model copied into a markdown table show their labels (`enumCodeLabel`, `src/lib/core/format.ts`). |
 | `ai-process.tsx`, `use-revealed-text.ts` | "Thought process" panel: one step per tool call (status icon, title, the AI's reason, details) + "Wrote the answer" when the provider returned reasoning; "Prepared a change for your review" for a card. In a live reply the reasoning streams in, revealed like typing (below). |
@@ -27,9 +30,9 @@ progress reaches the screen.
 | `result-text.tsx` | A card's result text (`readableResult`) with same-site paths as buttons: `/api/…` → "Download CSV" (download link), a page → "Open: <page>". Used in the card's Done / failed text and the quiet result line — links only when the result post has no block of its own (e.g. `file-download`). |
 | `scroll-hint.tsx` | Wide reply / data tables scroll sideways inside the bubble; the side with more content is shaded so the table does not look cut off. |
 | `dock-composer.tsx` | Message box: attach a small text file (counted with the message toward 8,000 chars), length counter > 6,000 chars, Send / Stop (the second click of a double-click on Send never presses Stop). |
-| `use-dock-turn.ts`, `send-chat-turn.ts` | Sending a message: `POST /api/ai/chat` with `Accept: application/x-ndjson`, live steps and cards; attachments travel as the structured `attachments: [{ name, text }]` field (never concatenated into the prompt text) and the server validates/screens them; one request per Send even on a fast double-click (synchronous guard). Stop aborts the stream (the server stops before its next AI call or step) and also calls `POST /api/ai/chat/stop {sessionId}`; the dock shows "Stopping…" and then the stored "Stopped" reply from the session read. |
-| `use-chat-session.ts` | Open session of this assistant, loading, New chat, usage totals, card statuses, watching for results that arrive later (while a block is loading / running: `?blocksSince` every 4 s for 5 min, then 10 s / 60 s). |
-| `assistant-api.ts` | Typed client: capabilities, sessions, card actions, reply feedback. |
+| `use-dock-turn.ts`, `send-chat-turn.ts` | Sending a message: `POST /api/ai/chat` with `Accept: application/x-ndjson`, live steps and cards; attachments travel as the structured `attachments: [{ name, text }]` field (never concatenated into the prompt text) and the server validates/screens them; one request per Send even on a fast double-click (synchronous guard). Stop aborts the stream (the server stops before its next AI call or step) and also calls `POST /api/ai/chat/stop {sessionId}`; the dock shows "Stopping…" and then the stored "Stopped" reply from the session read. After a reply, polls memory activity at 1.6 s / 3.8 s / 7 s for drafts from `after()` consolidation and adds the quiet memory suggestion notice. |
+| `use-chat-session.ts` | Open session of this assistant, loading, New chat, usage totals, card statuses, watching for results that arrive later (while a block is loading / running: `?blocksSince` every 4 s for 5 min, then 10 s / 60 s); restores the quiet memory suggestion notice from activity on full session load. |
+| `assistant-api.ts` | Typed client: capabilities, sessions, card actions, reply feedback and memory activity (`GET /api/account/memory/activity?sessionId=`). |
 | `dock-context.ts`, `dock-styles.ts`, `dock-format.ts` | Shared dock state, class names, relative time / clock formats (credits / tokens / USD formatters are in `src/lib/core/format.ts`). |
 | `use-dock-geometry.ts`, `dock-store.ts`, `chat-types.ts` | Desktop drag / resize (kept on screen); persisted open state / language / geometry, and `openChat(sessionId)` — opens the dock on a chat without a page load (Approval Center "Open chat"; a page loaded with `?aiChat=<sessionId>` does the same and tidies the URL); resize handles sit outside the clipped window so the whole rounded corner resizes; saved geometry is the preference while viewport clamping stays local, and resizing from a north/west edge keeps the opposite edge fixed; shapes of the API (assistant contract types come from `src/lib/ai/assistants/types.ts`). |
 
@@ -59,7 +62,9 @@ height is written to `--dock-bottom-offset` on `<html>` and the launcher moves u
   `POST /api/ai/chat/blocks/[id]/events` (`docs/AI-GENUI.md`); `PUT /api/ai/chat/messages/[id]/feedback`
   `{ value: "up" | "down" | null }` (saved in `meta.feedback`); card actions `GET/POST
   /api/ai/chat/actions[/id]` (`docs/AI-ASSISTANTS.md`); `POST /api/ai/chat/stop {sessionId}` →
-  `{ stopping }` (Stop).
+  `{ stopping }` (Stop); `GET /api/account/memory/activity?sessionId=<owned id>` →
+  `{ drafts: [{id, key}], count }` for pending drafts from that session's write scope only; returns
+  empty when `AI_MEMORY` consent is withdrawn and never returns fact values.
 
 ## How a reply is shown while it is being worked on
 
@@ -108,7 +113,9 @@ height is written to `--dock-bottom-offset` on `<html>` and the launcher moves u
    replies (and replies loaded from history) show their reasoning at once.
 5. Stored per reply (`ChatMessage.meta`): `tools[]` with `thought`, `reasoning`, `summary`, input
    (secrets masked), output, table, link, status flags and `action` (card proposal); `reasoning`
-   for the final answer; `usage` (model, tokens, credits, price, cost, `auto` reasons); `language`;
+   for the final answer; `usage` (model, tokens, credits, price, cost, `auto` reasons); `memory`
+   (`{ used: [{id, layer: "core" | "relevant", source: "private" | "agency" | "admin"}], totalTokens?,
+   summaryUsed? }`; ids/layer/source only, never fact values); `language`;
    `engineChecks` (honesty / dangling-ending guards that fired, `ui_fallback`, `ui_merge`); `ui`
    (`{v: 1, blocks: [ids]}`, the reply's `ChatBlock` rows); `partial` (answer from finished
    steps after a failure); `failed` (a stored friendly failure reply); `feedback`; result messages

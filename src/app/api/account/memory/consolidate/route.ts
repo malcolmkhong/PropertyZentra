@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (error) return error;
   if (!(await hasActiveConsent(user.id, "AI_MEMORY"))) {
     return NextResponse.json(
-      { error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" },
+      { error: "AI memory is switched off. Turn on AI memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" },
       { status: 403 },
     );
   }

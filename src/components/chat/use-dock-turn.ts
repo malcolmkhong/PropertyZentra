@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]: depends on dock chat transport, chat types, stream events and shared chat limits
- * [OUTPUT]: exports useDockTurn(), which sends messages with structured attachments and tracks live turns, stop, credits and errors
+ * [OUTPUT]: exports useDockTurn(), which sends messages with structured attachments, tracks live turns, stop, credits and errors, and polls memory activity for the quiet draft notice
  * [POS]: hook orchestrating one dock turn; checks message plus attachment length client-side and leaves server-side validation/screening authoritative
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -13,13 +13,17 @@
  * are at least 3 s apart (G15: the Send button counts down; the server answers TOO_FAST otherwise),
  * and an AI outage shows one friendly line — that message did not count (G14).
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssistantKey, ModelChoice, SessionUsage } from "@/lib/ai/assistants/types";
 import { CHAT_MESSAGE_MAX_LENGTH, type ChatLanguage, type ChatStrings } from "@/lib/chat/chat-i18n";
 import { applyBlockEvent, isBlockStreamEvent, type BlockTurnContext, type UiBlock } from "@/lib/genui/types";
 import type { Attachment, ChatMessage, LiveStepReasoning, LiveTurn, TurnProgressEvent } from "./chat-types";
-import { assistantSlug, stopTurn } from "./assistant-api";
+import { assistantSlug, fetchMemoryActivity, stopTurn } from "./assistant-api";
+import { withMemoryNotice } from "./memory-notice";
 import { sendChatTurn, type TurnReply } from "./send-chat-turn";
+
+/** Poll offsets after a reply: consolidation runs in after(), so drafts may appear a few seconds later. */
+const MEMORY_ACTIVITY_DELAYS_MS = [1600, 3800, 7000] as const;
 
 /** Shortest gap between two messages (the server's limit: 1 message / 3 s per user). */
 export const SEND_SPACING_MS = 3_000;
@@ -109,6 +113,41 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
   const turnSessionId = useRef<string | null>(null);
   const sending = liveTurn !== null;
   const { sessionId, setSessionId, setMessages, setSessionUsage, loadSession, watchFromNow, updateBlocks } = conversation;
+  const activityTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const activityGeneration = useRef(0);
+
+  const clearActivityWatch = useCallback(() => {
+    activityGeneration.current += 1;
+    for (const timer of activityTimers.current) clearTimeout(timer);
+    activityTimers.current = [];
+  }, []);
+
+  useEffect(() => () => clearActivityWatch(), [clearActivityWatch]);
+
+  /** Watches for drafts suggested by this reply and adds the quiet review notice when any appear. */
+  const watchMemoryActivity = useCallback((sessionIdToWatch: string) => {
+    clearActivityWatch();
+    const generation = activityGeneration.current;
+    const check = async (index: number) => {
+      if (generation !== activityGeneration.current) return;
+      try {
+        const activity = await fetchMemoryActivity(sessionIdToWatch);
+        if (generation !== activityGeneration.current) return;
+        if (activity.count > 0) {
+          setMessages((current) => withMemoryNotice(current, sessionIdToWatch, activity.count));
+          return;
+        }
+      } catch {
+        // A failed activity read must not disturb the reply; the memory page still shows drafts.
+      }
+      if (index + 1 < MEMORY_ACTIVITY_DELAYS_MS.length) {
+        const timer = setTimeout(() => void check(index + 1), MEMORY_ACTIVITY_DELAYS_MS[index + 1] - MEMORY_ACTIVITY_DELAYS_MS[index]);
+        activityTimers.current.push(timer);
+      }
+    };
+    const first = setTimeout(() => void check(0), MEMORY_ACTIVITY_DELAYS_MS[0]);
+    activityTimers.current.push(first);
+  }, [clearActivityWatch, setMessages]);
 
   /**
    * Sends `typed` (with the attachment); returns false when nothing was sent and the text should stay in the box.
@@ -160,6 +199,7 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
       setLowCredits(false);
       if (result.message.meta?.tools?.some((toolCall) => toolCall.pending || toolCall.running)) watchFromNow();
       onReplied(result);
+      watchMemoryActivity(result.sessionId);
       return true;
     }
     if (result.interrupted && result.sessionId) {
@@ -194,7 +234,7 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
       return false;
     }
     return true;
-  }, [assistant, language, model, sessionId, sending, t, setLiveTurn, setSessionId, setMessages, setSessionUsage, loadSession, watchFromNow, updateBlocks, onReplied]);
+  }, [assistant, language, model, sessionId, sending, t, setLiveTurn, setSessionId, setMessages, setSessionUsage, loadSession, watchFromNow, updateBlocks, onReplied, watchMemoryActivity]);
 
   /**
    * Stop: cancels the stream (the server sees the disconnect and stops before its next AI call or

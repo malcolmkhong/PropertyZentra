@@ -24,8 +24,8 @@ const ACCESS_BY_NAMESPACE: Record<string, MemoryAccessLevel> = {
   [VISITOR_CHAT]: "private",
 };
 
-/** Namespaces a signed-in member may manage from the account area. */
-export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO, AGENT_WORK, AGENCY_WORK] as const;
+/** Namespaces a signed-in user may manage from the account area; server-derived scopes still gate each role. */
+export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO, AGENT_WORK, AGENCY_WORK, ADMIN_PERSONAL] as const;
 
 export type MemberMemoryCaller = {
   id: string;

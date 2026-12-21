@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on the dock store for opening chat and setting language, plus shared help UI primitives
+ * [OUTPUT]: exports HelpCenter with role-specific help articles and search
+ * [POS]: shared member/agent help island; article copy points users to AI memory and assistant features
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useMemo, useState } from "react";
@@ -14,7 +20,7 @@ const ARTICLES: Record<"member" | "agent", HelpArticle[]> = {
     { title: "Understanding price alerts", category: "Search", summary: "Get notified when asking prices cross your target." },
     { title: "Requesting a viewing", category: "Viewings", summary: "Choose a time and send a viewing request to the listing agent." },
     { title: "Credits and AI messages", category: "Account", summary: "See what your daily message allowance covers." },
-    { title: "My home search memory", category: "Account", summary: "Teach PropertyZentra what you are looking for." },
+    { title: "AI memory", category: "Account", summary: "Review and manage facts the assistant remembers for you." },
   ],
   agent: [
     { title: "Publishing a listing", category: "Listings", summary: "Create a listing, add photos and submit it for review." },

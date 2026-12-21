@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * [INPUT]: depends on the shared UI Button and the summary API of one chat session
- * [OUTPUT]: exports the ContextPanel component (rolling summary + the context the user gave)
+ * [INPUT]: depends on the shared UI Button, Next Link, and the summary API of one chat session
+ * [OUTPUT]: exports the ContextPanel component (rolling summary, included-as-context note, Manage memory link and the context the user gave)
  * [POS]: compact context entry of the chat dock's history panel; reads the summary API, never calls a provider
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, RefreshCw, ScrollText } from "lucide-react";
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 import { Button } from "@/components/ui/button";
@@ -26,10 +27,10 @@ export type ChatSummaryPayload = {
  * The panel's own labels. The shared chat strings file is not touched by this feature, so the
  * three dock languages are kept here, beside the panel that uses them.
  */
-const LABELS: Record<ChatLanguage, { title: string; empty: string; facts: string; refresh: string; loading: string }> = {
-  en: { title: "Context & summary", empty: "No summary yet — open a chat or send a message.", facts: "Context you gave", refresh: "Refresh", loading: "Loading…" },
-  zh: { title: "背景与摘要", empty: "暂无摘要——打开一段对话或发送一条消息。", facts: "你提供的背景", refresh: "刷新", loading: "加载中…" },
-  ms: { title: "Konteks & ringkasan", empty: "Tiada ringkasan lagi — buka perbualan atau hantar mesej.", facts: "Konteks yang anda beri", refresh: "Muat semula", loading: "Memuatkan…" },
+const LABELS: Record<ChatLanguage, { title: string; empty: string; facts: string; refresh: string; loading: string; included: string; manage: string }> = {
+  en: { title: "Context & summary", empty: "No summary yet — open a chat or send a message.", facts: "Context you gave", refresh: "Refresh", loading: "Loading…", included: "Included as context in new replies", manage: "Manage memory" },
+  zh: { title: "背景与摘要", empty: "暂无摘要——打开一段对话或发送一条消息。", facts: "你提供的背景", refresh: "刷新", loading: "加载中…", included: "将作为新回复的上下文", manage: "管理记忆" },
+  ms: { title: "Konteks & ringkasan", empty: "Tiada ringkasan lagi — buka perbualan atau hantar mesej.", facts: "Konteks yang anda beri", refresh: "Muat semula", loading: "Memuatkan…", included: "Disertakan sebagai konteks dalam balasan baharu", manage: "Urus memori" },
 };
 
 async function readSummary(sessionId: string): Promise<ChatSummaryPayload> {
@@ -130,6 +131,15 @@ export function ContextPanel({ sessionId, language }: { sessionId: string | null
               )}
             </>
           )}
+          {(data?.summary || (data?.facts.length ?? 0) > 0) && (
+            <p className="text-[11px] text-muted-foreground/80">{t.included}</p>
+          )}
+          <Link
+            href="/account/home-search"
+            className="inline-flex text-[11px] font-semibold text-bronze-dark underline underline-offset-2 hover:text-bronze dark:text-[#d4af6a]"
+          >
+            {t.manage}
+          </Link>
         </div>
       )}
     </div>
