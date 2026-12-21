@@ -1,9 +1,13 @@
 /**
- * [INPUT]: no runtime dependencies; defines memory contracts shared by server services
- * [OUTPUT]: exports memory scope, service view, fact, proposal, and write input types
+ * [INPUT]: type-only Prisma row types from @prisma/client; defines memory contracts shared by server services
+ * [OUTPUT]: exports memory scope, service view, fact, proposal, write input, and Prisma row aliases
  * [POS]: type layer of src/features/memory; imported by read-memory, account APIs, and chat bridge
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import type { AiMemory, AiMemoryRevision } from "@prisma/client";
+
+export type MemoryRow = AiMemory;
+export type MemoryRevisionRow = AiMemoryRevision;
 
 export type MemoryScopeType = "VISITOR" | "MEMBER" | "INVESTOR" | "AGENT" | "AGENCY" | "ADMIN_PERSONAL" | "PLATFORM_WORK";
 export type MemoryAssistant = "VISITOR" | "MEMBER" | "AGENT" | "ADMIN";
@@ -37,6 +41,8 @@ export type MemoryFact = {
   lastUsedAt: string | null;
   useCount: number;
   expiresAt: string | null;
+  supersededAt?: string | null;
+  supersededBy?: string | null;
   updatedAt: string;
   createdAt: string;
 };
@@ -77,3 +83,27 @@ export type MemoryWriteInput = {
 };
 
 export type AiMemoryScope = MemoryScope;
+
+/** Consolidation action proposed by extraction or deterministic fallback. */
+export type MemoryCandidateAction = "ADD" | "UPDATE" | "MERGE" | "SUPERSEDE" | "NOOP";
+
+/** Strict candidate schema produced by extraction; evidenceQuote must occur in source text. */
+export type MemoryCandidate = {
+  key: string;
+  value: string;
+  category: MemoryCategory;
+  confidence: number;
+  evidenceQuote: string;
+  sourceMessageIds: string[];
+  proposedAction: MemoryCandidateAction;
+  reason: string;
+};
+
+export type ConsolidationOutcome = {
+  action: MemoryCandidateAction | "REJECTED";
+  key: string;
+  memoryId?: string;
+  supersededId?: string;
+  revision?: number | null;
+  reason: string;
+};

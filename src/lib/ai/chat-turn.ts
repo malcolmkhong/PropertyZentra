@@ -1,11 +1,11 @@
 /**
- * [INPUT]: depends on policy kernel, AI limits/consent, memory services, attachment validation, prompt screening and chat engine
+ * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services, chat-summary replay, attachment validation, prompt screening and chat engine
  * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome
- * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent and stores screened user messages before the engine runs
+ * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, and stores screened user messages before the engine runs
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * prepareChatTurn: assistant + policy → consent → quota → session → history → model/billing → store message.
- * completeChatTurn: run engine → charge credits → store reply, usage columns and blocks; never throws.
+ * prepareChatTurn: assistant + policy → consent → quota → session → history → model/billing → store message → retrieve memory/summary.
+ * completeChatTurn: run engine → charge credits → store reply, usage columns and blocks → bump memory usage and retrieval audit; never throws.
  */
 import { db } from "@/lib/core/db";
 import { ChatTurnError, runChatTurn, type ChatLanguage, type ChatTurnDeps, type ChatTurnEvent, type RunChatTurnInput } from "@/lib/ai/chat-engine";
@@ -29,10 +29,10 @@ import { chatSendWait } from "@/lib/ai/chat-throttle";
 import { trackRunningTurn } from "@/lib/ai/chat-stop";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
-import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
-import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
+import { loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 import { parseAttachments } from "@/lib/ai/chat-attachments";
-import { proposeMemory, readMemory } from "@/features/memory";
+import { recordMemoryRetrieval, recordMemoryUsage, type RetrievedMemory } from "@/features/memory";
+import { loadChatSummaryForPrompt } from "@/features/chat-summary";
 import { hasActiveConsent } from "@/features/consent";
 import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
 
@@ -60,6 +60,8 @@ export type PreparedTurn = {
   userMessageId: string;
   /** DB-backed quota reservation; closed after the turn */
   quotaReservationId: string;
+  /** active memory facts placed in this turn's prompt; counters bump after a reply is stored */
+  memoryUsage?: { items: RetrievedMemory[]; totalTokens: number };
 };
 
 const fail = (status: number, body: Record<string, unknown>): { outcome: TurnOutcome } => ({ outcome: { status, body } });
@@ -87,39 +89,6 @@ async function historyActionStates(sessionId: string, history: StoredChatMessage
   await expireStaleProposals({ chatSessionId: sessionId, id: { in: ids } });
   const rows = await db.approval.findMany({ where: { id: { in: ids }, chatSessionId: sessionId }, select: { id: true, status: true } });
   return Object.fromEntries(rows.filter((row) => (ACTION_STATES as readonly string[]).includes(row.status)).map((row) => [row.id, row.status as ActionState]));
-}
-
-/** Deterministic memory proposal: only an explicit "remember that X" line becomes a draft. */
-function memoryCandidate(message: string): { key: string; value: string } | null {
-  const match = /(?:please\s+)?remember\s+that\s+(.{3,300})/i.exec(message);
-  if (!match) return null;
-  const value = match[1].replace(/[.!?]+$/, "").trim();
-  if (value.length < 3) return null;
-  const key = value.length > 60 ? `${value.slice(0, 57).trimEnd()}…` : value;
-  return { key, value };
-}
-
-/** Draft proposals never reach readMemory(); only the account page can activate them. */
-async function proposeMemoryFromMessage(scope: ReturnType<typeof resolveChatMemoryScope>, account: ChatAccount, sessionId: string, message: string, messageId: string): Promise<void> {
-  if (!scope) return;
-  const candidate = memoryCandidate(message);
-  if (!candidate) return;
-  const screened = inspectUntrustedInput("memory", candidate.value, 2000, { strict: true });
-  if (!screened.ok) return;
-  try {
-    await proposeMemory({
-      scope,
-      key: candidate.key,
-      value: screened.text,
-      category: "fact",
-      confidence: 0.5,
-      actorId: account.id,
-      chatSessionId: sessionId,
-      sourceMessageId: messageId,
-    });
-  } catch {
-    // Memory proposal is optional context. Never break a chat turn on it.
-  }
 }
 
 function creditsLineFor(billing: AssistantBilling, balanceSen: number, modelLabel: string, allowance: DailyFreeAllowance | null): string {
@@ -156,7 +125,10 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const key = policy.assistant;
   const profile = policy.profile;
 
-  // Chat completion sends user text to a provider. Withdraw means no provider call.
+  // Internal processing and cross-border transfer are both required before a provider call.
+  if (!(await hasActiveConsent(account.id, "AI_PROCESSING_INTERNAL"))) {
+    return fail(403, { error: "AI chat needs Internal AI processing consent. Enable it in Account → AI & data consent.", code: "AI_PROCESSING_CONSENT_REQUIRED" });
+  }
   if (!(await hasActiveConsent(account.id, "CROSS_BORDER_AI"))) {
     return fail(403, { error: "AI chat needs Cross-border AI consent. Enable it in Account → AI & data consent.", code: "CROSS_BORDER_CONSENT_REQUIRED" });
   }
@@ -252,22 +224,13 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   });
   await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
 
-  const memoryScope = resolveChatMemoryScope({ assistant: key, account, sessionId });
+  const memoryScopes = resolveChatMemoryScopes({ assistant: key, account, sessionId });
   const hasMemoryConsent = await hasActiveConsent(account.id, "AI_MEMORY");
-  if (hasMemoryConsent) {
-    await proposeMemoryFromMessage(memoryScope, account, sessionId, message, userMessage.id);
-  }
 
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
-  let memoryLines: string[] = [];
-  try {
-    const scope = memoryScope ?? resolveChatMemoryScope({ assistant: key, account, sessionId });
-    if (scope && hasMemoryConsent) memoryLines = factsToPromptLines(await readMemory(scope));
-  } catch {
-    // Memory is optional context. Schema/key errors never block a chat turn.
-    memoryLines = [];
-  }
+  const { lines: memoryLines, usage: memoryUsage } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
+  const summaryText = await loadChatSummaryForPrompt(sessionId);
   return {
     turn: {
       input: {
@@ -290,6 +253,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
         actionStates,
         siteName,
         memoryLines,
+        ...(summaryText ? { summaryText } : {}),
       },
       account,
       key,
@@ -300,6 +264,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       free,
       userMessageId: userMessage.id,
       quotaReservationId: reserved.reservationId,
+      ...(memoryUsage ? { memoryUsage } : {}),
     },
   };
   } catch (error) {
@@ -410,6 +375,17 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
         costUsd,
       },
     });
+    if (turn.memoryUsage?.items.length) {
+      const groups = new Map<string, { scope: RetrievedMemory["scope"]; ids: string[] }>();
+      for (const item of turn.memoryUsage.items) {
+        const key = `${item.scope.scopeType}:${item.scope.scopeId}:${item.scope.assistant}:${item.scope.namespace}`;
+        const group = groups.get(key) ?? { scope: item.scope, ids: [] };
+        group.ids.push(item.fact.id);
+        groups.set(key, group);
+      }
+      for (const group of groups.values()) await recordMemoryUsage(group.scope, group.ids);
+      await recordMemoryRetrieval({ items: turn.memoryUsage.items, actorId: userId, chatSessionId: sessionId, totalTokens: turn.memoryUsage.totalTokens });
+    }
     const blocks = maskSecrets(result.blocks, result.secrets);
     if (blocks.length > 0) {
       // a failed block save must not turn a finished, charged reply into a failure: the dock shows the reply text

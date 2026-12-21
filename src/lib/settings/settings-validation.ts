@@ -58,6 +58,11 @@ export const SETTING_VALIDATORS: Record<string, (v: string) => string | null> = 
   currency: (v) => (/^[A-Z]{3}$/.test(v) ? null : "currency must be a 3-letter currency code such as MYR, USD or SGD"),
   listingExpiryDays: wholeNumber("listingExpiryDays", 1, 3650),
   featuredSlots: wholeNumber("featuredSlots", 0, 100),
+  retentionMemoryDeletedDays: wholeNumber("retentionMemoryDeletedDays", 1, 3650),
+  retentionMemoryExpiredDays: wholeNumber("retentionMemoryExpiredDays", 1, 3650),
+  retentionAuditDays: wholeNumber("retentionAuditDays", 1, 3650),
+  retentionUsageDays: wholeNumber("retentionUsageDays", 1, 3650),
+  retentionConsentDays: wholeNumber("retentionConsentDays", 1, 3650),
   heroImage: imagePath("heroImage"),
   heroImageSecondary: imagePath("heroImageSecondary"),
 

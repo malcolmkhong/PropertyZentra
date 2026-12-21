@@ -66,7 +66,7 @@ Postgres is the only supported database (`@prisma/adapter-pg` with bounded pool 
   maxTenure, min/max loan, lockInYears, fees/eligibility/features JSON, sourceUrl, lastVerified.
 
 ### AI backend
-- **AiMemory / AiChatSummary** — centralized scoped memory facts (private by `scopeType`, `scopeId`, `assistant`, `namespace`) and rolling chat summaries.
+- **AiMemory / AiChatSummary / AiMemoryRevision** — centralized scoped memory facts (private by `scopeType`, `scopeId`, `assistant`, `namespace`; lifecycle fields include `status`, `expiresAt`, `deletedAt`, `supersededAt`, `supersededBy`, `lastUsedAt`, `useCount`), immutable per-memory revision snapshots (cascade with the fact), and rolling chat summaries.
 - **KbDocument / KbChunk / KbChange** — approved role-isolated knowledge documents, chunks, and version/approval history.
 - **AiDataConsent / AiMemoryEvent** — PDPA consent state and memory-specific audit events.
 - **AiModelCatalogue / AiCustomProvider** — Cloudflare Workers AI model catalogue (pricing/capability metadata, assignments; managed at `/admin/ai/models`, separate from runtime model selection) and dynamic custom providers (`providerKey` unique, displayName, gatewayProviderPath, apiType `openai_compatible|anthropic_compatible`, encryptedApiKey, discoveryEndpoint, pricingEndpoint, isEnabled, syncStatus/lastSyncAt/lastSyncError; managed at `/admin/ai/providers`). Per-provider runtime configuration lives in Setting `aiProviderConfig` JSON (encrypted apiKey, baseUrl, selectedModel, modelsCache, connection status).

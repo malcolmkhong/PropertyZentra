@@ -29,10 +29,11 @@ The owner needs one place to see platform scale and AI spend. The admin console 
 
 ## What is deliberately blank
 
-Two metrics have no table behind them, so the API returns `null` for them and lists the reason in `warnings`. The dashboard renders them as "Unavailable" instead of showing a zero.
+One metric has no table behind it, so the API returns `null` for it and lists the reason in `warnings`. The dashboard renders it as "Unavailable" instead of showing a zero.
 
-- **Memory reads.** The memory service writes an `AiMemoryEvent` row for every write and for admin access, but never for a chat-side read. `AiMemory.useCount` exists in the schema and no code increments it, so it cannot stand in for a read counter either. The write count and the admin-access count are real and are reported.
 - **Knowledge retrievals.** `searchKnowledge()` ranks chunks in memory and writes no row. No retrieval log table exists in the schema, so retrieval counts cannot be derived.
+
+Memory reads are now counted from `AiMemoryEvent` rows with action `retrieved` (chat-side retrieval events). Detailed quality metrics live in the admin memory metrics endpoint and screen.
 
 Two more blanks follow from the data rather than from a missing table:
 
@@ -72,14 +73,14 @@ A metric is available when its table exists and the query succeeded. When a tabl
   "memory": {
     "available": true, "note": null,
     "facts": 18, "factsByStatus": [], "factsByNamespace": [],
-    "events": 24, "writes": 20, "adminAccessEvents": 4, "eventsByAction": [], "reads": null
+    "events": 24, "writes": 20, "adminAccessEvents": 4, "eventsByAction": [], "reads": 8
   },
   "knowledge": {
     "available": false, "note": "The knowledge base tables are not available in this database.",
     "documents": null, "documentsByStatus": [], "documentsByScope": [],
     "chunks": null, "changes": null, "changesByAction": [], "reads": null
   },
-  "warnings": ["Memory reads are unavailable: …"]
+  "warnings": ["Knowledge retrievals are unavailable: …"]
 }
 ```
 

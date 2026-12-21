@@ -14,5 +14,6 @@ Build and release-infrastructure entry points. These files run outside Next.js r
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
 - `sync-demo-accounts.ts`: non-destructively upserts the ADMIN, AGENT and USER demo users plus their Better Auth credential `Account` rows from `DEMO_ACCOUNTS`; never erases data and never prints passwords.
 - `env-contract.ts`: validates `.env.example`/`.env`/`.env.local` key parity, duplicates, canonical URL origins, secret-template hygiene, and rejects obsolete `AUTH_MODE`/`NEXTAUTH_*` keys; `--vercel` checks required Production key metadata without reading values.
+- `memory-evals.ts`: explicit `bun run eval:memory` golden memory eval runner. Runs isolated real-DB scenarios through `runMemoryGoldenEvals({ writeReport: true })`, cleans all eval rows, stores only aggregate results in Setting `memoryEvalReport`, and exits non-zero on any failure; never scheduled automatically.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

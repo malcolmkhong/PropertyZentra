@@ -26,6 +26,27 @@ export type ProviderUsage = {
   requests: number;
   pricedRequests: number;
   totalTokens: number;
+  cachedTokens: number;
+  costUsd: number;
+};
+
+/** AI spend for one provider/model pair inside the window. */
+export type ModelUsage = {
+  providerId: string;
+  providerLabel: string;
+  model: string;
+  requests: number;
+  pricedRequests: number;
+  totalTokens: number;
+  cachedTokens: number;
+  costUsd: number;
+};
+
+/** One daily or monthly usage bucket. */
+export type UsageTrendPoint = {
+  bucket: string;
+  requests: number;
+  totalTokens: number;
   costUsd: number;
 };
 
@@ -53,10 +74,18 @@ export type UsageSection = SectionStatus & {
   totalTokens: number | null;
   rowsWithTokenData: number | null;
   costUsd: number | null;
+  costMyr: number | null;
+  usdToMyr: number | null;
   pricedRequests: number | null;
   unpricedRequests: number | null;
   averageDurationMs: number | null;
+  messages: number | null;
+  cachedTokens: number | null;
+  rowsWithCachedTokenData: number | null;
   byProvider: ProviderUsage[];
+  byModel: ModelUsage[];
+  dailyTrend: UsageTrendPoint[];
+  monthlyTrend: UsageTrendPoint[];
   recent: RecentUsage[];
 };
 

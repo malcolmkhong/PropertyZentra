@@ -50,6 +50,20 @@ afterAll(async () => {
 });
 
 describe("chat attachment boundary", () => {
+  test("withdrawn internal AI processing consent blocks a chat turn before provider work", async () => {
+    const { setConsent } = await import("@/features/consent");
+    await setConsent(userId, "AI_PROCESSING_INTERNAL", false, "2026-12-20", "flow-test");
+    const response = await fetch(`${server.origin}/api/ai/chat`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ assistant: "member", message: "Hello" }),
+    });
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { code?: string };
+    expect(body.code).toBe("AI_PROCESSING_CONSENT_REQUIRED");
+    await setConsent(userId, "AI_PROCESSING_INTERNAL", true, "2026-12-20", "flow-test");
+  });
+
   test("injected attachment text is rejected before the turn starts", async () => {
     const response = await fetch(`${server.origin}/api/ai/chat`, {
       method: "POST",
@@ -108,6 +122,52 @@ describe("memory consent and screening boundary", () => {
     expect(response.status).toBe(400);
     expect(((await response.json()) as { code?: string }).code).toBe("MEMORY_REJECTED");
     expect(await db.aiMemory.count({ where: { scopeId: userId, key: "home_search.budget" } })).toBe(0);
+  });
+
+  test("a draft proposal cannot overwrite an active memory fact", async () => {
+    const key = "home_search.conflict_test";
+    await db.aiMemory.deleteMany({ where: { scopeId: userId, key } });
+    await db.aiMemoryEvent.deleteMany({ where: { scopeId: userId, key } });
+    const create = await fetch(`${server.origin}/api/account/memory`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ namespace: "MEMBER_HOME_SEARCH", key, value: "must be near LRT", category: "preference" }),
+    });
+    expect(create.status).toBe(201);
+    const propose = await fetch(`${server.origin}/api/account/memory`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ namespace: "MEMBER_HOME_SEARCH", key, value: "must be freehold", category: "preference", draft: true }),
+    });
+    expect(propose.status).toBe(400);
+    expect(((await propose.json()) as { error?: string }).error).toContain("active memory already exists");
+    const row = await db.aiMemory.findFirst({ where: { scopeId: userId, key } });
+    expect(row?.status).toBe("active");
+    expect(JSON.parse(row?.value ?? '""')).toBe("must be near LRT");
+    const audit = await db.aiMemoryEvent.findFirst({ where: { scopeId: userId, key, action: "proposed_conflict" } });
+    expect(audit).toBeTruthy();
+  });
+
+  test("category TTL gives temporary facts a short expiry and explicit facts a longer one", async () => {
+    const temporaryKey = "home_search.temp_ttl";
+    const factKey = "home_search.fact_ttl";
+    await db.aiMemory.deleteMany({ where: { scopeId: userId, key: { in: [temporaryKey, factKey] } } });
+    for (const [key, category, value] of [[temporaryKey, "temporary", "short-lived"], [factKey, "fact", "long-lived"]] as const) {
+      const response = await fetch(`${server.origin}/api/account/memory`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ namespace: "MEMBER_HOME_SEARCH", key, value, category }),
+      });
+      expect(response.status).toBe(201);
+    }
+    const now = Date.now();
+    const temporary = await db.aiMemory.findFirst({ where: { scopeId: userId, key: temporaryKey } });
+    const fact = await db.aiMemory.findFirst({ where: { scopeId: userId, key: factKey } });
+    const days = (value: Date | null | undefined) => ((value?.getTime() ?? 0) - now) / (24 * 60 * 60 * 1000);
+    expect(days(temporary?.expiresAt)).toBeGreaterThan(6);
+    expect(days(temporary?.expiresAt)).toBeLessThan(8);
+    expect(days(fact?.expiresAt)).toBeGreaterThan(364);
+    expect(days(fact?.expiresAt)).toBeLessThan(366);
   });
 
   test("safe values save, edits are screened, and deletion stays available after consent is withdrawn", async () => {

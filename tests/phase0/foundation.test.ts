@@ -111,6 +111,31 @@ describe("Neon migration readiness", () => {
   });
 });
 
+describe("access audit collector", () => {
+  test("missing optional tables return generic warnings without raw error details", async () => {
+    const { collectAccessAuditRows } = await import("@/features/access-audit");
+    const client = {
+      aiMemoryEvent: {
+        findMany: async () => {
+          throw new Error("relation AiMemoryEvent does not exist: secret detail");
+        },
+      },
+    };
+    const result = await collectAccessAuditRows(
+      { actorId: "", action: "", from: null, to: null, scope: "" },
+      50,
+      client as never,
+    );
+    expect(result.rows).toEqual([]);
+    expect(result.warnings).toEqual([
+      "Memory audit events are unavailable.",
+      "Knowledge base change table is unavailable.",
+      "System log table is unavailable.",
+    ]);
+    expect(result.warnings.join(" ")).not.toContain("secret detail");
+  });
+});
+
 describe("consent governance", () => {
   test("all PDPA consent types are exposed", async () => {
     const consents = await getConsents("u1");

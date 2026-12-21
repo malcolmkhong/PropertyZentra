@@ -167,9 +167,20 @@ prices show "Free for agents (exempt in Credits & payments)" for an assistant wh
   `chat-attachments.ts` (max 3 files, safe names, total size within `CHAT_MESSAGE_MAX_LENGTH`, strict injection
   screening) and stored in `ChatMessage.meta.attachments` with a short display marker. Replayed tool results and
   stored attachments are fenced again by `chat-history.ts`. Memory writes require active `AI_MEMORY` consent and
-  strict screening through `/api/account/memory`; chat memory reads also require consent and facts enter the
-  prompt only as a fenced `memory` data block. Withdrawn consent stops reads and edits but leaves undo/delete
-  available.
+  strict screening through `/api/account/memory` or the reason-gated admin edit path (stored as `admin_explicit`);
+  chat memory reads also require consent and facts enter the prompt only as a fenced `memory` data block.
+  `chat-memory-context.ts` resolves agent chats to private plus same-agency scopes, while member/admin chats stay
+  private; memory is selected by query-aware layered retrieval (core/direct relevance, token-budgeted).
+  `chat-summary` replays the rolling digest as a fenced `history` data block; `POST /api/ai/chat` refreshes it and
+  schedules consolidation after the response with `after()`. Retrieval bumps `lastUsedAt`/`useCount` without moving
+  `updatedAt` and writes audit metadata with ids, layers and scores only. Account memory Sources shows used facts
+  with why-this-memory text plus Relevant / Not relevant / correction feedback. Extraction reads stored
+  USER/ASSISTANT text only (never tool results or system prompts), validates candidates strictly, and consolidates
+  under a per-scope lock; inferred facts stay drafts, active conflicts become `superseded` history, and tombstones stay
+  blocked. Account and admin memory screens expose manual `Consolidate now`. Automatic activation stays off; each
+  non-NOOP consolidation writes a `shadow_candidate` event comparing a hypothetical activation with the draft-only
+  current behavior, and the admin Memory Governance screen shows aggregate quality, retrieval, shadow and stored
+  golden-eval metrics. Withdrawn consent stops reads, edits and extraction but leaves undo/delete available.
 - **Provider parity:** `adapters/shared.ts` exposes `adapterMessages()` so the OpenAI-compatible and Anthropic
   adapters receive the same trusted system text and byte-identical normalized user/assistant history, including
   untrusted data blocks. Neither adapter falls back to another provider.
@@ -343,6 +354,6 @@ Property).
 - `chat-guards.ts` — claimed change/look-up without a tool call or dangling "I'll look it up…" ending → one re-prompt, then safe answer; refusals and negated clauses are never claims.
 - `chat-language.ts` — reply language per message; unclear message inherits previous language; restated after latest message; attachment markers are ignored.
 - `chat-answer.ts` — site links made relative; listings named in the answer.
-- `chat-replies.ts`, `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules, `ui_show`), `chat-blocks.ts` (turn GenUI blocks), `chat-stop.ts` (running turns, Stop), `chat-posts.ts` (platform posts into chat, incl. started-run progress), `chat-assistant.ts` (assistant, eligibility, on/off), `chat-turn.ts` (session, model, billing incl. daily free messages, charge, stored reply, policy snapshot, attachments and memory consent).
+- `chat-replies.ts`, `chat-completion.ts` (AI calls, retry, usage), `chat-steps.ts` (step records, batch rules, `ui_show`), `chat-blocks.ts` (turn GenUI blocks), `chat-stop.ts` (running turns, Stop), `chat-posts.ts` (platform posts into chat, incl. started-run progress), `chat-assistant.ts` (assistant, eligibility, on/off), `chat-turn.ts` (session, model, billing incl. daily free messages, charge, stored reply, policy snapshot, attachments and memory consent), `chat-memory-context.ts` (scope resolution, fenced memory lines, conflict-safe proposal glue and post-turn usage tracking).
 - `chat-policy.ts` — valid intent/reason pair before permission gate; `chat-protocol.ts` — tool-call/batch parsing.
 - `adapters/` — OpenAI-compatible, Anthropic and shared wire adapters; `adapterMessages()` is the single conversation normalization shared by both protocols.

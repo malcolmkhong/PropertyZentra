@@ -5,8 +5,8 @@
 Local user-flow verification. Each test drives the real application path from a user or API entry
 point to the final visible result, response, database state, or error message.
 
-- `account/`: member home-search memory, consent, data rights, account features, AI quota reservation release, and Better Auth email sign-up/sign-in with Sentinel protection.
-- `admin/`: admin dashboards, provider/model controls, and governance flows.
+- `account/`: member home-search memory, memory sources/feedback, consent, data rights, account features, AI quota reservation release, and Better Auth email sign-up/sign-in with Sentinel protection.
+- `admin/`: admin dashboards, provider/model controls, memory metrics, and governance flows.
 - `agent/`: agent memory isolation and LPEPH verification API/UI flows.
 - `public/`: public page-map entrypoints, map API validation, and public property visibility boundaries.
 

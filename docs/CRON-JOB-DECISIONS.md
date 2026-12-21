@@ -253,4 +253,60 @@ Approved by:
 Approved on:
 - 2026-12-16
 
+### DATA_GOVERNANCE_RETENTION
+
+Status: enabled
+
+Feature:
+- Daily bounded cleanup of old AI governance data using settings-driven retention cutoffs
+
+Owner:
+- `src/features/data-retention/`
+
+Run:
+- frequency: daily
+- timezone: Asia/Kuala_Lumpur
+- time: 03:30
+
+Purpose:
+- Before deleting, flip active `AiMemory` rows whose `expiresAt` has passed to `expired` in bounded batches.
+- Delete `AiMemory` rows with status `deleted` whose `deletedAt` (or legacy `updatedAt` when `deletedAt` is null) is older than `retentionMemoryDeletedDays` (default 90 days).
+- Delete `AiMemory` rows with status `expired` whose expiry is older than `retentionMemoryExpiredDays` (default 30 days).
+- Delete audit rows (`AiMemoryEvent`, `AiMemoryRevision`, `KbChange`, AUDIT `SystemLog`) older than `retentionAuditDays` (default 365 days).
+- Delete `AiUsageLog` rows older than `retentionUsageDays` (default 365 days).
+- Delete `WITHDRAWN`/`EXPIRED` `AiDataConsent` rows older than `retentionConsentDays` (default 365 days).
+- Live active memory and active consent rows are never deleted.
+
+Why cron:
+- Retention cleanup must run without a signed-in user and should not run inside member or admin request paths.
+
+Payload:
+- Optional `{ batchSize?: number, maxBatches?: number }`; defaults 250 rows per batch and 20 batches per category per run.
+
+Idempotency:
+- One `AiJobLedger` row per `DATA_GOVERNANCE_RETENTION:<Malaysia date>` scope, with `runAfter` at 03:30 Malaysia.
+- Each category selects explicit status + age predicates and deletes only bounded ID batches; reruns match fewer rows and never delete active rows.
+- If a batch cap is reached, remaining rows wait for the next scheduled run and the outcome notes `remaining`.
+
+Retry:
+- `runDueJobs` retries failed handlers up to 3 attempts with 60s × attempt delay capped at 15 minutes.
+
+Failure:
+- After 3 attempts the ledger row becomes `DEAD_LETTER`; no further deletion happens until the next scheduled day. Successful or remaining batches write a `SystemLog` row with `source = data-retention`, `action = pruned`.
+
+Data:
+- `AiMemory`, `AiMemoryRevision`, `AiMemoryEvent`, `KbChange`, `SystemLog`, `AiUsageLog`, `AiDataConsent`, `Setting`, `AiJobLedger`.
+
+External:
+- none.
+
+Privacy:
+- medium — irreversible deletion of old personal/audit rows; cutoffs are settings-driven and every deletion batch is audited.
+
+Approved by:
+- owner
+
+Approved on:
+- 2026-12-21
+
 No other cron jobs are approved.

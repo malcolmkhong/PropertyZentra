@@ -1,7 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+/**
+ * [INPUT]: depends on active-user guard, chat-turn prepare/complete, memory turn consolidation and chat-summary refresh
+ * [OUTPUT]: exports POST /api/ai/chat for JSON and NDJSON stream turns; schedules post-response memory consolidation and rolling summary refresh with after()
+ * [POS]: HTTP boundary for every assistant chat turn; post-turn work never runs inside the response path
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+import { NextRequest, NextResponse, after } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import type { ChatTurnEvent } from "@/lib/ai/chat-engine";
 import { GENERIC_FAILURE, completeChatTurn, prepareChatTurn, type ChatTurnRequest, type PreparedTurn } from "@/lib/ai/chat-turn";
+import { consolidateChatTurnMemory } from "@/lib/ai/chat-memory-context";
+import { ensureChatSummary } from "@/features/chat-summary";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -23,12 +31,41 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as ChatTurnRequest;
     const prepared = await prepareChatTurn(user, body ?? {});
     if ("outcome" in prepared) return NextResponse.json(prepared.outcome.body, { status: prepared.outcome.status });
-    if (req.headers.get("accept")?.includes(STREAM_MEDIA_TYPE)) return streamTurn(prepared.turn, req.signal);
+    if (req.headers.get("accept")?.includes(STREAM_MEDIA_TYPE)) {
+      const completed = Promise.withResolvers<string | null>();
+      after(async () => {
+        const assistantMessageId = await completed.promise;
+        if (assistantMessageId) await runPostTurnTasks(prepared.turn, assistantMessageId);
+      });
+      return streamTurn(prepared.turn, req.signal, (id) => completed.resolve(id));
+    }
     const outcome = await completeChatTurn(prepared.turn, undefined, undefined, req.signal);
+    const assistantMessageId = outcome.status === 200 ? String((outcome.body.message as { id?: string } | undefined)?.id ?? "") : "";
+    if (assistantMessageId) after(() => runPostTurnTasks(prepared.turn, assistantMessageId));
     return NextResponse.json(outcome.body, { status: outcome.status });
   } catch (e) {
     console.error("POST /api/ai/chat", e);
     return NextResponse.json({ error: GENERIC_FAILURE }, { status: 500 });
+  }
+}
+
+/** Memory consolidation and rolling summary refresh run after the response; failures stay contained. */
+async function runPostTurnTasks(turn: PreparedTurn, assistantMessageId: string): Promise<void> {
+  try {
+    await consolidateChatTurnMemory({
+      assistant: turn.key,
+      account: turn.account,
+      sessionId: turn.input.sessionId,
+      userMessageId: turn.userMessageId,
+      assistantMessageId,
+    });
+  } catch (e) {
+    console.error("chat memory consolidation", e);
+  }
+  try {
+    await ensureChatSummary(turn.input.sessionId, { allowProvider: true });
+  } catch (e) {
+    console.error("chat summary refresh", e);
   }
 }
 
@@ -37,7 +74,7 @@ export async function POST(req: NextRequest) {
  * step_finished / block_patch / block_end / action_proposed … → message (with the reply's final
  * `blocks`) or error, one JSON object per line. GenUI block events: src/lib/genui/types.ts.
  */
-function streamTurn(turn: PreparedTurn, requestSignal: AbortSignal): Response {
+function streamTurn(turn: PreparedTurn, requestSignal: AbortSignal, onComplete?: (assistantMessageId: string | null) => void): Response {
   const encoder = new TextEncoder();
   let readerConnected = true;
   // the reader went away (Stop, closed tab, reload) or the request was aborted: stop the turn
@@ -60,10 +97,13 @@ function streamTurn(turn: PreparedTurn, requestSignal: AbortSignal): Response {
       requestSignal.removeEventListener("abort", abort);
       send(outcome.status === 200 ? { type: "message", ...outcome.body } : { type: "error", status: outcome.status, ...outcome.body });
       if (readerConnected) controller.close();
+      const assistantMessageId = outcome.status === 200 ? String((outcome.body.message as { id?: string } | undefined)?.id ?? "") : "";
+      onComplete?.(assistantMessageId || null);
     },
     cancel() {
       readerConnected = false;
       stop.abort();
+      onComplete?.(null);
     },
   });
   return new Response(stream, {

@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { runChatArchiveRetention, type ChatArchiveRetentionOptions } from "@/features/archive/retention";
+import { runDataGovernanceRetention, type DataGovernanceRetentionOptions } from "@/features/data-retention";
 import type { JobHandler } from "./types";
 
 function retentionOptions(payload: unknown): ChatArchiveRetentionOptions {
@@ -16,6 +17,15 @@ function retentionOptions(payload: unknown): ChatArchiveRetentionOptions {
   };
 }
 
+function dataGovernanceOptions(payload: unknown): DataGovernanceRetentionOptions {
+  if (!payload || typeof payload !== "object") return {};
+  const raw = payload as Record<string, unknown>;
+  return {
+    ...(typeof raw.batchSize === "number" || typeof raw.batchSize === "string" ? { batchSize: Number(raw.batchSize) } : {}),
+    ...(typeof raw.maxBatches === "number" || typeof raw.maxBatches === "string" ? { maxBatches: Number(raw.maxBatches) } : {}),
+  };
+}
+
 /**
  * Approved handlers only.
  *
@@ -24,6 +34,7 @@ function retentionOptions(payload: unknown): ChatArchiveRetentionOptions {
  */
 export const JOB_HANDLERS: Readonly<Record<string, JobHandler>> = Object.freeze({
   CHAT_ARCHIVE_RETENTION: async ({ payload }) => runChatArchiveRetention(retentionOptions(payload)),
+  DATA_GOVERNANCE_RETENTION: async ({ payload }) => runDataGovernanceRetention(dataGovernanceOptions(payload)),
 });
 
 export function hasJobHandler(jobKey: string): boolean {
