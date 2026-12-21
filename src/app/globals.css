@@ -227,3 +227,46 @@ html:has([data-portal-frame]) {
     transform: none;
   }
 }
+
+/* Memory reply chip: champagne-gold text shimmer when the chip appears or opens. */
+@keyframes memory-chip-shimmer {
+  from {
+    background-position: 200% 50%;
+  }
+  to {
+    background-position: -200% 50%;
+  }
+}
+
+.memory-chip-gold {
+  color: #9a773b;
+}
+
+.memory-chip-shimmer {
+  background-image: linear-gradient(100deg, #9a773b 0%, #c9a45c 28%, #f7e7ce 50%, #d4af6a 72%, #9a773b 100%);
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: memory-chip-shimmer 2.4s linear infinite;
+}
+
+.dark .memory-chip-gold {
+  color: #d4af6a;
+}
+
+.dark .memory-chip-shimmer {
+  background-image: linear-gradient(100deg, #b08d57 0%, #d4af6a 28%, #f7e7ce 50%, #d4af6a 72%, #b08d57 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-chip-shimmer {
+    animation: none !important;
+    background-image: none;
+    color: #9a773b;
+  }
+
+  .dark .memory-chip-shimmer {
+    color: #d4af6a;
+  }
+}

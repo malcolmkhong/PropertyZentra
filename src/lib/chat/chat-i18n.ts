@@ -1,4 +1,8 @@
 /**
+ * [INPUT]: depends on no runtime services or modules
+ * [OUTPUT]: exports ChatLanguage, CHAT_LANGUAGES, CHAT_STRINGS, ChatStrings, fillText() and CHAT_MESSAGE_MAX_LENGTH for EN/ZH/MS, including memory chip and suggestion notice copy
+ * [POS]: single chat locale source for the dock, composer, notices and reply controls; every language defines the same English-derived key set
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  * Chat dock i18n — three languages (EN / 中文 / BM) per product decision Qf.
  */
 export type ChatLanguage = "en" | "zh" | "ms";
@@ -159,6 +163,24 @@ export const CHAT_STRINGS = {
     greetingAdmin: "What do you need done on the platform today?",
     greetingAgent: "Ask about your listings, leads, enquiries or the market.",
     greetingMember: "Looking for a home? Ask me about listings, areas, prices or loans.",
+    // memory chip and draft suggestion notice
+    memoryUsed: "Memory used · {count}",
+    privateMemory: "Private memory · {count}",
+    agencyMemory: "Agency shared · {count}",
+    privateAgencyMemory: "Private + agency · {count}",
+    adminMemory: "Admin memory · {count}",
+    memoryChipAria: "{count} saved memories used in this answer",
+    memoryChipTitle: "Used in this answer",
+    memoryPinned: "Pinned",
+    memoryRelevant: "Relevant",
+    memorySourceAgency: "Agency shared",
+    memorySourceAdmin: "Admin personal",
+    memoryLoading: "Loading memory…",
+    memoryUnavailable: "Could not load memory.",
+    memoryRemoved: "Memory removed",
+    reviewMemory: "Review memory",
+    memorySuggestionReady: "Memory suggestion ready",
+    memorySuggestionsReady: "{count} memory suggestions ready",
   },
   zh: {
     title: "AI 助手",
@@ -296,6 +318,23 @@ export const CHAT_STRINGS = {
     greetingAdmin: "今天需要在平台上处理什么？",
     greetingAgent: "问问你的房源、线索、询盘或市场行情。",
     greetingMember: "在找房吗？可以问我房源、地区、价格或贷款。",
+    memoryUsed: "已使用记忆 · {count}",
+    privateMemory: "私人记忆 · {count}",
+    agencyMemory: "机构共享 · {count}",
+    privateAgencyMemory: "私人 + 机构 · {count}",
+    adminMemory: "管理员记忆 · {count}",
+    memoryChipAria: "此回答使用了 {count} 条已保存记忆",
+    memoryChipTitle: "用于此回答",
+    memoryPinned: "固定",
+    memoryRelevant: "相关",
+    memorySourceAgency: "机构共享",
+    memorySourceAdmin: "管理员个人",
+    memoryLoading: "正在加载记忆…",
+    memoryUnavailable: "无法加载记忆。",
+    memoryRemoved: "记忆已移除",
+    reviewMemory: "查看记忆",
+    memorySuggestionReady: "有 1 条记忆建议待确认",
+    memorySuggestionsReady: "有 {count} 条记忆建议待确认",
   },
   ms: {
     title: "Pembantu AI",
@@ -433,6 +472,23 @@ export const CHAT_STRINGS = {
     greetingAdmin: "Apa yang perlu dibuat di platform hari ini?",
     greetingAgent: "Tanya tentang senarai, leads, pertanyaan atau pasaran anda.",
     greetingMember: "Mencari rumah? Tanya saya tentang hartanah, kawasan, harga atau pinjaman.",
+    memoryUsed: "Memori digunakan · {count}",
+    privateMemory: "Memori peribadi · {count}",
+    agencyMemory: "Dikongsi agensi · {count}",
+    privateAgencyMemory: "Peribadi + agensi · {count}",
+    adminMemory: "Memori admin · {count}",
+    memoryChipAria: "{count} memori tersimpan digunakan dalam jawapan ini",
+    memoryChipTitle: "Digunakan dalam jawapan ini",
+    memoryPinned: "Disemat",
+    memoryRelevant: "Berkaitan",
+    memorySourceAgency: "Dikongsi agensi",
+    memorySourceAdmin: "Peribadi admin",
+    memoryLoading: "Memuatkan memori…",
+    memoryUnavailable: "Tidak dapat memuatkan memori.",
+    memoryRemoved: "Memori dibuang",
+    reviewMemory: "Semak memori",
+    memorySuggestionReady: "Cadangan memori tersedia",
+    memorySuggestionsReady: "{count} cadangan memori tersedia",
   },
 } as const;
 

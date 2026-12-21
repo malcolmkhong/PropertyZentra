@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on /api/account/consent and shared UI switch/button primitives
+ * [OUTPUT]: exports ConsentManager with role-aware AI memory, analytics, processing and cross-border consent rows
+ * [POS]: client island of the account consent screen; renders consent labels and toggles active/withdrawn status through the account API
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 /** Account consent controls for AI memory, analytics and cross-border processing. */
@@ -10,7 +16,7 @@ import { apiJson, errorMessage } from "@/lib/core/api-client";
 
 type Consent = { consentType: string; status: string; policyVersion: string | null; grantedAt: string | null; withdrawnAt: string | null };
 const CONSENT_LABELS: Record<string, { title: string; description: string }> = {
-  AI_MEMORY: { title: "Home search memory", description: "Let the assistant remember your saved home-search preferences." },
+  AI_MEMORY: { title: "AI memory", description: "Let the assistant remember saved facts and preferences for your account. Agents may also use agency-shared memory where available." },
   AI_PRODUCT_ANALYSIS: { title: "Personalised answers", description: "Use your past questions and saved preferences to tailor replies." },
   AI_PROCESSING_INTERNAL: { title: "Internal AI processing", description: "Process your requests to run the assistant." },
   MODEL_TRAINING: { title: "Model training", description: "Allow your data to help improve models." },

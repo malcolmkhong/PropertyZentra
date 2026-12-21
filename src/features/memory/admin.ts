@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on AiMemory / AiMemoryEvent tables, centralized scope resolver, prompt screening and revision writer
- * [OUTPUT]: exports admin list/search/paginated views and detail/edit/forget services with revision snapshots
+ * [OUTPUT]: exports admin list/search/paginated views and detail/edit/forget services with masked revision timelines
  * [POS]: governance layer of src/features/memory; sensitive reads require a reason, write audit rows and respect AI_PROCESSING_INTERNAL consent; edits are strictly screened and stored as admin_explicit; deleted tombstones cannot be reactivated
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -8,14 +8,20 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { hasActiveConsent } from "@/features/consent";
 import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
-import type { MemoryRow, MemoryScopeType } from "./types";
+import type { MemoryRevisionRow, MemoryRow, MemoryScopeType } from "./types";
 import { recordMemoryRevision } from "./revisions";
 
 type MemoryStore = Pick<PrismaClient, "aiMemory" | "aiMemoryEvent">;
+type RevisionStore = Pick<PrismaClient, "aiMemoryRevision">;
 
 function stores(): MemoryStore | null {
   const candidate = db as unknown as Partial<MemoryStore>;
   return candidate.aiMemory && candidate.aiMemoryEvent ? candidate as MemoryStore : null;
+}
+
+function revisionStore(): RevisionStore | null {
+  const candidate = db as unknown as Partial<RevisionStore>;
+  return candidate.aiMemoryRevision ? candidate as RevisionStore : null;
 }
 
 export type AdminMemoryView = {
@@ -37,6 +43,49 @@ export type AdminMemoryView = {
   lastUsedAt: string | null;
   expiresAt: string | null;
 };
+
+export type AdminMemoryRevisionView = {
+  id: string;
+  revision: number;
+  action: string;
+  status: string;
+  key: string;
+  valueMasked: string;
+  valueLength: number;
+  category: string;
+  confidence: number;
+  sourceType: string;
+  reason: string | null;
+  actorType: string;
+  actorId: string | null;
+  createdAt: string;
+  deletedAt: string | null;
+  supersededBy: string | null;
+};
+
+export type AdminMemoryDetail = AdminMemoryView & { value: string; revisions: AdminMemoryRevisionView[] };
+
+function toRevisionView(row: MemoryRevisionRow): AdminMemoryRevisionView {
+  const value = typeof row.value === "string" ? row.value : JSON.stringify(row.value ?? "");
+  return {
+    id: row.id,
+    revision: row.revision,
+    action: row.action,
+    status: row.status,
+    key: row.key,
+    valueMasked: maskMemoryValue(value),
+    valueLength: value.length,
+    category: row.category,
+    confidence: row.confidence,
+    sourceType: row.sourceType,
+    reason: row.reason,
+    actorType: row.actorType,
+    actorId: row.actorId,
+    createdAt: row.createdAt.toISOString(),
+    deletedAt: row.deletedAt?.toISOString() ?? null,
+    supersededBy: row.supersededBy,
+  };
+}
 
 export function maskMemoryValue(value: string): string {
   const length = value.length;
@@ -150,7 +199,7 @@ async function internalProcessingAllowed(row: MemoryRow): Promise<boolean> {
   return hasActiveConsent(String(row.scopeId), "AI_PROCESSING_INTERNAL");
 }
 
-export async function getAdminMemory(id: string, actorId: string, reason: string): Promise<{ ok: boolean; memory?: AdminMemoryView & { value: string }; error?: string }> {
+export async function getAdminMemory(id: string, actorId: string, reason: string): Promise<{ ok: boolean; memory?: AdminMemoryDetail; error?: string }> {
   if (reason.trim().length < 4) return { ok: false, error: "A support reason is required" };
   const store = stores();
   if (!store) return { ok: false, error: "Memory tables are not available in this database yet" };
@@ -160,7 +209,11 @@ export async function getAdminMemory(id: string, actorId: string, reason: string
     if (!(await internalProcessingAllowed(row))) return { ok: false, error: "The account owner has withdrawn Internal AI processing consent" };
     await audit({ store, scopeType: row.scopeType, scopeId: row.scopeId, namespace: row.namespace, key: row.key, action: "admin_access", actorId, reason });
     const value = typeof row.value === "string" ? row.value : JSON.stringify(row.value ?? "");
-    return { ok: true, memory: { ...toView(row), value } };
+    const revisions = revisionStore();
+    const history = revisions
+      ? await revisions.aiMemoryRevision.findMany({ where: { memoryId: id }, orderBy: { revision: "asc" }, take: 100 }).catch(() => [])
+      : [];
+    return { ok: true, memory: { ...toView(row), value, revisions: history.map(toRevisionView) } };
   } catch {
     return { ok: false, error: "Memory tables are not available in this database yet" };
   }

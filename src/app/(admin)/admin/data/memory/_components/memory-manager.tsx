@@ -1,6 +1,13 @@
 "use client";
 
-/** Admin memory governance: masked searchable list, reason-gated detail, edit, delete and CSV export. */
+/**
+ * [INPUT]: depends on /api/admin/data/memory list/detail/edit/delete/consolidate, metrics and revision contracts plus shared UI primitives
+ * [OUTPUT]: exports MemoryManager with aggregate metrics, searchable masked list, CSV export and reason-gated detail with masked revision timeline
+ * [POS]: client island of admin/data/memory; never shows fact values before a reason-gated detail read and renders revisions as masked snapshots
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Admin memory governance: aggregate metrics, masked searchable list, reason-gated detail with masked revision timeline, edit, delete, consolidate and CSV export.
+ */
 import { useCallback, useEffect, useState } from "react";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { formatDate } from "@/lib/core/format";
 
 type MemoryRow = {
   id: string;
@@ -22,7 +30,20 @@ type MemoryRow = {
   updatedAt: string;
 };
 
-type MemoryDetail = MemoryRow & { value: string };
+type MemoryRevision = {
+  id: string;
+  revision: number;
+  action: string;
+  status: string;
+  key: string;
+  valueMasked: string;
+  reason: string | null;
+  actorType: string;
+  actorId: string | null;
+  createdAt: string;
+};
+
+type MemoryDetail = MemoryRow & { value: string; revisions?: MemoryRevision[] };
 type MemoryPayload = { memories?: MemoryRow[]; total?: number; page?: number; pageSize?: number };
 
 type MemoryMetrics = {
@@ -327,6 +348,26 @@ export function MemoryManager() {
             <Button variant="destructive" onClick={() => void forget()}>Delete</Button>
             <Button variant="outline" onClick={() => setSelected(null)}>Close</Button>
           </div>
+          {selected.revisions && selected.revisions.length > 0 && (
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Revision history</p>
+              <ol className="space-y-2">
+                {selected.revisions.map((revision) => (
+                  <li key={revision.id} className="rounded-md border bg-muted/20 p-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary">#{revision.revision} · {revision.action}</Badge>
+                      <span className="text-muted-foreground">{revision.status}</span>
+                      <span className="ml-auto text-muted-foreground">{formatDate(revision.createdAt)}</span>
+                    </div>
+                    <p className="mt-1 break-words text-muted-foreground">{revision.key} · {revision.valueMasked}</p>
+                    <p className="mt-1 break-words text-muted-foreground">
+                      {revision.actorType}{revision.actorId ? ` ${revision.actorId}` : ""}{revision.reason ? ` · ${revision.reason}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
         </div>
       )}
     </div>

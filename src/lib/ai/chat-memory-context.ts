@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on scope types, retrieval and consolidation services from @/features/memory
- * [OUTPUT]: exports resolveChatMemoryScope(), resolveChatMemoryScopes(), factsToPromptLines(), loadChatMemoryForPrompt() and consolidateChatTurnMemory()
- * [POS]: bridge between chat preparation/post-turn and src/features/memory; agent chats read private plus same-agency scopes, facts become fenced data and extraction runs after the response
+ * [OUTPUT]: exports resolveChatMemoryScope(), resolveChatMemoryScopes(), factsToPromptLines(), loadChatMemoryForPrompt(), chatReplyMemoryMeta() and consolidateChatTurnMemory()
+ * [POS]: bridge between chat preparation/post-turn and src/features/memory; agent chats read private plus same-agency scopes, facts become fenced data, reply chip metadata carries ids/layer/source only, and extraction runs after the response
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { AssistantKey } from "@/lib/ai/assistants/types";
@@ -108,6 +108,38 @@ export async function loadChatMemoryForPrompt(
   } catch {
     return { lines: [] };
   }
+}
+
+export type ChatMemorySource = "private" | "agency" | "admin";
+
+/** Safe client metadata for the reply's memory chip: ids, layer and source only. */
+export type ChatMemoryMeta = {
+  used: { id: string; layer: "core" | "relevant"; source: ChatMemorySource }[];
+  totalTokens?: number;
+  summaryUsed?: boolean;
+};
+
+function chatMemorySource(scopeType: string): ChatMemorySource {
+  if (scopeType === "AGENCY") return "agency";
+  if (scopeType === "ADMIN_PERSONAL") return "admin";
+  return "private";
+}
+
+export function chatReplyMemoryMeta(
+  memoryUsage: { items: RetrievedMemory[]; totalTokens: number } | undefined,
+  summaryText: string | undefined,
+): ChatMemoryMeta | null {
+  const items = memoryUsage?.items ?? [];
+  if (items.length === 0 && !summaryText) return null;
+  return {
+    used: items.map((item) => ({
+      id: item.fact.id,
+      layer: item.layer,
+      source: chatMemorySource(String(item.scope.scopeType)),
+    })),
+    ...(memoryUsage ? { totalTokens: memoryUsage.totalTokens } : {}),
+    ...(summaryText ? { summaryUsed: true } : {}),
+  };
 }
 
 /** Post-response consolidation bridge: resolve the server write scope and process only the completed turn text. */

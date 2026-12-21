@@ -45,7 +45,14 @@ export type ToolRecord = {
 };
 
 /** Local notices shown between messages (never stored). */
-export type DockNotice = "insufficient_credits" | "model_switch";
+export type DockNotice = "insufficient_credits" | "model_switch" | "memory_suggestion";
+
+/** Saved facts used in a reply: ids, retrieval layer and scope source only (never fact values). */
+export type ChatMemoryMeta = {
+  used: { id: string; layer: "core" | "relevant"; source: "private" | "agency" | "admin" }[];
+  totalTokens?: number;
+  summaryUsed?: boolean;
+};
 
 export type ChatMessage = {
   id: string;
@@ -63,6 +70,8 @@ export type ChatMessage = {
     language?: ChatLanguage;
     /** per-message usage: model, tokens, credits charged (null = not charged), price used, Auto's pick */
     usage?: ChatUsage;
+    /** saved facts used in this answer: ids, layer and source only */
+    memory?: ChatMemoryMeta;
     /** the model stopped answering; the reply lists the finished steps */
     partial?: boolean;
     /** slugs of the found listings the answer names (newer replies): only they get the listing card and photos */
@@ -79,6 +88,8 @@ export type ChatMessage = {
     actionResult?: { approvalId: string; state: ActionState };
     /** a local notice (SYSTEM rows the dock adds itself) */
     notice?: DockNotice;
+    /** number of pending memory drafts suggested by a chat turn (memory_suggestion notice) */
+    memoryDraftCount?: number;
     /** the reply's GenUI blocks, in order (replies without it render through the legacy adapter) */
     ui?: ReplyUiMeta;
     /** a background run's result post: the run (`owner.ref` of its progress block) and that block's id when known */

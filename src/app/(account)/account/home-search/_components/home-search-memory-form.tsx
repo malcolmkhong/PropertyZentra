@@ -2,8 +2,8 @@
 
 /**
  * [INPUT]: uses apiJson from @/lib/core/api-client against /api/account/memory, /sources, /feedback and /[id] routes
- * [OUTPUT]: renders the account memory screen: preference facts, drafts, confirm/undo/delete actions, recent memory sources and feedback
- * [POS]: client island of app/(account)/account/home-search; no localStorage, all rows come from AiMemory and AiMemoryEvent
+ * [OUTPUT]: renders the account AI memory screen: scope tabs, preference/generic fact forms, drafts, confirm/undo/delete actions, recent memory sources and feedback
+ * [POS]: client island of app/(account)/account/home-search; every write targets a server-returned scope, all rows come from AiMemory and AiMemoryEvent
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useState } from "react";
@@ -13,21 +13,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
 import { formatDate } from "@/lib/core/format";
+import { displayValue, MemoryScopeTabs, scopeLabel, type Memory, type MemoryScopeOption } from "./memory-scope";
 
-type Memory = {
-  id: string;
-  key: string;
-  value: string;
-  category: string;
-  sourceType: string;
-  confidence: number;
-  status: string;
-  namespace: string;
-  expiresAt: string | null;
-  updatedAt: string;
-};
-
-type Response = { memories: Memory[]; error?: string };
+type Response = { memories: Memory[]; scopes?: MemoryScopeOption[]; error?: string };
 
 type SourceItem = {
   id: string;
@@ -43,13 +31,8 @@ type SourceItem = {
 type SourceEvent = { id: string; createdAt: string; chatSessionId: string | null; sources: SourceItem[] };
 type SourcesResponse = { events?: SourceEvent[] };
 
-function displayValue(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw);
-    return typeof parsed === "string" ? parsed : JSON.stringify(parsed);
-  } catch {
-    return raw;
-  }
+function displaySourceValue(raw: string): string {
+  return displayValue(raw);
 }
 
 const PREFERENCE_FIELDS = [
@@ -59,13 +42,20 @@ const PREFERENCE_FIELDS = [
   { key: "home_search.deal_breaker", label: "Deal breaker", placeholder: "e.g. must have 3 bedrooms, near LRT" },
 ] as const;
 
+const CATEGORIES = ["preference", "fact", "habit", "style", "temporary"] as const;
+
 export function HomeSearchMemoryForm() {
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [scopes, setScopes] = useState<MemoryScopeOption[]>([]);
+  const [activeNamespace, setActiveNamespace] = useState("MEMBER_HOME_SEARCH");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [newKey, setNewKey] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [newCategory, setNewCategory] = useState<string>("preference");
   const [sourceEvents, setSourceEvents] = useState<SourceEvent[]>([]);
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [correcting, setCorrecting] = useState<string | null>(null);
@@ -77,7 +67,10 @@ export function HomeSearchMemoryForm() {
         apiJson<Response>("/api/account/memory"),
         apiJson<SourcesResponse>("/api/account/memory/sources").catch(() => ({ events: [] as SourceEvent[] })),
       ]);
+      const nextScopes = data.scopes?.length ? data.scopes : [{ namespace: "MEMBER_HOME_SEARCH", scopeType: "MEMBER" }];
       setMemories(data.memories ?? []);
+      setScopes(nextScopes);
+      setActiveNamespace((current) => (nextScopes.some((scope) => scope.namespace === current) ? current : nextScopes[0].namespace));
       setSourceEvents(sourceData.events ?? []);
       setError(null);
     } catch (e) {
@@ -89,13 +82,15 @@ export function HomeSearchMemoryForm() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const homeMemories = memories.filter((m) => m.namespace === "MEMBER_HOME_SEARCH");
-  const active = homeMemories.filter((m) => m.status === "active");
-  const pending = homeMemories.filter((m) => m.status === "draft");
-  const stale = homeMemories.filter((m) => m.status === "expired");
+  const scopedMemories = memories.filter((memory) => memory.namespace === activeNamespace);
+  const active = scopedMemories.filter((memory) => memory.status === "active");
+  const pending = scopedMemories.filter((memory) => memory.status === "draft");
+  const stale = scopedMemories.filter((memory) => memory.status === "expired");
+  const activeLabel = scopeLabel(activeNamespace);
+  const isHomeScope = activeNamespace === "MEMBER_HOME_SEARCH";
 
   function fieldValue(key: string): string {
-    const row = active.find((m) => m.key === key && m.namespace === "MEMBER_HOME_SEARCH");
+    const row = active.find((memory) => memory.key === key);
     return row ? displayValue(row.value) : "";
   }
 
@@ -120,6 +115,23 @@ export function HomeSearchMemoryForm() {
         body: JSON.stringify({ namespace: "MEMBER_HOME_SEARCH", key, value, category: "preference" }),
       });
       setDrafts((prev) => ({ ...prev, [key]: "" }));
+    });
+  }
+
+  function saveGeneric() {
+    const key = newKey.trim();
+    const value = newValue.trim();
+    if (!key || !value) {
+      setError("Key and value are required.");
+      return;
+    }
+    void run("new-memory", async () => {
+      await apiJson("/api/account/memory", {
+        method: "POST",
+        body: JSON.stringify({ namespace: activeNamespace, key, value, category: newCategory }),
+      });
+      setNewKey("");
+      setNewValue("");
     });
   }
 
@@ -198,42 +210,108 @@ export function HomeSearchMemoryForm() {
     <div className="space-y-6">
       {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
       {notice && <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">{notice}</p>}
+
       <Card>
         <CardHeader>
-          <CardTitle>Your search preferences</CardTitle>
-          <CardDescription>
-            Saved to your account. Your AI assistant uses confirmed facts to give more relevant help.
-          </CardDescription>
+          <CardTitle>Memory scopes</CardTitle>
+          <CardDescription>Choose which memory this account manages. Only scopes available to your role appear here.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {PREFERENCE_FIELDS.map((field) => {
-            const current = fieldValue(field.key);
-            const value = drafts[field.key] ?? current;
-            return (
-              <label key={field.key} className="block">
-                <span className="mb-1.5 block text-sm font-medium">{field.label}</span>
-                <div className="flex gap-2">
-                  <input
-                    value={value}
-                    onChange={(event) => setDrafts((prev) => ({ ...prev, [field.key]: event.target.value }))}
-                    placeholder={field.placeholder}
-                    className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm"
-                  />
-                  <Button size="sm" disabled={busy === field.key || value.trim() === current} onClick={() => savePreference(field.key)}>
-                    {busy === field.key ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-                  </Button>
-                </div>
-              </label>
-            );
-          })}
+        <CardContent className="space-y-3">
+          <MemoryScopeTabs
+            scopes={scopes}
+            selected={activeNamespace}
+            onSelect={(namespace) => {
+              setActiveNamespace(namespace);
+              setNewKey("");
+              setNewValue("");
+            }}
+          />
+          {activeNamespace === "AGENCY_WORK" && (
+            <p className="rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              Visible to agents in your agency. Changes affect teammates.
+            </p>
+          )}
         </CardContent>
       </Card>
+
+      {isHomeScope ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Your search preferences</CardTitle>
+            <CardDescription>Saved to your account. Your AI assistant uses confirmed facts to give more relevant help.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {PREFERENCE_FIELDS.map((field) => {
+              const current = fieldValue(field.key);
+              const value = drafts[field.key] ?? current;
+              return (
+                <label key={field.key} className="block">
+                  <span className="mb-1.5 block text-sm font-medium">{field.label}</span>
+                  <div className="flex gap-2">
+                    <input
+                      value={value}
+                      onChange={(event) => setDrafts((prev) => ({ ...prev, [field.key]: event.target.value }))}
+                      placeholder={field.placeholder}
+                      className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                    />
+                    <Button size="sm" disabled={busy === field.key || value.trim() === current} onClick={() => savePreference(field.key)}>
+                      {busy === field.key ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                    </Button>
+                  </div>
+                </label>
+              );
+            })}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Add memory · {activeLabel}</CardTitle>
+            <CardDescription>Save one confirmed fact to this scope. Pending suggestions still wait for your confirm.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium">Key</span>
+              <input
+                value={newKey}
+                onChange={(event) => setNewKey(event.target.value)}
+                placeholder="e.g. preferred_area"
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium">Category</span>
+              <select
+                value={newCategory}
+                onChange={(event) => setNewCategory(event.target.value)}
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                {CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+              </select>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1.5 block text-sm font-medium">Value</span>
+              <div className="flex gap-2">
+                <input
+                  value={newValue}
+                  onChange={(event) => setNewValue(event.target.value)}
+                  placeholder="What should the assistant remember?"
+                  className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                />
+                <Button size="sm" disabled={busy === "new-memory" || !newKey.trim() || !newValue.trim()} onClick={() => saveGeneric()}>
+                  {busy === "new-memory" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                </Button>
+              </div>
+            </label>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle>Pending suggestions</CardTitle>
-            <CardDescription>Facts picked up from chat. Nothing here reaches your assistant until you confirm.</CardDescription>
+            <CardDescription>Facts picked up from chat. Nothing here reaches an assistant until you confirm.</CardDescription>
           </div>
           <div className="flex items-center gap-1">
             <Button size="xs" variant="outline" disabled={busy === "consolidate"} onClick={() => void consolidate()}>
@@ -244,11 +322,14 @@ export function HomeSearchMemoryForm() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {pending.length === 0 && <p className="text-sm text-muted-foreground">No suggestions waiting for review.</p>}
+          {pending.length === 0 && <p className="text-sm text-muted-foreground">No suggestions waiting for review in {activeLabel}.</p>}
           {pending.map((memory) => (
             <div key={memory.id} className="rounded-lg border p-3">
               <p className="break-words text-sm font-medium">{displayValue(memory.value)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{memory.key} · confidence {Math.round(memory.confidence * 100)}%</p>
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span>{memory.key} · confidence {Math.round(memory.confidence * 100)}%</span>
+                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{scopeLabel(memory.namespace)}</Badge>
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="xs" disabled={busy === memory.id} onClick={() => mutate(memory.id, { confirm: true })}><CheckCircle2 className="h-3 w-3" /> Confirm</Button>
                 <Button size="xs" variant="outline" disabled={busy === memory.id} onClick={() => mutate(memory.id, {}, "DELETE")}><Trash2 className="h-3 w-3" /> Discard</Button>
@@ -260,8 +341,8 @@ export function HomeSearchMemoryForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Active memory</CardTitle>
-          <CardDescription>These facts are visible to your assistant. Delete removes them from future chats.</CardDescription>
+          <CardTitle>Active memory · {activeLabel}</CardTitle>
+          <CardDescription>Confirmed facts visible to the assistant for this scope. Delete removes them from future answers.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {active.length === 0 && <p className="text-sm text-muted-foreground">No active memory yet.</p>}
@@ -269,9 +350,10 @@ export function HomeSearchMemoryForm() {
             <div key={memory.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="break-words text-sm font-medium">{displayValue(memory.value)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {memory.key} · {memory.namespace.replaceAll("_", " ").toLowerCase()} · updated {formatDate(memory.updatedAt)}
-                  {memory.expiresAt ? ` · expires ${formatDate(memory.expiresAt)}` : ""}
+                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>{memory.key}</span>
+                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{scopeLabel(memory.namespace)}</Badge>
+                  <span>updated {formatDate(memory.updatedAt)}{memory.expiresAt ? ` · expires ${formatDate(memory.expiresAt)}` : ""}</span>
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
@@ -311,10 +393,10 @@ export function HomeSearchMemoryForm() {
                 <div key={`${event.id}:${source.id}`} className="rounded-lg border p-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
-                      <p className="break-words text-sm font-medium">{source.value}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {source.key} · {source.layer === "core" ? "pinned" : "relevant"}
-                        {feedback[source.id] ? ` · feedback: ${feedback[source.id].replaceAll("_", " ")}` : ""}
+                      <p className="break-words text-sm font-medium">{displaySourceValue(source.value)}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{source.key} · {source.layer === "core" ? "pinned" : "relevant"}{feedback[source.id] ? ` · feedback: ${feedback[source.id].replaceAll("_", " ")}` : ""}</span>
+                        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{scopeLabel(source.namespace)}</Badge>
                       </p>
                       <details className="mt-1 text-xs text-muted-foreground">
                         <summary className="cursor-pointer">Why this memory</summary>

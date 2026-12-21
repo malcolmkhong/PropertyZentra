@@ -92,6 +92,23 @@ describe("M2 admin memory consolidation", () => {
     expect(openButton).toBeTruthy();
     await userEvent.click(openButton);
     await waitFor(() => expect(view.getByText(/Edit MEMBER_HOME_SEARCH\.home_search\.area/)).toBeTruthy(), WAIT);
+    await waitFor(() => expect(view.getByText("Revision history")).toBeTruthy(), WAIT);
+    expect(view.getByText(/#1 · created/)).toBeTruthy();
+    const textarea = view.baseElement.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    await userEvent.clear(textarea);
+    await userEvent.type(textarea, '"Cheras, Kuala Lumpur"');
+    await userEvent.click(view.getByRole("button", { name: "Save" }));
+    await waitFor(async () => {
+      const row = await db.aiMemory.findUnique({ where: { id: memoryId } });
+      expect(JSON.parse(row?.value ?? '""')).toBe("Cheras, Kuala Lumpur");
+    }, WAIT);
+    await waitFor(() => expect(view.getByText("home_search.area")).toBeTruthy(), WAIT);
+    const editedRow = view.getByText("home_search.area").closest("tr") as HTMLElement;
+    const reopen = Array.from(editedRow.querySelectorAll("button")).find((button) => button.textContent?.includes("View")) as HTMLButtonElement;
+    await userEvent.click(reopen);
+    await waitFor(() => expect(view.getByText(/#2 · edited/)).toBeTruthy(), WAIT);
+    expect(view.baseElement.textContent).toContain("support ticket 4242");
     await userEvent.click(view.getByRole("button", { name: /Consolidate now/i }));
 
     await waitFor(async () => {

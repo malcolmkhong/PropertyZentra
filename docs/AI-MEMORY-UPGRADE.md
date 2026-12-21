@@ -1,6 +1,6 @@
 # AI Memory Upgrade Tracker
 
-Status: in progress — M0–M4.1–M4.4 done locally; M4.5 optional adapters deferred  
+Status: complete locally — M0–M4 and the UI/UX transparency layer done 2026-12-22; future expansions listed separately  
 Created: 2026-12-21  
 Related: `docs/REMAINING-TASKS.md`, `docs/CRON-JOB-DECISIONS.md`, `src/features/memory/CLAUDE.md`  
 Research baseline: 2026 vendor documentation and engineering evidence (links at bottom)
@@ -28,7 +28,8 @@ Constraints:
 | M1 — Correctness and observability | done 2026-12-21 | Local migration applied; targeted flows and integration tests pass |
 | M2 — Autonomous capture and consolidation | done locally 2026-12-21 | Local migration applied; consolidation integration, account/admin flows pass |
 | M3 — Retrieval, context and feedback | done locally 2026-12-22 | Query-aware layered retrieval, fenced summary replay, agent/agency read scopes, Sources feedback/correction UI and chat-flow eval pass locally |
-| M4 — Evaluation and optional adapters | M4.1–M4.4 done locally 2026-12-22; M4.5 deferred | 12 golden evals pass, metrics/shadow admin surface and lexical-retrieval decision verified; managed-memory adapters remain deferred pending measured need and vendor/privacy review |
+| M4 — Evaluation and metrics | done locally 2026-12-22 | 12 golden evals pass, metrics/shadow admin surface and lexical-retrieval decision verified |
+| UI/UX transparency layer | done locally 2026-12-22 | Reply memory chip with champagne-gold shimmer, draft suggestion notice, role-scoped memory screen, context note and admin revision timeline verified locally |
 
 ## Research baseline
 
@@ -196,25 +197,50 @@ Feedback / evaluation
 
 **Acceptance:** retrieval uses the current message and usage data; the prompt stays inside budget; a member can see and correct a used fact; agent/agency isolation still passes.
 
-### M4 — Evaluation and optional adapters — M4.1–M4.4 done locally 2026-12-22; M4.5 deferred
+### M4 — Evaluation and metrics — done locally 2026-12-22
 
 - [x] M4.1 Add golden memory evals: explicit and implicit extraction, contradiction, duplicate merge, tombstone resistance, tool-output exclusion, prompt-injection fencing, scope leakage, expiry and data export/delete.
 - [x] M4.2 Add memory metrics: extraction acceptance, conflict rate, stale ratio, retrieval hit rate, memory token cost and eval pass rate.
 - [x] M4.3 Run shadow mode before enabling any automatic activation; compare candidate behavior with current drafts.
 - [x] M4.4 Evaluate lexical retrieval first; add embeddings/pgvector only if metrics show missed relevant facts.
-- [ ] M4.5 If managed memory is still wanted, add a `MemoryStore` adapter for Anthropic Memory Stores or Google Memory Bank after consent, data-residency, cost and ZDR/HIPAA review.
 
-**Implementation notes (M4.1–M4.4):** `evals.ts` owns 12 golden scenarios isolated by a unique run id, cleaning up users, memories, revisions, events, consents, sessions and messages after each run; `bun run eval:memory` executes them explicitly, prints the report and exits non-zero on failure, and stores only aggregate pass counts in Setting `memoryEvalReport` (no fact values). `metrics.ts` + `GET /api/admin/data/memory/metrics?days=30` report fact status/stale ratio, proposal acceptance, conflict rate, tombstone blocks, retrieval events/unique facts/hit rate/average token cost (retrieval event metadata now records `totalTokens`), shadow decisions/would-activate/agreement, and the stored eval pass rate; missing data stays `null` and retrieval samples cap at 5,000 with `sampled: true`. `consolidation.ts` logs `shadow_candidate` events for every non-NOOP outcome comparing a hypothetical activation (`confidence >= 0.8`, non-temporary) with the current draft-only behavior; activation remains disabled. The admin Memory Governance screen renders the metrics panel with no fact values. Lexical retrieval is evaluated by the scope/relevance evals and retrieval metrics; no embeddings or pgvector table is added because there is no measured miss-rate evidence yet. No schema migration is needed for M4.1–M4.4.
-
-**M4.5 disposition:** deferred by design. The default path needs no vendor memory service; adding a managed-memory adapter requires an owner decision, vendor/privacy review and measured need. No vendor SDK or dual-write is added.
+**Implementation notes:** `evals.ts` owns 12 golden scenarios isolated by a unique run id, cleaning up users, memories, revisions, events, consents, sessions and messages after each run; `bun run eval:memory` executes them explicitly, prints the report and exits non-zero on failure, and stores only aggregate pass counts in Setting `memoryEvalReport` (no fact values). `metrics.ts` + `GET /api/admin/data/memory/metrics?days=30` report fact status/stale ratio, proposal acceptance, conflict rate, tombstone blocks, retrieval events/unique facts/hit rate/average token cost (retrieval event metadata now records `totalTokens`), shadow decisions/would-activate/agreement, and the stored eval pass rate; missing data stays `null` and retrieval samples cap at 5,000 with `sampled: true`. `consolidation.ts` logs `shadow_candidate` events for every non-NOOP outcome comparing a hypothetical activation (`confidence >= 0.8`, non-temporary) with the current draft-only behavior; activation remains disabled. The admin Memory Governance screen renders the metrics panel with no fact values. Lexical retrieval is evaluated by the scope/relevance evals and retrieval metrics; no embeddings or pgvector table is added because there is no measured miss-rate evidence yet. No schema migration is needed for M4.
 
 **Acceptance:** evals protect extraction, consolidation, retrieval and deletion behavior; metrics show whether the loop improves answers; no optional adapter is required for the default path.
 
-### Deferred / out of scope
+### UI/UX transparency layer — done locally 2026-12-22
+
+This layer exposes the memory system through meaningful feedback and transparency only; it adds no decorative elements beyond the requested memory-chip shimmer.
+
+- **Reply memory chip:** `completeChatTurn()` stores safe `meta.memory` (`used: [{id, layer, source}]`, `totalTokens?`, `summaryUsed?`), never fact values, through `chatReplyMemoryMeta()` in `chat-memory-context.ts`. `MemoryChip` renders role/source labels (`Memory used`, `Private memory`, `Agency shared`, `Private + agency`, `Admin memory`) and a champagne-gold text shimmer when the chip appears or its popover opens; `prefers-reduced-motion` falls back to static gold. Opening the popover reads the caller-owned `/api/account/memory` list, shows current fact value/key, layer badge (`Pinned`/`Relevant`), source badge (`Agency shared`/`Admin personal`), `Memory removed` for deleted facts, and a `Review memory` link to `/account/home-search`.
+- **Draft suggestion notice:** `GET /api/account/memory/activity?sessionId=` verifies an owned ChatSession, returns only pending draft ids/keys/count from that session's server-derived write scope (empty when `AI_MEMORY` consent is withdrawn, never values), and returns 404 for another user's session. `useDockTurn` polls at 1.6 s / 3.8 s / 7 s after a reply because consolidation runs in `after()`; `useChatSession` restores the notice on full load and preserves it across refreshes. `chat-scroll.tsx` renders a quiet inline notice (`Memory suggestion ready` / `{count} memory suggestions ready` with `Review memory`), not a modal or toast.
+- **Account memory screen:** `/account/home-search` shows the role-scoped tabs returned by `/api/account/memory` (Home search, Investor portfolio, Agent private, Agency shared, Admin personal), warns on Agency shared that changes affect teammates, keeps the preference fields for Home search, adds a generic key/value/category form for other scopes, shows namespace badges on pending/active/source rows, and labels the page and consent copy `AI memory`. `permissions.ts` includes `ADMIN_PERSONAL` in the account-manageable namespaces but only through server-derived scopes for ADMIN.
+- **Context panel:** adds `Included as context in new replies` and a `Manage memory` link.
+- **Admin detail:** `getAdminMemory()` returns masked immutable revisions; `MemoryManager` renders a timeline (`#revision · action`, status, time, actor and reason) without exposing historical raw values. `docs`/API header updates are part of the same change.
+
+**Acceptance:** users can see which saved facts entered an answer and review/remove them; draft suggestions surface quietly after consolidation; role-scoped account management and admin revision history are visible without leaking values across scopes.
+
+## Future expansions
+
+These are outside the completed upgrade. Add only after owner approval and measured need.
+
+### Managed memory adapters (formerly M4.5)
+
+Optional `MemoryStore` bridge to Anthropic Memory Stores or Google Memory Bank. Postgres remains the system of record; an adapter is read/export or explicit-sync only, never dual-write or primary storage.
+
+Prerequisites before implementation:
+- owner decision and budget approval;
+- privacy/PDPA, consent, data-residency and retention review;
+- vendor security/ZDR/HIPAA review;
+- measured need from memory metrics and evals;
+- export/delete/audit path kept under PropertyZentra control.
+
+Current behavior needs no vendor memory service. No vendor SDK or adapter code exists yet.
+
+### Other deferred work
 
 - Model fine-tuning, learned memory-management policies or autonomous self-modification.
-- External vector database before retrieval evals justify it.
-- Vendor-specific memory tool as primary storage.
+- External vector database or embeddings before retrieval evals justify it.
 - Automatic activation of inferred memories without policy and evals.
 - New cron schedules without owner approval.
 
@@ -226,9 +252,9 @@ Feedback / evaluation
 | D2 | Chat-inferred facts stay draft until confirmed | existing behavior; keep unless owner opts in | Automatic activation needs a separate consent/policy and eval gate |
 | D3 | Provider-neutral extraction and consolidation through `runAiCompletion()` | implemented in M2 | No vendor SDK in the domain layer |
 | D4 | No new cron without owner approval | required by project rule | Nightly consolidation or maintenance must use `docs/CRON-JOB-DECISIONS.md` |
-| D5 | Optional managed-memory adapters are read/export or explicit-sync only | proposed | No dual-write; review data-residency and ZDR/HIPAA status first |
+| D5 | Optional managed-memory adapters are read/export or explicit-sync only | future expansion | No dual-write; review data-residency and ZDR/HIPAA status first |
 | D6 | Rolling summary provider compaction is optional; deterministic local extraction is the default fallback | implemented in M3 | Provider call requires both AI processing consents and provider readiness; API route stays local-only |
-| D7 | Shadow activation stays draft-only; lexical retrieval remains default until metrics show misses; managed-memory adapters deferred | implemented/deferred in M4 | No automatic activation, embeddings/pgvector or vendor SDK without measured need and approval |
+| D7 | Shadow activation stays draft-only; lexical retrieval remains default until metrics show misses; managed-memory adapters are future expansion | implemented in M4; adapters future | No automatic activation, embeddings/pgvector or vendor SDK without measured need and approval |
 
 ## Verification log
 
@@ -242,7 +268,8 @@ No implementation verification yet. Add dated entries with command, test name, r
 | 2026-12-22 | M2 | `bun test` for `memory-lifecycle`, `memory-consolidation`, `data-governance-retention` (17/17); real flows `memory-consolidation` account 2/2 and admin 2/2, `ai-input-boundaries` 8/8, `home-search-memory` 6/6, `governance` 11/11, `memory-isolation` 2/2, `platform-features` 11/11; `bunx tsc --noEmit`; targeted ESLint | passed locally; live provider-backed `after()` turn scheduling not exercised E2E (service path, provider extraction with mocked fetch, manual account/admin triggers verified) |
 | 2026-12-22 | M2 | Local `bunx prisma migrate deploy` applied `20261221130000_memory_lifecycle_m2` | pending production migration via release workflow |
 | 2026-12-22 | M3 | `bun test` memory lifecycle, consolidation, retrieval and governance retention (23/23); real flow `memory-sources` 2/2, `home-search-memory` 6/6, `memory-consolidation` 13/13, `memory-isolation` 2/2, `ai-input-boundaries` 8/8, `governance` 18/18; `bun run test:components` 546/546 across 54 files; `bunx tsc --noEmit`; targeted ESLint | passed locally; M3.7 eval uses the real DB, retriever and chat engine with stub completion (not a live provider model); optional provider summary compaction verified with mocked transport fetch |
-| 2026-12-22 | M4.1–M4.4 | `bun run eval:memory` (12/12); `bun test` `memory-evals`, `memory-lifecycle`, `memory-consolidation`, `memory-retrieval`, `data-governance-retention` (25/25); real flows `memory-metrics` 2/2, `memory-consolidation` 13/13, `home-search-memory` 6/6, `memory-sources` 2/2, `memory-isolation` 2/2, `governance` 18/18; `bunx tsc --noEmit`; targeted ESLint | passed locally; golden evals are deterministic/local and provider-independent; M4.5 managed adapters deferred |
+| 2026-12-22 | M4 | `bun run eval:memory` (12/12); `bun test` `memory-evals`, `memory-lifecycle`, `memory-consolidation`, `memory-retrieval`, `data-governance-retention` (25/25); real flows `memory-metrics` 2/2, `memory-consolidation` 13/13, `home-search-memory` 6/6, `memory-sources` 2/2, `memory-isolation` 2/2, `governance` 18/18; `bunx tsc --noEmit`; targeted ESLint | passed locally; golden evals are deterministic/local and provider-independent; managed adapters moved to Future expansions |
+| 2026-12-22 | UI/UX transparency | `bunx tsc --noEmit`; targeted ESLint for changed files; `bun run eval:memory` (12/12); `bun test` memory-retrieval, memory-evals, memory-consolidation, memory-lifecycle and data-governance-retention (25/25); `bun run test:components` (546/546 across 54 files); real flows `memory-ui` 3/3, `home-search-memory` 6/6, `memory-sources` 2/2, account `memory-consolidation` 2/2, admin `memory-consolidation` 2/2, `memory-metrics` 2/2, `memory-isolation` 2/2, `governance` 11/11 | passed locally; rendered-component flows ran against the real local Next server and DB in happy-dom; shimmer, popover and timeline verified as rendered DOM/CSS classes, not a browser animation E2E |
 
 ## Sources
 

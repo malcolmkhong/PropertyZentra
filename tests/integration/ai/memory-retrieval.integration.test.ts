@@ -125,6 +125,20 @@ describe("memory retrieval, context and feedback M3", () => {
     expect(sources[0].sources[0].value).toBe("Cheras");
     expect(sources[0].sources[0].why).toBe("Matched words in this message.");
 
+    const { chatReplyMemoryMeta } = await import("@/lib/ai/chat-memory-context");
+    const chipMeta = chatReplyMemoryMeta({ items: retrieved.items, totalTokens: 42 }, "summary");
+    expect(chipMeta).toEqual({
+      used: [{ id: areas.id, layer: "relevant", source: "private" }],
+      totalTokens: 42,
+      summaryUsed: true,
+    });
+    expect(JSON.stringify(chipMeta)).not.toContain("Cheras");
+    expect(chatReplyMemoryMeta({
+      items: [{ ...retrieved.items[0], scope: { ...retrieved.items[0].scope, scopeType: "AGENCY", namespace: AGENCY_WORK } }],
+      totalTokens: 12,
+    }, undefined)?.used[0]?.source).toBe("agency");
+    expect(chatReplyMemoryMeta(undefined, undefined)).toBeNull();
+
     expect(await recordMemoryFeedback({ caller, memoryId: areas.id, verdict: "relevant" })).toEqual({ ok: true });
     expect(await recordMemoryFeedback({ caller, memoryId: areas.id, verdict: "not_relevant" })).toEqual({ ok: true });
     expect(await recordMemoryFeedback({ caller: { id: `${MARK}-other`, role: "USER" }, memoryId: areas.id, verdict: "relevant" })).toEqual({ ok: false, status: 404, error: "Memory record not found." });

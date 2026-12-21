@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   const scope = memberScopeFor(user, namespace);
   if (!scope) return NextResponse.json({ error: "Memory namespace is not available to this account." }, { status: 403 });
   if (!(await hasActiveConsent(user.id, "AI_MEMORY"))) {
-    return NextResponse.json({ error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
+    return NextResponse.json({ error: "AI memory is switched off. Turn on AI memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
   }
   const screened = inspectUntrustedInput("memory", value, 2000, { strict: true });
   if (!screened.ok) return NextResponse.json({ error: screened.reason, code: "MEMORY_REJECTED" }, { status: 400 });

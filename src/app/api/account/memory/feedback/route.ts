@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!memoryId || memoryId.length > 100) return NextResponse.json({ error: "memoryId is required." }, { status: 400 });
   if (!VERDICTS.includes(verdict)) return NextResponse.json({ error: "Invalid feedback verdict." }, { status: 400 });
   if (!(await hasActiveConsent(user.id, "AI_MEMORY"))) {
-    return NextResponse.json({ error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
+    return NextResponse.json({ error: "AI memory is switched off. Turn on AI memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
   }
   try {
     const result = await recordMemoryFeedback({ caller: user, memoryId, verdict });

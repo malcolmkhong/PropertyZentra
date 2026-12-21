@@ -1,9 +1,13 @@
 "use client";
 
 /**
+ * [INPUT]: depends on apiJson client, assistant/GenUI contracts and /api/ai/chat plus /api/account/memory/activity routes
+ * [OUTPUT]: exports assistantSlug(), fetchCapabilities(), fetchSession(), postBlockEvent(), clearSessions(), fetchActionStatuses(), decideAction(), decideActions(), stopTurn(), saveFeedback() and fetchMemoryActivity()
+ * [POS]: typed client of the assistant chat API (DESIGN F6) used by the dock; scopes session calls by assistant and reads memory activity without fact values
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Typed client of the assistant chat API (DESIGN F6) used by the dock: capabilities, sessions,
- * confirmation-card actions, block interactions and reply feedback. The streamed turn itself is in send-chat-turn.ts.
- * Every call is scoped to one assistant (`?assistant=member`), so histories never mix.
+ * confirmation-card actions, block interactions, reply feedback and memory activity. The streamed turn itself is in send-chat-turn.ts.
  */
 import { apiJson } from "@/lib/core/api-client";
 import type { ActionDecision, ActionStatus, AssistantKey, AssistantSlug, MessageFeedback } from "@/lib/ai/assistants/types";
@@ -88,4 +92,12 @@ export async function stopTurn(sessionId: string): Promise<boolean> {
 /** Saves the 👍 / 👎 of a reply (null clears it). */
 export function saveFeedback(messageId: string, value: MessageFeedback | null): Promise<unknown> {
   return apiJson(`/api/ai/chat/messages/${encodeURIComponent(messageId)}/feedback`, { method: "PUT", body: JSON.stringify({ value }) });
+}
+
+export type MemoryActivity = { drafts: { id: string; key: string }[]; count: number };
+
+/** Pending memory drafts suggested by one owned chat session (ids/keys only, no values). */
+export async function fetchMemoryActivity(sessionId: string): Promise<MemoryActivity> {
+  const data = await apiJson<Partial<MemoryActivity>>(`/api/account/memory/activity?sessionId=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+  return { drafts: Array.isArray(data.drafts) ? data.drafts : [], count: typeof data.count === "number" ? data.count : 0 };
 }

@@ -10,7 +10,7 @@ Admin-only data governance API surface under `requireAdminFresh()`. Routes never
 - `datasets/route.ts`: dataset snapshots; export is MODEL_TRAINING-consent gated and suppresses cohorts below 20.
 - `deletion-requests/route.ts`: PDPA deletion queue and reviewed fulfilment.
 - `knowledge/route.ts`: knowledge-base admin CRUD.
-- `memory/route.ts`: memory governance list/search/pagination/CSV export, reason-gated detail, edit and forget.
+- `memory/route.ts`: memory governance list/search/pagination/CSV export, reason-gated detail (including masked immutable revision timeline), edit and forget.
 - `memory/metrics/route.ts`: admin-only aggregate memory metrics for a day window (facts/stale, extraction/conflict, retrieval/token/feedback, shadow mode, stored eval pass rate); no fact values or writes.
 - `memory/consolidate/route.ts`: reason-gated manual consolidation for one user-owned memory row; checks `AI_PROCESSING_INTERNAL` and `AI_MEMORY` consent, runs the same extraction/consolidation service, and audits `memory_consolidate` without returning raw values.
 
