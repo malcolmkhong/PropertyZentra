@@ -27,6 +27,10 @@ beforeAll(async () => {
   const { db: dbClient } = await import("@/lib/core/db");
   const user = await dbClient.user.findUnique({ where: { email: "workflow-test@gmail.com" }, select: { id: true } });
   userId = user?.id ?? "";
+  if (userId) {
+    const { setConsent } = await import("@/features/consent");
+    await setConsent(userId, "AI_MEMORY", true, "2026-12-20", "flow-test-setup");
+  }
 }, 240_000);
 
 afterAll(async () => {

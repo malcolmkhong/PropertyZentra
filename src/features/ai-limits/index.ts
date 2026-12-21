@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Prisma quota tables and tier labels from Setting rows
- * [OUTPUT]: exports Malaysia-day quota reservation and completion services
- * [POS]: enforcement boundary of Agent AI Limits; called before and after each chat turn
+ * [OUTPUT]: exports resolveLimitKey(), Malaysia-day quota reservation and completion services
+ * [POS]: enforcement boundary of Agent AI Limits; quota key follows the assistant being used (never the account role), and is called before and after each chat turn
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
@@ -50,10 +50,17 @@ function numberFromSetting(value: string | undefined, fallback: number): number 
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** Resolve the tier label from existing read-only tier resolver; ADMIN has no tier. */
-export async function resolveLimitKey(userId: string, role: string, assistant: AssistantKeyForLimits): Promise<string> {
-  if (assistant === "ADMIN" || role === "ADMIN") return "ADMIN";
-  if ((role as string) === "INVESTOR") return "USER_Investor";
+const USER_TIERS = ["Basic", "Advanced", "Investor"] as const;
+const AGENT_TIERS = ["Basic", "Pro", "Premium"] as const;
+
+/**
+ * Resolve the quota key from the assistant being used — never from the account role.
+ * The public MEMBER assistant always uses USER tiers (including staff using it as a member);
+ * the AGENT assistant uses AGENT tiers; the Console Assistant uses ADMIN. Unknown tier labels
+ * fail closed to Basic instead of creating an unmetered key.
+ */
+export async function resolveLimitKey(userId: string, assistant: AssistantKeyForLimits): Promise<string> {
+  if (assistant === "ADMIN") return "ADMIN";
   const rows = await db.setting.findMany({
     where: { key: { in: ["tierAssignments", "tierDefaults"] } },
     select: { key: true, value: true },
@@ -71,8 +78,11 @@ export async function resolveLimitKey(userId: string, role: string, assistant: A
   };
   const assignments = parse(byKey.get("tierAssignments"));
   const defaults = parse(byKey.get("tierDefaults"));
-  const tier = assignments[userId] ?? defaults[assistant === "AGENT" ? "AGENT" : "USER"] ?? "Basic";
-  return `${assistant === "AGENT" ? "AGENT" : "USER"}_${tier}`;
+  const family = assistant === "AGENT" ? "AGENT" : "USER";
+  const allowed: readonly string[] = assistant === "AGENT" ? AGENT_TIERS : USER_TIERS;
+  const requested = assignments[userId] ?? defaults[family] ?? "Basic";
+  const tier = allowed.includes(requested) ? requested : "Basic";
+  return `${family}_${tier}`;
 }
 
 export async function resolveLimits(key: string): Promise<AiLimits> {

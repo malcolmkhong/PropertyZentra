@@ -23,11 +23,12 @@ describe("area_traffic_get tool", () => {
   });
 
   test("executor is registered", async () => {
-    const { executeTool } = await import("@/lib/ai/tools/executors");
-    expect(executeTool).toBeTypeOf("function");
+    const { executeAuthorizedTool } = await import("@/lib/ai/tools/executors");
+    expect(executeAuthorizedTool).toBeTypeOf("function");
     // A missing area produces a clear error, not a silent guess.
+    const authorization = { ok: true, tool: { name: "area_traffic_get" }, policy: { actorRole: "USER" } } as never;
     await expect(
-      executeTool("area_traffic_get", { area: "__not_an_area__" }, { userId: "u", userName: "u", role: "USER" }),
+      executeAuthorizedTool(authorization, { area: "__not_an_area__" }, { userId: "u", userName: "u", role: "USER" }),
     ).rejects.toThrow("not found");
   });
 });

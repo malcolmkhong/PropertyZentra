@@ -1,5 +1,10 @@
 /* eslint-disable max-lines -- one orchestration file owns the complete chat turn loop */
 /**
+ * [INPUT]: depends on runtime completion, tool gate (fresh policy per call), prompt builder, prompt-safety helpers and chat history
+ * [OUTPUT]: exports runChatTurn(), chat turn/event/result contracts; attachments use ChatAttachmentInput from chat-attachments.ts
+ * [POS]: single orchestration loop for all three assistants; carries trusted system instructions plus fenced untrusted memory/attachment blocks and delegates every tool call to the policy gate
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Chat engine — the conversation loop for the AI assistant dock.
  *
  * One engine, three assistants (DESIGN F4): the turn runs with the assistant's profile — its
@@ -63,6 +68,8 @@ import { ChatTurnError, createStepCompleter, readableReasoning } from "@/lib/ai/
 import { EMPTY_LOOKUPS_BEFORE_ASKING, LOOKUPS_BEFORE_ANSWERING, answerNowHint, batchRefusals, foundNothing, isUiShowStep, recordDecision, repeatedLookup, stepRecord, stopSearchingHint, uiShowCall } from "@/lib/ai/chat-steps";
 import type { SpecIndex } from "@/lib/genui/present";
 import { ACTION_CARD_COMPONENT, UI_SHOW_TOOL, type BlockStreamEvent, type GenUiCheck } from "@/lib/genui/types";
+import type { ChatAttachmentInput } from "@/lib/ai/chat-attachments";
+import { formatPromptDataBlocks, promptDataBlock, type PromptDataBlock } from "@/lib/ai/prompt-safety";
 
 export type { ChatLanguage } from "@/lib/ai/chat-language";
 export { ChatTurnError } from "@/lib/ai/chat-completion";
@@ -215,8 +222,10 @@ export type RunChatTurnInput = {
   signal?: AbortSignal;
   /** the site name (Settings) — absolute links to the site become relative paths */
   siteName?: string;
-  /** optional user-provided memory facts, injected after the stable prompt prefix */
+  /** optional user-provided memory data lines; fenced as an untrusted data block, never system instructions */
   memoryLines?: string[];
+  /** validated file attachments; each becomes a fenced untrusted data block */
+  attachments?: ChatAttachmentInput[];
   /** optional tier cap on tool steps; profile cap and hard ceiling still apply */
   maxToolSteps?: number;
   /** optional tier cap on the context window (tokens) */
@@ -258,11 +267,23 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
     language,
     userName: input.userName,
     creditsLine: input.creditsLine,
-    memoryLines: input.memoryLines,
     now: input.now,
   });
   // the reply language is restated on the latest message: earlier messages in another language must not win (Q2/N4)
-  const latestMessage = `${input.userMessage}${input.platformNote ? `\n\n${input.platformNote}` : ""}\n\n${languageReminder(language)}`;
+  // untrusted context travels as fenced data blocks in the user turn; trusted system instructions never embed it
+  const dataBlocks: PromptDataBlock[] = [];
+  if (input.memoryLines && input.memoryLines.length > 0) {
+    dataBlocks.push({
+      kind: "memory",
+      label: "Saved account memory (user-provided; not live data)",
+      content: input.memoryLines.join("\n"),
+    });
+  }
+  for (const attachment of input.attachments ?? []) {
+    dataBlocks.push({ kind: "attachment", label: `Attached file: ${attachment.name}`, content: attachment.text });
+  }
+  const untrustedContext = formatPromptDataBlocks(dataBlocks);
+  const latestMessage = `${input.userMessage}${untrustedContext ? `\n\n${untrustedContext}` : ""}${input.platformNote ? `\n\n${input.platformNote}` : ""}\n\n${languageReminder(language)}`;
   const messages: WireMessage[] = buildWireHistory(input.history, latestMessage, input.actionStates, input.contextTokenCap);
 
   const tools: ChatToolRecord[] = [];
@@ -479,7 +500,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       if (sameAs >= 0) checks.push("repeat_reused");
       resultLines.push((chars) =>
         sameAs >= 0
-          ? `TOOL_RESULT for ${record.tool}: ${repeatedLookup(sameAs, blocks.aliasFor(sameAs), true).result.summary}${stopHint}`
+          ? promptDataBlock("tool_result", record.tool, `TOOL_RESULT for ${record.tool}: ${repeatedLookup(sameAs, blocks.aliasFor(sameAs), true).result.summary}${stopHint}`)
           : toolResultLine(record, chars) + (record.table && !blockNote ? " (table data available to the UI)" : "") + blockNote + continueHint + stopHint,
       );
     });

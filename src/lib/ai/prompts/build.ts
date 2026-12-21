@@ -1,4 +1,11 @@
-/** Builds one system prompt from universal `core/` sections and one role folder. */
+/**
+ * [INPUT]: depends on role prompt folders and universal core prompt sections
+ * [OUTPUT]: exports buildSystemPrompt(), which composes the trusted system prompt only
+ * [POS]: single system-prompt builder; includes the untrusted-data boundary section and never embeds user memory, attachments, history or tool output
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Builds one system prompt from universal `core/` sections and one role folder.
+ */
 import type { AssistantKey } from "@/lib/ai/assistants/types";
 import type { RolePrompt, SystemPromptInput } from "./types";
 import { adminPrompt } from "./admin";
@@ -12,6 +19,7 @@ import { toolIntentSection } from "./core/tool-policy";
 import { toolListSection } from "./core/tool-list";
 import { refusalsSection } from "./core/refusals";
 import { malaysiaNow } from "./core/time";
+import { untrustedDataSection } from "./core/untrusted-data";
 
 function rolePromptFor(assistant: AssistantKey): RolePrompt {
   return assistant === "MEMBER" ? memberPrompt : assistant === "AGENT" ? agentPrompt : adminPrompt;
@@ -40,9 +48,9 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
     ...pagesSection(role, houseRules),
     ...toolListSection(input.tools, uiSection),
     ...MONEY_SECTION,
-    // everything above is the same for every message of this assistant (the provider's prompt cache
-    // reuses it); what changes per user or message comes last
-    ...(input.memoryLines?.length ? input.memoryLines : []),
+    ...untrustedDataSection(),
+    // everything above is trusted configuration shared by every message of this assistant;
+    // user memory, attachments, history and tool output travel in user-role data blocks instead.
     `# Language`,
     LANGUAGE_DIRECTIVE[language],
     ``,

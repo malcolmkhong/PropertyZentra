@@ -26,8 +26,8 @@ progress reaches the screen.
 | `action-card/` | Confirmation cards: `index.tsx` (group "N changes to review · Submit all"; each card has `data-approval-id` so a block's "Show card" can scroll to it), `action-status.tsx` (body + buttons per state), `action-changes.tsx` (field · before → after, enum codes as labels), `action-types.ts` (state → view, badge = `AI_ACTION_STATUS_BADGE`), `use-action-status.ts` (live status polling). |
 | `result-text.tsx` | A card's result text (`readableResult`) with same-site paths as buttons: `/api/…` → "Download CSV" (download link), a page → "Open: <page>". Used in the card's Done / failed text and the quiet result line — links only when the result post has no block of its own (e.g. `file-download`). |
 | `scroll-hint.tsx` | Wide reply / data tables scroll sideways inside the bubble; the side with more content is shaded so the table does not look cut off. |
-| `dock-composer.tsx` | Message box: attach a small text file, length counter > 6,000 chars, Send / Stop (the second click of a double-click on Send never presses Stop). |
-| `use-dock-turn.ts`, `send-chat-turn.ts` | Sending a message: `POST /api/ai/chat` with `Accept: application/x-ndjson`, live steps and cards; one request per Send even on a fast double-click (synchronous guard). Stop aborts the stream (the server stops before its next AI call or step) and also calls `POST /api/ai/chat/stop {sessionId}`; the dock shows "Stopping…" and then the stored "Stopped" reply from the session read. |
+| `dock-composer.tsx` | Message box: attach a small text file (counted with the message toward 8,000 chars), length counter > 6,000 chars, Send / Stop (the second click of a double-click on Send never presses Stop). |
+| `use-dock-turn.ts`, `send-chat-turn.ts` | Sending a message: `POST /api/ai/chat` with `Accept: application/x-ndjson`, live steps and cards; attachments travel as the structured `attachments: [{ name, text }]` field (never concatenated into the prompt text) and the server validates/screens them; one request per Send even on a fast double-click (synchronous guard). Stop aborts the stream (the server stops before its next AI call or step) and also calls `POST /api/ai/chat/stop {sessionId}`; the dock shows "Stopping…" and then the stored "Stopped" reply from the session read. |
 | `use-chat-session.ts` | Open session of this assistant, loading, New chat, usage totals, card statuses, watching for results that arrive later (while a block is loading / running: `?blocksSince` every 4 s for 5 min, then 10 s / 60 s). |
 | `assistant-api.ts` | Typed client: capabilities, sessions, card actions, reply feedback. |
 | `dock-context.ts`, `dock-styles.ts`, `dock-format.ts` | Shared dock state, class names, relative time / clock formats (credits / tokens / USD formatters are in `src/lib/core/format.ts`). |
@@ -144,7 +144,7 @@ height is written to `--dock-bottom-offset` on `<html>` and the launcher moves u
 | scroll-button | chat-scroll | used, correct | Jump to the latest message; the list keeps bottom padding so the button never covers the link chips. |
 | system-message | assistant-dock, chat-scroll, assistant-message | used, correct | Errors, low credits, the "awaiting approval" notice of pre-assistant (legacy) approval steps. |
 | feedback-bar | — | not used | Replaced by saved 👍 / 👎 `MessageAction` buttons. |
-| file-upload | dock-composer | used, correct | Attach a small text file as context. |
+| file-upload | dock-composer | used, correct | Attach a small text file as context (sent as a structured attachment field and fenced as untrusted data). |
 | jsx-preview | — | not used (being removed) | Its only user (the old featured listing card) became the `listing-cards` block; old replies keep the same look through a plain `div.jsx-parser` box. |
 | command, popover, drawer, dropdown-menu, alert-dialog, dialog, tooltip, badge, separator | header, model picker, meter, usage line, menu, cards | used | Standard shadcn pieces; Popover ↔ nested Drawer by screen size (`dock-popover.tsx`). |
 | source | — | not used | Meant for external web citations. Tool results link to the platform's own pages, shown as "Open: …" chips. |
@@ -169,7 +169,9 @@ height is written to `--dock-bottom-offset` on `<html>` and the launcher moves u
   "Confirmed by you", an admin's decision "Approved by …".
 - **Touch targets**: header buttons, the usage chip, the model selector, reply actions and card buttons are 44 px on
   a phone.
-- **Layout guards**: the thought-process grid places its body in the flexible second column; the
+- **Layout guards**: desktop dock opens at 520×720 px, resizes within 360×460 minimum and 760×860 maximum
+  (always clamped to the viewport); mobile opens as a 92dvh bottom sheet. The thought-process grid places
+  its body in the flexible second column; the
   history/context panel scrolls inside a capped region so the composer stays visible; Expand
   controls reserve top-right space in block headers; the model list and GenUI tables scroll inside
   bounded frames; PropertyCard badge and action rows never overlap. `tests/e2e/dock-ui.spec.ts`

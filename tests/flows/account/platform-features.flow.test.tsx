@@ -32,7 +32,7 @@ afterAll(async () => {
 describe("AI limits: a member cannot exceed the daily cap", () => {
   test("the quota service refuses the message that crosses the cap", async () => {
     const { resolveLimitKey, resolveLimits, reserveTurn, completeTurnReservation } = await import("@/features/ai-limits");
-    const limitKey = await resolveLimitKey(userId, "USER", "MEMBER");
+    const limitKey = await resolveLimitKey(userId, "MEMBER");
     const limits = await resolveLimits(limitKey);
     expect(limitKey).toBe("USER_Basic");
     expect(limits.messages).toBe(10);

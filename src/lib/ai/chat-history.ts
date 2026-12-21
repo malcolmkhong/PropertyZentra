@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on chat protocol helpers, GenUI replay contracts, assistant action states and prompt-safety fencing
+ * [OUTPUT]: exports buildWireHistory(), toolResultLine(), uiShownLine(), latestReplyWithBlocks(), historyActionIds() and wire message types
+ * [POS]: stored conversation replay into provider wire messages; tool results and stored attachments are always fenced as untrusted data blocks
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Conversation history as the model sees it. A stored reply is replayed as what really happened:
  * each tool call of that turn (compact JSON, as the model wrote it) followed by its TOOL_RESULT —
  * ran, refused, failed or submitted for approval, with ids — and then the reply text. The model
@@ -19,6 +24,7 @@ import { componentSpec } from "@/lib/genui/registry";
 import { GENUI_LIMITS, type ReplyUiMeta, type UiBlock } from "@/lib/genui/types";
 import { withoutBlockAnchors, type PriorBlock } from "@/lib/ai/chat-blocks";
 import { parseObj } from "@/lib/core/format";
+import { formatPromptDataBlocks, promptDataBlock } from "@/lib/ai/prompt-safety";
 
 /** Current state of the cards in the history (Approval.status by approval id). */
 export type ActionStates = Record<string, ActionState>;
@@ -48,10 +54,24 @@ const OLDER_REPLY_CHARS = 800;
 
 /** `actionResult`: posted by the action runner when a card was carried out (confirmed or approved), failed or denied. */
 type StoredMeta = { tools?: ChatToolRecord[]; failed?: boolean; actionResult?: { approvalId?: string; state?: string } };
-/** A user message sent from a block's prompt action: the platform line the model got with it. */
-type UserMeta = { context?: { note?: string } };
+/** A user message sent from a block's prompt action or carrying validated file attachments. */
+type UserMeta = { context?: { note?: string }; attachments?: { name?: unknown; text?: unknown }[] };
 /** Longest replayed platform line of a prompt action. */
 const CONTEXT_NOTE_CHARS = 200;
+/** Longest replayed attachment text per stored file. */
+const ATTACHMENT_REPLAY_CHARS = 8000;
+
+/** Stored user attachments replay as fenced untrusted data, never as plain user instructions. */
+function replayAttachments(meta: UserMeta | undefined): string {
+  const rows = Array.isArray(meta?.attachments) ? meta.attachments : [];
+  const blocks = rows.flatMap((row) => {
+    const name = typeof row?.name === "string" ? row.name.trim() : "";
+    const text = typeof row?.text === "string" ? row.text : "";
+    if (!name || !text) return [];
+    return [{ kind: "attachment" as const, label: `Attached file: ${name}`, content: text.slice(0, ATTACHMENT_REPLAY_CHARS) }];
+  });
+  return formatPromptDataBlocks(blocks);
+}
 
 const LATER_STATE: Partial<Record<ActionState, string>> = {
   PENDING: "the user SUBMITTED it; it is waiting for an administrator's approval (not done yet)",
@@ -76,16 +96,19 @@ function proposalLine(head: string, record: ChatToolRecord, now: ActionState | u
  */
 export function toolResultLine(record: ChatToolRecord, resultChars = 1200, now?: ActionState): string {
   const head = `TOOL_RESULT for ${record.tool}:`;
-  if (isProposedStep(record)) return proposalLine(head, record, now);
-  if (record.pending) {
-    const later = now && now !== "PENDING" ? ` Since then: ${LATER_STATE[now] ?? now}.` : "";
-    // NEW3: the card with Approve / Deny is right in the chat — no detour to the Approval Center, no ids in the answer
-    return `${head} SUBMITTED FOR APPROVAL${record.approvalId ? ` (approval id ${record.approvalId} — internal, never show it)` : ""} — NOT done yet. It is shown in the chat as a card with Approve / Deny: the administrator approves or denies it right there in the card.${later}`;
-  }
-  if (record.forbidden) return `${head} REFUSED — ${clip(record.error ?? "", 400)}`;
-  if (record.error) return `${head} ERROR — ${clip(record.error, 400)}`;
-  const summary = clip(record.summary ?? (typeof record.output === "string" ? record.output : "done"), resultChars);
-  return record.running ? `${head} STARTED IN THE BACKGROUND — ${summary}` : `${head} ${summary}`;
+  const line = (() => {
+    if (isProposedStep(record)) return proposalLine(head, record, now);
+    if (record.pending) {
+      const later = now && now !== "PENDING" ? ` Since then: ${LATER_STATE[now] ?? now}.` : "";
+      // NEW3: the card with Approve / Deny is right in the chat — no detour to the Approval Center, no ids in the answer
+      return `${head} SUBMITTED FOR APPROVAL${record.approvalId ? ` (approval id ${record.approvalId} — internal, never show it)` : ""} — NOT done yet. It is shown in the chat as a card with Approve / Deny: the administrator approves or denies it right there in the card.${later}`;
+    }
+    if (record.forbidden) return `${head} REFUSED — ${clip(record.error ?? "", 400)}`;
+    if (record.error) return `${head} ERROR — ${clip(record.error, 400)}`;
+    const summary = clip(record.summary ?? (typeof record.output === "string" ? record.output : "done"), resultChars);
+    return record.running ? `${head} STARTED IN THE BACKGROUND — ${summary}` : `${head} ${summary}`;
+  })();
+  return promptDataBlock("tool_result", record.tool, line);
 }
 
 /** How a decided card ended, from the runner's actionResult (else the step flags of older posts). */
@@ -107,8 +130,13 @@ function platformNote(content: string, tools: ChatToolRecord[], result: StoredMe
 function replay(message: StoredChatMessage, latestReply: boolean, states: ActionStates): WireMessage[] {
   const content = message.content.trim();
   if (message.role === "USER") {
-    const note = parseObj<UserMeta>(message.meta, {}).context?.note;
-    return content ? [{ role: "user", content: `${clip(content, 4000)}${typeof note === "string" && note ? `\n${clip(note, CONTEXT_NOTE_CHARS)}` : ""}` }] : [];
+    const userMeta = parseObj<UserMeta>(message.meta, {});
+    const note = userMeta.context?.note;
+    const attachments = replayAttachments(userMeta);
+    const parts = [clip(content, 4000)].filter(Boolean);
+    if (typeof note === "string" && note) parts.push(clip(note, CONTEXT_NOTE_CHARS));
+    if (attachments) parts.push(attachments);
+    return parts.length > 0 ? [{ role: "user", content: parts.join("\n\n") }] : [];
   }
   const meta = parseObj<StoredMeta>(message.meta, {});
   if (meta.failed) return []; // an engine failure notice teaches nothing

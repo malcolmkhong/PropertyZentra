@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on the policy kernel, action preflight, secret protection, approval storage and chat notifications
+ * [OUTPUT]: exports proposeAction(), applyActionDecision(), action status helpers and action audit helpers
+ * [POS]: confirmation-card lifecycle for AI_ACTION approvals; proposals bind argsHash/policyVersion and every confirm/submit path re-resolves fresh policy before execution
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * Action lifecycle behind the confirmation card (DESIGN F4 / D3) — server only.
  *
  * Every write the assistants prepare becomes an AI_ACTION Approval row:
@@ -20,14 +25,12 @@ import { db } from "@/lib/core/db";
 import type { Approval, Prisma } from "@prisma/client";
 import { auditLog } from "@/lib/core/audit";
 import { notifyAdmins, notifyUser } from "@/lib/notifications/notify";
-import { decide } from "@/lib/ai/permissions";
-import { catalogItem, humanPathFor } from "@/lib/ai/permission-catalog";
+import { actionArgsHash, actionAssistant, authorizeToolForPolicy, resolvePolicy } from "@/lib/ai/policy";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { maskSecrets, secretArgValues, type ToolArgs, type ToolContext } from "@/lib/ai/tools/executors";
 import { changeLine, previewAction, toPreviewView } from "@/lib/ai/tools/preview";
-import { actionAssistant, actionTitle, executeAiAction, loadActionPayload, protectActionArgs, scrubSecretArgs, type AiActionOutcome, type StoredActionPayload } from "@/lib/ai/action-runner";
+import { actionTitle, executeAiAction, loadActionPayload, protectActionArgs, scrubSecretArgs, type AiActionOutcome, type StoredActionPayload } from "@/lib/ai/action-runner";
 import { resolveApproval } from "@/lib/approvals/approvals";
-import { canUseAssistant } from "@/lib/ai/assistants/routing";
 import { ServiceError } from "@/lib/services/service-utils";
 import { errorMessage } from "@/lib/core/api-client";
 import { parseObj } from "@/lib/core/format";
@@ -88,6 +91,8 @@ export type ProposeActionInput = {
   needsApproval: boolean;
   /** PROPOSED = card waiting for the owner; PENDING = straight to the admins (Console Assistant, confirmChanges "when_required") */
   initialState: "PROPOSED" | "PENDING";
+  /** policy version the proposal was authorized under */
+  policyVersion?: string;
 };
 
 export type ProposeActionResult =
@@ -265,7 +270,8 @@ export async function proposeAction(input: ProposeActionInput): Promise<ProposeA
   const payload: StoredActionPayload & { proposedAt: string } = {
     tool: input.toolName, catalogId: tool.catalogId, args: storedArgs, sessionId: input.chatSessionId, userId: input.ctx.userId, role: input.ctx.role,
     userName: input.ctx.userName, preview: maskSecrets(preview, secrets), assistant: input.assistant, needsApproval: input.needsApproval,
-    sensitive: preview.sensitive, proposedAt: new Date().toISOString(),
+    sensitive: preview.sensitive, argsHash: actionArgsHash(input.toolName, args),
+    ...(input.policyVersion ? { policyVersion: input.policyVersion } : {}), proposedAt: new Date().toISOString(),
   };
   const row = await db.approval.create({
     data: {
@@ -368,12 +374,6 @@ async function adminDecision(row: Approval, actor: ActionActor, decision: "appro
   return after;
 }
 
-/** The matrix may have changed since the card was made: re-check before anything runs. */
-async function matrixNow(payload: StoredActionPayload): Promise<"ALLOWED" | "APPROVAL" | "FORBIDDEN"> {
-  const item = catalogItem(payload.catalogId);
-  return item?.danger ? "FORBIDDEN" : decide(payload.catalogId);
-}
-
 /** One decision on one card (POST /api/ai/chat/actions/[id]). */
 export async function applyActionDecision(id: string, decision: ActionDecision, actor: ActionActor, note?: string): Promise<ActionDecisionResult> {
   if (!ACTION_DECISIONS.includes(decision)) return { ok: false, httpStatus: 400, error: `decision must be one of ${ACTION_DECISIONS.join(", ")}` };
@@ -405,16 +405,22 @@ export async function applyActionDecision(id: string, decision: ActionDecision, 
 
   // confirm / submit / an admin approving their own proposal
   if (!payload) return { ok: false, httpStatus: 409, error: "The stored request is unreadable — ask the assistant to prepare it again." };
-  if (!canUseAssistant(actor, actionAssistant(payload))) return { ok: false, httpStatus: 403, error: "Your account can no longer make this change." };
-  const matrix = await matrixNow(payload);
-  if (matrix === "FORBIDDEN") {
-    const item = catalogItem(payload.catalogId);
-    const reason = item?.danger ? `This is done by a person, not by the assistant — ${humanPathFor(item, payload.role)}.` : "The platform no longer allows the assistant to do this.";
-    await db.approval.updateMany({ where: { id, status: "PROPOSED", resolvedAt: null }, data: { status: "CANCELLED", resolvedAt: new Date(), resolvedBy: "system", outcome: `${reason} Nothing was changed.` } });
-    const after = await db.approval.findUnique({ where: { id } });
-    return { ok: false, httpStatus: 403, error: reason, ...(after ? { status: await toActionStatus(after, actor) } : {}) };
+  const resolution = await resolvePolicy(actor.userId, actionAssistant(payload));
+  if (!resolution.ok) return { ok: false, httpStatus: 403, error: resolution.message };
+  const policy = resolution.policy;
+  if (payload.role && payload.role !== policy.actorRole) {
+    return { ok: false, httpStatus: 403, error: "Your account role no longer matches this request. Ask the assistant to prepare it again." };
   }
-  if (matrix === "APPROVAL" && !ownerApproves) return submit(row, payload, actor);
+  const authorization = authorizeToolForPolicy(policy, payload.tool);
+  if (!authorization.ok) {
+    if (authorization.code === "FORBIDDEN") {
+      await db.approval.updateMany({ where: { id, status: "PROPOSED", resolvedAt: null }, data: { status: "CANCELLED", resolvedAt: new Date(), resolvedBy: "system", outcome: `${authorization.reason} Nothing was changed.` } });
+      const after = await db.approval.findUnique({ where: { id } });
+      return { ok: false, httpStatus: 403, error: authorization.reason, ...(after ? { status: await toActionStatus(after, actor) } : {}) };
+    }
+    return { ok: false, httpStatus: 403, error: authorization.reason };
+  }
+  if (authorization.decision === "APPROVAL" && !ownerApproves) return submit(row, payload, actor);
   return execute(row, actor, ownerApproves ? "approve" : "confirm");
 }
 

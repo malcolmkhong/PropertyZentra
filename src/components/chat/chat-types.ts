@@ -1,4 +1,11 @@
-/** Shapes shared by the AI dock components (mirror the /api/ai/chat responses and stream events). */
+/**
+ * [INPUT]: depends on assistant, GenUI and chat i18n contract types only
+ * [OUTPUT]: exports dock message, attachment, live-turn, session and capability types
+ * [POS]: client-side contract mirror for /api/ai/chat responses, stream events and stored message meta
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Shapes shared by the AI dock components (mirror the /api/ai/chat responses and stream events).
+ */
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 import type { ActionProposal, ActionState, ActionStatus, CapabilitiesAssistant, ChatUsage, MessageFeedback, SessionUsage } from "@/lib/ai/assistants/types";
 import type { BlockStreamEvent, ReplyUiMeta, SessionBlocksPayload, UiBlock } from "@/lib/genui/types";
@@ -79,6 +86,8 @@ export type ChatMessage = {
     blockId?: string;
     /** a user message sent from a block's `prompt` action */
     context?: { blockId: string; alias: string; component: string; action: string; note?: string };
+    /** validated text attachments stored with a user message */
+    attachments?: { name: string; text: string }[];
   } | null;
   createdAt: string;
 };

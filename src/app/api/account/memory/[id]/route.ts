@@ -1,7 +1,7 @@
 /**
- * [INPUT]: requireActiveUser guard, server-derived member scopes, and update/undo/forget services
+ * [INPUT]: requireActiveUser guard, AI_MEMORY consent, server-derived member scopes, prompt screening, and update/undo/forget services
  * [OUTPUT]: PATCH /api/account/memory/[id] — edit/confirm/undo; DELETE — tombstone one fact
- * [POS]: mutation boundary of the account memory UI; id alone resolves a caller-owned scope
+ * [POS]: mutation boundary of the account memory UI; id alone resolves a caller-owned scope; edits and confirmations require consent and screened values
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -9,6 +9,8 @@ import { requireActiveUser } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
 import { forgetMemory, undoMemory, updateMemory } from "@/features/memory";
 import { canAccessScope, memberMemoryScopes, normalizeScope } from "@/features/memory/permissions";
+import { hasActiveConsent } from "@/features/consent";
+import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
 import type { MemoryCategory } from "@/features/memory";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +21,16 @@ const VALUE_MAX = 2000;
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** Readable form of a stored fact value for screening an existing draft on confirmation. */
+function storedText(raw: unknown): string {
+  try {
+    const parsed = JSON.parse(String(raw ?? ""));
+    return typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+  } catch {
+    return String(raw ?? "");
+  }
 }
 
 /** Resolve a memory id only through scopes this caller owns; returns null for any other row. */
@@ -52,20 +64,37 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if (body.confirm !== true && !key && !value && !category && body.undo !== true) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
+  const isUndo = body.undo === true;
+  if (!isUndo && !(await hasActiveConsent(user.id, "AI_MEMORY"))) {
+    return NextResponse.json({ error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
+  }
+  let safeValue: string | undefined;
+  if (body.value !== undefined) {
+    const screened = inspectUntrustedInput("memory", text(body.value), VALUE_MAX, { strict: true });
+    if (!screened.ok) return NextResponse.json({ error: screened.reason, code: "MEMORY_REJECTED" }, { status: 400 });
+    safeValue = screened.text;
+  }
 
   try {
     const owned = await ownedMemory(id, user);
     if (!owned) return NextResponse.json({ error: "Memory record not found." }, { status: 404 });
     const reason = text(body.reason) || "Updated from account memory page";
-    if (body.undo === true) {
+    if (isUndo) {
       const memory = await undoMemory({ scope: owned.scope, id, actorId: user.id, reason });
       return NextResponse.json({ memory });
+    }
+    // Confirming an existing draft without a new value still screens the stored text before activation.
+    let confirmValue = safeValue;
+    if (body.confirm === true && confirmValue === undefined) {
+      const screenedExisting = inspectUntrustedInput("memory", storedText(owned.row.value), VALUE_MAX, { strict: true });
+      if (!screenedExisting.ok) return NextResponse.json({ error: screenedExisting.reason, code: "MEMORY_REJECTED" }, { status: 400 });
+      confirmValue = screenedExisting.text;
     }
     const memory = await updateMemory({
       scope: owned.scope,
       id,
       ...(key ? { key } : {}),
-      ...(body.value !== undefined ? { value } : {}),
+      ...(confirmValue !== undefined ? { value: confirmValue } : {}),
       ...(category ? { category: category as MemoryCategory } : {}),
       confirm: body.confirm === true,
       actorId: user.id,

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on approval tables, AI action runner and public cache invalidation
- * [OUTPUT]: approval resolution and side-effect application
- * [POS]: approval service; invalidates public caches when property, project or content side effects apply
+ * [INPUT]: depends on approval tables, the AI action runner and public cache invalidation
+ * [OUTPUT]: exports approval resolution and side-effect application
+ * [POS]: shared approval service for approvals center, approval_decide and inline cards; AI_ACTION execution delegates to executeAiAction, which revalidates current policy before writing
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 /**
@@ -15,7 +15,8 @@
  */
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
-import { actionAssistant, executeAiAction, loadActionPayload, rejectAiAction } from "@/lib/ai/action-runner";
+import { executeAiAction, loadActionPayload, rejectAiAction } from "@/lib/ai/action-runner";
+import { actionAssistant } from "@/lib/ai/policy";
 import { ASSISTANT_DEFAULT_NAMES } from "@/lib/ai/assistants/defaults";
 import { ServiceError } from "@/lib/services/service-utils";
 import { queueNewMatches } from "@/lib/services/new-match-queue";

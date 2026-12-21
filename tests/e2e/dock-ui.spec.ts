@@ -263,7 +263,7 @@ test.afterEach(async ({ page }) => {
   await page.context().request.post("/api/auth/sign-out", { failOnStatusCode: false }).catch(() => undefined);
 });
 
-const DEFAULT_GEOMETRY = { x: 100, y: 80, w: 420, h: 580 };
+const DEFAULT_GEOMETRY = { x: 100, y: 80, w: 520, h: 720 };
 
 async function setDockGeometry(page: Page, geometry = DEFAULT_GEOMETRY): Promise<void> {
   await page.addInitScript((value) => {
@@ -320,7 +320,7 @@ test("thought-process details occupy the full content column", async ({ page }) 
 
 test("history and expanded context keep the composer inside a minimum-height dock", async ({ page }) => {
   await signInWithApi(page);
-  const dock = await openLinkedDock(page, { x: 80, y: 60, w: 340, h: 420 });
+  const dock = await openLinkedDock(page, { x: 80, y: 60, w: 360, h: 460 });
   await dock.getByRole("button", { name: "History" }).click();
   await dock.getByRole("button", { name: /Context & summary/ }).click();
   await expect(dock.getByText(/Point 1: a long rolling summary line/)).toBeVisible();
@@ -411,8 +411,8 @@ test("resizing from the west edge keeps the opposite edge fixed", async ({ page 
   await page.mouse.up();
   const after = await dock.boundingBox();
   expect(after).toBeTruthy();
-  expect(after!.width).toBeGreaterThanOrEqual(339);
-  expect(after!.width).toBeLessThanOrEqual(341);
+  expect(after!.width).toBeGreaterThanOrEqual(359);
+  expect(after!.width).toBeLessThanOrEqual(361);
   expect(Math.abs(after!.x + after!.width - (before!.x + before!.width))).toBeLessThanOrEqual(2);
 });
 

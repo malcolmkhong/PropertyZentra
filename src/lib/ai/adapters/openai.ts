@@ -1,10 +1,10 @@
 /**
- * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers) and shared HTTP helpers
+ * [INPUT]: depends on adapter args from runtime (effective baseUrl/chatPath/headers), shared adapterMessages normalization and HTTP helpers
  * [OUTPUT]: exports openaiAdapter for OpenAI-compatible wire protocol
- * [POS]: wire adapter layer; gateway-agnostic and reads only cfg baseUrl/chatPath/headers
+ * [POS]: wire adapter layer; sends the trusted system message plus the shared normalized conversation, gateway-agnostic and reading only cfg baseUrl/chatPath/headers
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { estTokens, isOpenAiReasoningModel, joinReasoning, postJson, splitThinkBlocks, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
+import { adapterMessages, estTokens, isOpenAiReasoningModel, joinReasoning, postJson, splitThinkBlocks, temperatureFor, type AdapterArgs, type AdapterResult } from "./shared";
 import { streamChatCompletion, type ChatCompletionUsage } from "./openai-stream";
 
 type ChatCompletionJson = {
@@ -30,8 +30,9 @@ export async function openaiAdapter(args: AdapterArgs): Promise<AdapterResult> {
 
   const body: Record<string, unknown> = {
     model,
-    // the system prompt (persona, tool catalog, role rules) must lead the conversation too
-    messages: [{ role: "system", content: system }, ...(messages ?? [{ role: "user", content: prompt }])],
+    // the system prompt (persona, tool catalog, role rules) must lead the conversation too;
+    // adapterMessages() gives every wire protocol the same user/assistant history and data blocks
+    messages: [{ role: "system", content: system }, ...adapterMessages({ messages, prompt })],
   };
   if (typeof maxTokens === "number" && maxTokens > 0) {
     // OpenAI reasoning models only take max_completion_tokens

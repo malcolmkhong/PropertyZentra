@@ -1,19 +1,37 @@
 "use client";
 
 /**
- * Position and size of the AI dock panel on desktop: first-open placement,
- * dragging by the header and resizing from any edge or corner. The saved
+ * Position and size of the AI dock panel on desktop: first-open placement
+ * (520×720 px), dragging by the header and resizing from any edge or corner
+ * within the 360×460–760×860 bounds (further clamped to the viewport). The saved
  * geometry is the user's preference; viewport clamping is derived from the
  * live viewport, so a temporarily smaller window does not shrink the dock.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useDockStore, DOCK_MIN_W, DOCK_MIN_H, type DockGeometry } from "@/components/chat/dock-store";
+import {
+  useDockStore,
+  DOCK_MIN_W,
+  DOCK_MIN_H,
+  DOCK_MAX_W,
+  DOCK_MAX_H,
+  type DockGeometry,
+} from "@/components/chat/dock-store";
 
 type ResizeDirection = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 const VIEWPORT_MARGIN = 8;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+function sizeBounds(viewportWidth: number, viewportHeight: number) {
+  const viewportMaxWidth = Math.max(1, viewportWidth - VIEWPORT_MARGIN * 2);
+  const viewportMaxHeight = Math.max(1, viewportHeight - VIEWPORT_MARGIN * 2);
+  const minWidth = Math.min(DOCK_MIN_W, viewportMaxWidth);
+  const minHeight = Math.min(DOCK_MIN_H, viewportMaxHeight);
+  const maxWidth = Math.max(minWidth, Math.min(DOCK_MAX_W, viewportMaxWidth));
+  const maxHeight = Math.max(minHeight, Math.min(DOCK_MAX_H, viewportMaxHeight));
+  return { minWidth, minHeight, maxWidth, maxHeight };
+}
 
 function subscribeViewport(callback: () => void) {
   window.addEventListener("resize", callback);
@@ -25,10 +43,7 @@ function viewportSnapshot(): string {
 }
 
 function clampToViewport(requested: DockGeometry, viewportWidth: number, viewportHeight: number): DockGeometry {
-  const maxWidth = Math.max(1, viewportWidth - VIEWPORT_MARGIN * 2);
-  const maxHeight = Math.max(1, viewportHeight - VIEWPORT_MARGIN * 2);
-  const minWidth = Math.min(DOCK_MIN_W, maxWidth);
-  const minHeight = Math.min(DOCK_MIN_H, maxHeight);
+  const { minWidth, minHeight, maxWidth, maxHeight } = sizeBounds(viewportWidth, viewportHeight);
   const w = clamp(requested.w, minWidth, maxWidth);
   const h = clamp(requested.h, minHeight, maxHeight);
   const x = clamp(requested.x, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, viewportWidth - w - VIEWPORT_MARGIN));
@@ -37,8 +52,8 @@ function clampToViewport(requested: DockGeometry, viewportWidth: number, viewpor
 }
 
 function defaultGeometry(viewportWidth: number, viewportHeight: number): DockGeometry {
-  const w = Math.min(420, viewportWidth - 32);
-  const h = Math.min(580, viewportHeight - 140);
+  const w = Math.min(520, viewportWidth - 32);
+  const h = Math.min(720, viewportHeight - 140);
   return clampToViewport({
     x: Math.max(16, viewportWidth - w - 20),
     y: Math.max(16, viewportHeight - h - 90),
@@ -48,8 +63,7 @@ function defaultGeometry(viewportWidth: number, viewportHeight: number): DockGeo
 }
 
 function clampResize(start: DockGeometry, direction: ResizeDirection, deltaX: number, deltaY: number, viewportWidth: number, viewportHeight: number): DockGeometry {
-  const minWidth = Math.min(DOCK_MIN_W, Math.max(1, viewportWidth - VIEWPORT_MARGIN * 2));
-  const minHeight = Math.min(DOCK_MIN_H, Math.max(1, viewportHeight - VIEWPORT_MARGIN * 2));
+  const { minWidth, minHeight, maxWidth, maxHeight } = sizeBounds(viewportWidth, viewportHeight);
   const left = start.x;
   const top = start.y;
   const right = start.x + start.w;
@@ -58,10 +72,10 @@ function clampResize(start: DockGeometry, direction: ResizeDirection, deltaX: nu
   let nextTop = top;
   let nextRight = right;
   let nextBottom = bottom;
-  if (direction.includes("e")) nextRight = clamp(right + deltaX, left + minWidth, viewportWidth - VIEWPORT_MARGIN);
-  if (direction.includes("w")) nextLeft = clamp(left + deltaX, VIEWPORT_MARGIN, right - minWidth);
-  if (direction.includes("s")) nextBottom = clamp(bottom + deltaY, top + minHeight, viewportHeight - VIEWPORT_MARGIN);
-  if (direction.includes("n")) nextTop = clamp(top + deltaY, VIEWPORT_MARGIN, bottom - minHeight);
+  if (direction.includes("e")) nextRight = clamp(right + deltaX, left + minWidth, Math.min(left + maxWidth, viewportWidth - VIEWPORT_MARGIN));
+  if (direction.includes("w")) nextLeft = clamp(left + deltaX, Math.max(right - maxWidth, VIEWPORT_MARGIN), right - minWidth);
+  if (direction.includes("s")) nextBottom = clamp(bottom + deltaY, top + minHeight, Math.min(top + maxHeight, viewportHeight - VIEWPORT_MARGIN));
+  if (direction.includes("n")) nextTop = clamp(top + deltaY, Math.max(bottom - maxHeight, VIEWPORT_MARGIN), bottom - minHeight);
   return { x: nextLeft, y: nextTop, w: nextRight - nextLeft, h: nextBottom - nextTop };
 }
 

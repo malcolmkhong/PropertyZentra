@@ -46,7 +46,9 @@ describe("parallel read calls", () => {
     expect(types(events)).toEqual(["thinking", "step_started", "step_started", "block_start", "step_finished", "block_end", "step_finished", "block_end", "thinking"]);
     expect(blockEvents(events).map((e) => (e.type === "block_patch" ? e.type : `${e.block.alias}:${e.type}`))).toEqual(["b1:block_start", "b1:block_end", "b2:block_end"]);
     expect(result.blocks.map((b) => b.component)).toEqual(["test-cards", "test-chart"]);
-    expect(calls[1].messages?.at(-1)?.content.split("\n")).toHaveLength(2);
+    const resultContent = calls[1].messages?.at(-1)?.content ?? "";
+    expect(resultContent.match(/^TOOL_RESULT for /gm)).toHaveLength(2);
+    expect(resultContent.match(/<<<UNTRUSTED_DATA kind="tool_result"/g)).toHaveLength(2);
   });
 
   test("autoMerge inside a batch: two chart look-ups at once make one chart", async () => {

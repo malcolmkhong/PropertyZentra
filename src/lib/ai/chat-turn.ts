@@ -1,16 +1,11 @@
 /**
- * One chat turn of an assistant, around the engine (DESIGN F4/F5/F6) — used by POST /api/ai/chat:
+ * [INPUT]: depends on policy kernel, AI limits/consent, memory services, attachment validation, prompt screening and chat engine
+ * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome
+ * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent and stores screened user messages before the engine runs
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- *   prepareChatTurn   request → assistant (eligibility, on/off) → session (same user AND assistant)
- *                     → model (user's choice / remembered choice / default, Auto per message, with
- *                     reasons) → billing (assistant price → platform price; exempt roles and free
- *                     assistants pay nothing; 402 before the turn when the balance is too low)
- *                     → history (+ current state of its cards) → the user's message is stored
- *   completeChatTurn  runChatTurn with the profile and the chosen model (its own provider) → charge
- *                     tokens × that model's price → reply with per-message usage columns, session
- *                     totals and the cards it prepared; its GenUI blocks are stored with it
- *                     (ChatBlock rows, meta.ui) and returned as `blocks`. Never throws: failures become a stored,
- *                     friendly failure reply and an error outcome.
+ * prepareChatTurn: assistant + policy → consent → quota → session → history → model/billing → store message.
+ * completeChatTurn: run engine → charge credits → store reply, usage columns and blocks; never throws.
  */
 import { db } from "@/lib/core/db";
 import { ChatTurnError, runChatTurn, type ChatLanguage, type ChatTurnDeps, type ChatTurnEvent, type RunChatTurnInput } from "@/lib/ai/chat-engine";
@@ -20,13 +15,14 @@ import { replyUiMeta } from "@/lib/genui/present";
 import { blocksForMessages, saveTurnBlocks } from "@/lib/genui/store";
 import { resolveBlockContext } from "@/lib/genui/interactions";
 import type { BlockTurnContext } from "@/lib/genui/types";
-import { actorRoleOf, resolveChatAssistant, type ChatAccount } from "@/lib/ai/chat-assistant";
+import { actorRoleOf, requestedAssistant, type ChatAccount } from "@/lib/ai/chat-assistant";
+import { resolvePolicy } from "@/lib/ai/policy";
 import { recordUsageCredits } from "@/lib/ai/runtime";
 import { maskSecrets } from "@/lib/ai/tools/executors";
 import { chatBilling } from "@/lib/ai/assistants/billing";
 import { ModelChoiceError, preferredModelOf, resolveModel } from "@/lib/ai/assistants/models";
 import { expireStaleProposals } from "@/lib/ai/assistants/actions";
-import { ACTION_STATES, ASSISTANT_ACTOR_ROLE, type ActionState, type AssistantBilling, type AssistantKey, type AssistantProfile, type ChatUsage, type ModelSelection, type ModelTier, type SessionUsage } from "@/lib/ai/assistants/types";
+import { ACTION_STATES, type ActionState, type AssistantBilling, type AssistantKey, type AssistantProfile, type ChatUsage, type ModelSelection, type ModelTier, type SessionUsage } from "@/lib/ai/assistants/types";
 import { chargeChatTokens, dailyFreeAllowance, ensureWelcomeGrant, nextFreeReset, type DailyFreeAllowance } from "@/lib/payments/credits";
 import { classifyAiFailure, recordAiFailure, resolveAiIncident } from "@/lib/ai/ai-incident";
 import { chatSendWait } from "@/lib/ai/chat-throttle";
@@ -34,16 +30,18 @@ import { trackRunningTurn } from "@/lib/ai/chat-stop";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
 import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
+import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
+import { parseAttachments } from "@/lib/ai/chat-attachments";
 import { proposeMemory, readMemory } from "@/features/memory";
 import { hasActiveConsent } from "@/features/consent";
-import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimitKey, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
+import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
 
 /** Stored messages the engine sees (chat-history.ts replays the latest 14 of them). */
 const HISTORY_LOAD = 20;
 export const GENERIC_FAILURE = "Something went wrong while answering. Please try again.";
 
 /** Body of POST /api/ai/chat. */
-export type ChatTurnRequest = { sessionId?: unknown; message?: unknown; language?: unknown; assistant?: unknown; path?: unknown; model?: unknown; /** BlockTurnContext of a block's prompt action */ context?: unknown };
+export type ChatTurnRequest = { sessionId?: unknown; message?: unknown; language?: unknown; assistant?: unknown; path?: unknown; model?: unknown; /** BlockTurnContext of a block's prompt action */ context?: unknown; /** structured text attachments [{ name, text }] */ attachments?: unknown };
 
 /** HTTP status and JSON body of a turn — the plain JSON reply, or the last event of the stream. */
 export type TurnOutcome = { status: number; body: Record<string, unknown> };
@@ -106,11 +104,13 @@ async function proposeMemoryFromMessage(scope: ReturnType<typeof resolveChatMemo
   if (!scope) return;
   const candidate = memoryCandidate(message);
   if (!candidate) return;
+  const screened = inspectUntrustedInput("memory", candidate.value, 2000, { strict: true });
+  if (!screened.ok) return;
   try {
     await proposeMemory({
       scope,
       key: candidate.key,
-      value: candidate.value,
+      value: screened.text,
       category: "fact",
       confidence: 0.5,
       actorId: account.id,
@@ -134,23 +134,36 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const message = typeof request.message === "string" ? request.message.trim() : "";
   if (!message) return fail(400, { error: "message is required" });
   if (message.length > CHAT_MESSAGE_MAX_LENGTH) return fail(400, { error: `message is too long (max ${CHAT_MESSAGE_MAX_LENGTH.toLocaleString("en-MY")} characters)` });
+  const parsedAttachments = parseAttachments(request.attachments, CHAT_MESSAGE_MAX_LENGTH - message.length);
+  if (!parsedAttachments.ok) return fail(400, { error: parsedAttachments.error, code: "ATTACHMENT_REJECTED" });
+  const attachments = parsedAttachments.attachments;
   // G15: at most one message every few seconds per user — refused before anything is stored or charged
   const retryAfterMs = chatSendWait(account.id);
   if (retryAfterMs > 0) return fail(429, { error: "Please wait a moment before sending the next message.", code: "TOO_FAST", retryAfterMs });
   // the dock's language setting: UI language and the fallback reply language (the engine follows the message)
   const language = parseLanguage(request.language);
 
-  const resolved = await resolveChatAssistant(account, request);
-  if (!resolved.ok) return fail(resolved.status, resolved.body);
-  const { key, profile } = resolved;
+  const requested = requestedAssistant(account, request);
+  if (typeof requested !== "string") {
+    return fail(400, { error: `Unknown assistant "${requested.invalid}" — use admin, agent or member`, code: "ASSISTANT_UNKNOWN" });
+  }
+  const resolved = await resolvePolicy(account.id, requested);
+  if (!resolved.ok) {
+    const code = resolved.code === "ASSISTANT_OFF" ? "ASSISTANT_OFF" : resolved.code === "ASSISTANT_NOT_ALLOWED" ? "ASSISTANT_NOT_ALLOWED" : "ACCOUNT_INACTIVE";
+    return fail(403, { error: resolved.message, code });
+  }
+  const { policy } = resolved;
+  const key = policy.assistant;
+  const profile = policy.profile;
 
   // Chat completion sends user text to a provider. Withdraw means no provider call.
   if (!(await hasActiveConsent(account.id, "CROSS_BORDER_AI"))) {
     return fail(403, { error: "AI chat needs Cross-border AI consent. Enable it in Account → AI & data consent.", code: "CROSS_BORDER_CONSENT_REQUIRED" });
   }
 
-  // DB-backed tier quotas. Reserve before any provider call or billable work.
-  const limitKey = await resolveLimitKey(account.id, account.role, key as AssistantKeyForLimits);
+  // DB-backed tier quotas. The quota key comes from the fresh policy snapshot, so staff using
+  // the public assistant cannot inherit admin quota. Reserve before any provider call or billable work.
+  const limitKey = policy.limitKey;
   const limits = await resolveLimits(limitKey);
   const reserved = await reserveTurn({
     userId: account.id,
@@ -224,8 +237,19 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     : (await db.chatSession.create({ data: { userId: account.id, assistant: key, title: message.slice(0, 60), language, model: selection.requested } })).id;
   const actionStates = existing ? await historyActionStates(sessionId, history) : {};
 
-  // Persist the user's message — counted right away, so a reply still being written shows up after a page reload
-  const userMessage = await db.chatMessage.create({ data: { sessionId, role: "USER", content: message, ...(context ? { meta: JSON.stringify({ context }) } : {}) } });
+  // Persist the user's message — counted right away, so a reply still being written shows up after a page reload.
+  // The display content keeps a short attachment marker; the validated file text lives in meta and enters the
+  // prompt only as its own fenced untrusted data block.
+  const displayMessage = attachments.length > 0 ? `${message}\n\n${attachments.map((attachment) => `[Attached file: ${attachment.name}]`).join("\n")}` : message;
+  const messageMeta = { ...(context ? { context } : {}), ...(attachments.length > 0 ? { attachments } : {}) };
+  const userMessage = await db.chatMessage.create({
+    data: {
+      sessionId,
+      role: "USER",
+      content: displayMessage,
+      ...(Object.keys(messageMeta).length > 0 ? { meta: JSON.stringify(messageMeta) } : {}),
+    },
+  });
   await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
 
   const memoryScope = resolveChatMemoryScope({ assistant: key, account, sessionId });
@@ -249,12 +273,13 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       input: {
         assistant: key,
         profile,
-        role: ASSISTANT_ACTOR_ROLE[key],
+        role: policy.actorRole,
         accountRole: actorRoleOf(account.role),
         model: splitModelRef(selection.model),
         language,
         history,
         userMessage: message,
+        attachments,
         ...(context ? { platformNote: context.note } : {}),
         userId: account.id,
         userName: account.name || account.email,

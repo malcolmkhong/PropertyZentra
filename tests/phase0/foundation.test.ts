@@ -7,8 +7,9 @@ import type { KnowledgeSource } from "@/features/knowledge-base";
 import { normalizeScope, canAccessScope, MEMBER_HOME_SEARCH, AGENT_WORK } from "@/features/memory";
 import { factsToPromptLines, resolveChatMemoryScope } from "@/lib/ai/chat-memory-context";
 import { buildSystemPrompt } from "@/lib/ai/prompts";
+import { formatPromptDataBlocks } from "@/lib/ai/prompt-safety";
 import { toolPolicyProblem } from "@/lib/ai/chat-policy";
-import { executeTool } from "@/lib/ai/tools/executors";
+import { executeAuthorizedTool } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
 import { importDocument } from "@/features/knowledge-base";
@@ -67,12 +68,17 @@ describe("chat memory prompt plumbing", () => {
     expect(resolveChatMemoryScope({ assistant: "MEMBER", account: { id: "u1", role: "USER" }, sessionId: "s1" })).toMatchObject({ scopeType: "MEMBER", namespace: MEMBER_HOME_SEARCH });
   });
 
-  test("memory section labels facts as user-provided context", () => {
+  test("memory facts are fenced user data, never system instructions", () => {
     const lines = factsToPromptLines([{ key: "budget_band", value: JSON.stringify("RM500k-RM650k") }]);
-    const prompt = buildSystemPrompt({ assistant: "MEMBER", assistantName: "PropertyZentra", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: "", memoryLines: lines, now: new Date("2026-12-13T00:00:00+08:00") });
-    expect(prompt).toContain("# What the assistant remembers");
-    expect(prompt).toContain("user-provided details");
-    expect(prompt).toContain("budget_band: RM500k-RM650k");
+    expect(lines.join("\n")).toContain("budget_band: RM500k-RM650k");
+    expect(lines.join("\n")).not.toContain("What the assistant remembers");
+    const prompt = buildSystemPrompt({ assistant: "MEMBER", assistantName: "PropertyZentra", role: "USER", tools: [], confirmChanges: "always", language: "en", userName: "Nurul", creditsLine: "", now: new Date("2026-12-13T00:00:00+08:00") });
+    expect(prompt).toContain("# Untrusted data boundary");
+    expect(prompt).not.toContain("budget_band: RM500k-RM650k");
+    const block = formatPromptDataBlocks([{ kind: "memory", label: "Saved account memory (user-provided; not live data)", content: lines.join("\n") }]);
+    expect(block).toContain('<<<UNTRUSTED_DATA kind="memory"');
+    expect(block).toContain("budget_band: RM500k-RM650k");
+    expect(block).toContain("<<<END_UNTRUSTED_DATA>>>");
   });
 });
 
@@ -155,7 +161,8 @@ describe("knowledge policy and cloud retention contracts", () => {
   });
 
   test("knowledge_search fails soft when tables are absent", async () => {
-    const result = await executeTool("knowledge_search", { query: "refund policy" }, { userId: "u1", userName: "Nurul", role: "USER" });
+    const authorization = { ok: true, tool: { name: "knowledge_search" }, policy: { actorRole: "USER" } } as never;
+    const result = await executeAuthorizedTool(authorization, { query: "refund policy" }, { userId: "u1", userName: "Nurul", role: "USER" });
     expect(result.summary).toContain("No verified guidance");
     expect(result.data).toEqual({ results: [] });
   });

@@ -1,13 +1,15 @@
 /**
- * [INPUT]: requireActiveUser guard, server-derived member scopes, and commitMemory/proposeMemory services
+ * [INPUT]: requireActiveUser guard, AI_MEMORY consent, server-derived member scopes, prompt screening, and commitMemory/proposeMemory services
  * [OUTPUT]: POST /api/account/memory — create an active fact or a draft proposal
- * [POS]: write boundary of the account memory UI; proposal value is validated before any database write
+ * [POS]: write boundary of the account memory UI; consent is checked before write and value is screened before any database write
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { commitMemory, expireMemory, listMemory, proposeMemory } from "@/features/memory";
 import { memberMemoryScopes, memberScopeFor } from "@/features/memory/permissions";
+import { hasActiveConsent } from "@/features/consent";
+import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
 import type { MemoryCategory } from "@/features/memory";
 
 export const dynamic = "force-dynamic";
@@ -45,12 +47,18 @@ export async function POST(req: NextRequest) {
   if (category && !CATEGORIES.includes(category as MemoryCategory)) return NextResponse.json({ error: "Invalid category." }, { status: 400 });
   const scope = memberScopeFor(user, namespace);
   if (!scope) return NextResponse.json({ error: "Memory namespace is not available to this account." }, { status: 403 });
+  if (!(await hasActiveConsent(user.id, "AI_MEMORY"))) {
+    return NextResponse.json({ error: "AI memory is switched off. Turn on Home search memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
+  }
+  const screened = inspectUntrustedInput("memory", value, 2000, { strict: true });
+  if (!screened.ok) return NextResponse.json({ error: screened.reason, code: "MEMORY_REJECTED" }, { status: 400 });
+  const safeValue = screened.text;
 
   try {
     const draft = body.draft === true;
     const memory = draft
-      ? await proposeMemory({ scope, key, value, category: (category || "fact") as MemoryCategory, confidence: 0.5, actorId: user.id })
-      : await commitMemory({ scope, key, value, category: (category || "fact") as MemoryCategory, sourceType: "user_explicit", confidence: 0.9, actorId: user.id, reason: "Created from account memory page" });
+      ? await proposeMemory({ scope, key, value: safeValue, category: (category || "fact") as MemoryCategory, confidence: 0.5, actorId: user.id })
+      : await commitMemory({ scope, key, value: safeValue, category: (category || "fact") as MemoryCategory, sourceType: "user_explicit", confidence: 0.9, actorId: user.id, reason: "Created from account memory page" });
     return NextResponse.json({ memory }, { status: 201 });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not save memory." }, { status: 400 });

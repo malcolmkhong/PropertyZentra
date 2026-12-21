@@ -1,4 +1,9 @@
 /**
+ * [INPUT]: depends on the policy kernel, tool gate, catalog, block store and GenUI registry
+ * [OUTPUT]: exports handleBlockEvent(), resolveBlockContext() and interaction result contracts
+ * [POS]: server boundary for block state, rerun, propose and prompt events; resolves a fresh policy snapshot per event and passes it to the gate
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
  * GenUI block interactions (GENUI-DESIGN.md §3.7, §3.8) — server only, behind
  * GET /api/ai/chat/blocks/[id] and POST /api/ai/chat/blocks/[id]/events.
  *
@@ -17,10 +22,11 @@
  */
 import { db } from "@/lib/core/db";
 import { runToolViaGate, type GateDecision, type GateInput } from "@/lib/ai/tools/gate";
-import { toolByName, toolsForRole } from "@/lib/ai/tools/catalog";
+import { toolByName } from "@/lib/ai/tools/catalog";
 import { maskSecrets, secretArgValues, type ToolArgs } from "@/lib/ai/tools/executors/types";
-import { resolveChatAssistant, type ChatAccount } from "@/lib/ai/chat-assistant";
-import { ASSISTANT_ACTOR_ROLE, type ActionProposal } from "@/lib/ai/assistants/types";
+import type { ChatAccount } from "@/lib/ai/chat-assistant";
+import { parseAssistantKey, type ActionProposal } from "@/lib/ai/assistants/types";
+import { resolvePolicy } from "@/lib/ai/policy";
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 import { componentAllowedFor } from "@/lib/genui/registry";
 import { REGISTRY_SPECS, defaultOptions, jsonBytes, mergeProps, present, type SpecIndex } from "@/lib/genui/present";
@@ -188,23 +194,26 @@ export async function handleBlockEvent(account: ChatAccount, id: string, body: u
   const block = await getBlock(id);
   const session = block ? await db.chatSession.findUnique({ where: { id: block.sessionId }, select: { userId: true, assistant: true, language: true } }) : null;
   if (!block || !session || session.userId !== account.id) return failure("not_found", "Not found");
-  const resolved = await resolveChatAssistant(account, { assistant: session.assistant });
-  if (!resolved.ok) return failure("forbidden", resolved.body.error);
-  const role = ASSISTANT_ACTOR_ROLE[resolved.key];
+  const assistant = parseAssistantKey(session.assistant);
+  if (!assistant) return failure("not_found", "Not found");
+  // fresh policy snapshot: account status, assistant access/enabled profile, actor role, enabled tools
+  const resolved = await resolvePolicy(account.id, assistant);
+  if (!resolved.ok) return failure("forbidden", resolved.message);
+  const policy = resolved.policy;
+  const role = policy.actorRole;
   const specs = deps.specs ?? REGISTRY_SPECS;
   const spec = specs.byId(block.component);
   if (!spec) return failure("invalid_action", "This part has no actions.");
   if (!componentAllowedFor(spec, role)) return failure("forbidden", "This part is not available on this assistant.");
   const action = spec.actions[request.action];
   if (!action || !SERVER_BLOCK_ACTION_KINDS.includes(action.kind)) return failure("invalid_action", `"${request.action}" is not a server action of ${spec.id}.`);
-  const allowedTools = toolsForRole(role).filter((tool) => resolved.profile.tools.includes(tool.name)).map((tool) => tool.name);
   const context: EventContext = {
     account,
     block,
     spec,
     request,
     role,
-    gate: { ctx: { userId: account.id, userName: account.name || account.email, role }, sessionId: block.sessionId, assistant: resolved.key, allowedTools, confirmChanges: resolved.profile.confirmChanges },
+    gate: { ctx: { userId: account.id, userName: account.name || account.email, role }, sessionId: block.sessionId, assistant, allowedTools: policy.enabledToolNames, confirmChanges: policy.profile.confirmChanges },
     language: session.language === "zh" || session.language === "ms" ? session.language : "en",
     deps: { runTool: deps.runTool ?? runToolViaGate, specs, allowRerun: deps.allowRerun ?? rerunLimiter },
   };
