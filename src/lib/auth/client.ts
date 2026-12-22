@@ -10,7 +10,7 @@ import { sentinelClient } from "@better-auth/infra/client";
 import type { betterAuthServer } from "@/lib/auth/better";
 
 const baseURL = process.env.NEXT_PUBLIC_APP_URL?.trim() || undefined;
-const DEFAULT_IDENTIFY_URL = "https://kv.better-auth.com/api/v1/projects/617hzy5iZXEvEkiwhBew0B0KZ1xaEQ5q";
+const DEFAULT_IDENTIFY_URL = "https://kv.better-auth.com/api/v1/projects/6l7hzy5iZXEvEkiwhBewOBOKZ1xaEQ5q";
 
 function resolveIdentifyUrl(): string {
   const fromEnv = process.env.NEXT_PUBLIC_BETTER_AUTH_IDENTIFY_URL?.trim();
