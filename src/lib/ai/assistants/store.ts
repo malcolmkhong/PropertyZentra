@@ -84,7 +84,7 @@ export async function saveAssistantProfile(key: AssistantKey, patch: unknown, ac
   const current = toProfile(file.assistants[key]);
   const { profile, errors, changed } = validateProfilePatch(current, patch);
   if (changed.includes("models")) {
-    const offered = new Set((await listModelChoices()).map((choice) => choice.ref));
+    const offered = new Set((await listModelChoices(ASSISTANT_ACTOR_ROLE[key])).map((choice) => choice.ref));
     profile.models.forEach((model, index) => {
       const isNew = !current.models.some((existing) => existing.ref === model.ref);
       if (isNew && !offered.has(model.ref)) errors.push({ field: `models.${index}.ref`, message: `${model.ref} is not offered by a provider with a saved key (Settings → AI provider)` });

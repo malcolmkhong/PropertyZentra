@@ -52,6 +52,62 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "max-lines": ["error", { max: 500 }],
   },
 }, {
+  // AI layer architecture boundaries: gateway, providers and wire adapters stay independent.
+  files: ["src/lib/ai/gateway/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [{
+        group: [
+          "@/lib/ai/providers",
+          "@/lib/ai/providers/*",
+          "@/lib/ai/provider-config",
+          "@/lib/ai/runtime",
+          "@/lib/ai/runtime-config",
+          "@/lib/ai/adapters/*",
+          "@/lib/ai/model-discovery",
+          "@/lib/ai/tools/*",
+          "@/lib/core/db",
+        ],
+        message: "Gateway layer must depend only on src/lib/ai/contracts.",
+      }],
+    }],
+  },
+}, {
+  files: ["src/lib/ai/adapters/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [{
+        group: [
+          "@/lib/ai/gateway",
+          "@/lib/ai/gateway/*",
+          "@/lib/ai/runtime",
+          "@/lib/ai/runtime-config",
+          "@/lib/ai/provider-config",
+          "@/lib/ai/providers/custom",
+          "@/lib/ai/tools/*",
+        ],
+        message: "Wire adapters must depend on contracts and shared adapter plumbing only.",
+      }],
+    }],
+  },
+}, {
+  files: ["src/lib/ai/providers/**/*.ts"],
+  rules: {
+    "no-restricted-imports": ["error", {
+      patterns: [{
+        group: [
+          "@/lib/ai/gateway",
+          "@/lib/ai/gateway/*",
+          "@/lib/ai/adapters/*",
+          "@/lib/ai/runtime",
+          "@/lib/ai/runtime-config",
+          "@/lib/ai/provider-config",
+        ],
+        message: "Provider layer must not import gateway, wire adapters or runtime orchestration.",
+      }],
+    }],
+  },
+}, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "skills", "public/**/*.mjs", "docs/**", "agent-ctx/**"]
 }];
 

@@ -75,7 +75,6 @@ export function AiProviderSection() {
           providerKey: selectedCustom.providerKey,
           displayName: selectedCustom.displayName,
           apiType: selectedCustom.apiType,
-          gatewayProviderPath: selectedCustom.gatewayProviderPath,
           discoveryEndpoint: selectedCustom.discoveryEndpoint,
         })
       : getAiProvider(DEFAULT_AI_PROVIDER)!);

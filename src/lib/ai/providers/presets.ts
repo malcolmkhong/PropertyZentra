@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends only on provider model types
+ * [INPUT]: depends on AiModelInfo from ./models and AiWireProtocol from @/lib/ai/contracts/protocol
  * [OUTPUT]: exports static presets, dynamic custom provider id helpers, customProviderPresetFrom, preset/flavor resolvers and setting keys
  * [POS]: client-safe source of truth for provider metadata and request conventions; runtime and settings UI consume it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -8,6 +8,7 @@
  * provider appends one entry to AI_PROVIDER_PRESETS; dynamic providers use
  * persisted `custom_<providerKey>` records through customProviderPresetFrom.
  */
+import type { AiWireProtocol } from "@/lib/ai/contracts/protocol";
 import type { AiModelInfo } from "./models";
 
 export type StaticAiProviderId =
@@ -19,13 +20,14 @@ export type StaticAiProviderId =
   | "google"
   | "minimax"
   | "deepseek"
+  | "cloudflare-workers-ai"
   | "custom";
 
 export type CustomProviderId = `custom_${string}`;
 
 export type AiProviderId = StaticAiProviderId | CustomProviderId;
 
-export type AiFlavor = "openai" | "anthropic";
+export type AiFlavor = AiWireProtocol;
 
 export type AiModelDiscovery = "api" | "static" | "none";
 export type AiCostMode = "static" | "synced" | "unknown";
@@ -49,8 +51,6 @@ export type AiProviderPreset = {
   modelsPath: string | null;
   /** optional absolute URL override for model discovery */
   modelsUrl?: string | null;
-  /** provider-specific path through a configured gateway (custom providers) */
-  gatewayProviderPath?: string | null;
   discovery: AiModelDiscovery;
   capabilities: {
     network: boolean;
@@ -233,8 +233,7 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
       cost: "static",
     },
     knownModels: [
-      { id: "MiniMax-M2", promptPrice: 0.3, completionPrice: 1.2, capabilities: ["text"] },
-      { id: "MiniMax-Text-01", promptPrice: 0.3, completionPrice: 1.2, capabilities: ["text"] },
+      { id: "MiniMax-M2.5", promptPrice: 0.3, completionPrice: 1.2, capabilities: ["text"] },
     ],
     temperature: { min: 0.01, max: 1 }, // MiniMax rejects 0 — range is (0, 1]
   },
@@ -260,6 +259,29 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
     },
     knownModels: [],
     temperature: { min: 0, max: 2 },
+  },
+  {
+    id: "cloudflare-workers-ai",
+    label: "Cloudflare Workers AI — native",
+    vendor: "Cloudflare Workers AI",
+    description:
+      "Cloudflare Workers AI native REST protocol. Base URL is https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/run and the API key is a Cloudflare API token with Workers AI permission.",
+    flavor: "cloudflare-workers-ai",
+    defaultBaseUrl: null,
+    requiresBaseUrl: true,
+    requiresApiKey: true,
+    keyHint: "Cloudflare API token with Workers AI:Run permission",
+    docsUrl: "https://developers.cloudflare.com/workers-ai/",
+    chatPath: "",
+    modelsPath: null,
+    discovery: "none",
+    capabilities: {
+      network: false,
+      networkNote: "Cloudflare Workers AI native REST exposes no portable web-search tool in this integration.",
+      cost: "unknown",
+    },
+    knownModels: [],
+    temperature: null,
   },
   {
     id: "custom",
@@ -347,7 +369,6 @@ export function customProviderPresetFrom(input: {
   providerKey: string;
   displayName: string;
   apiType: string;
-  gatewayProviderPath?: string | null;
   discoveryEndpoint?: string | null;
 }): AiProviderPreset {
   const flavor: AiFlavor = input.apiType === "anthropic_compatible" || input.apiType === "anthropic" ? "anthropic" : "openai";
@@ -365,7 +386,6 @@ export function customProviderPresetFrom(input: {
     chatPath: flavor === "anthropic" ? "messages" : "chat/completions",
     modelsPath: discovery ? (absolute ? "models" : discovery.replace(/^\/+/, "")) : null,
     modelsUrl: absolute ? discovery : null,
-    gatewayProviderPath: (input.gatewayProviderPath ?? "").trim() || null,
     discovery: discovery ? "api" : "none",
     capabilities: { network: false, networkNote: "Network access is not enabled for custom providers.", cost: "unknown" },
     knownModels: [],

@@ -7,9 +7,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
 import { decryptProviderSecret, maskProviderSecret } from "@/lib/ai/providers/secret-box";
+import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-selection";
 import { connectLocalApp, signUpWithPassword, testClientIp, type LocalApp } from "../../support/app-client";
 
-const PROVIDER_CONFIG_KEY = "aiProviderConfig";
 const ADMIN_EMAIL = "workflow-admin-ai-providers@gmail.com";
 const ADMIN_PASSWORD = "WorkflowAdmin!2345";
 const SUFFIX = Date.now().toString(36);
@@ -22,11 +22,11 @@ let server: LocalApp;
 let adminCookie = "";
 let adminUserId = "";
 let providerRecordId = "";
-let originalProviderSetting: { value: string } | null = null;
+let originalProviderSelection = "";
 
 beforeAll(async () => {
   server = await connectLocalApp();
-  originalProviderSetting = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
+  originalProviderSelection = await getSelectedProviderId();
 
   const existing = await db.user.findUnique({ where: { email: ADMIN_EMAIL }, select: { id: true } });
   if (existing) {
@@ -54,19 +54,10 @@ afterAll(async () => {
   if (providerRecordId) {
     await db.aiCustomProvider.deleteMany({ where: { id: providerRecordId } }).catch(() => undefined);
   }
-  const setting = await db.setting.findUnique({ where: { key: PROVIDER_CONFIG_KEY } }).catch(() => null);
-  if (setting?.value) {
-    const parsed = JSON.parse(setting.value) as { version: number; providers: Record<string, unknown> };
-    if (parsed.providers[PROVIDER_ID]) {
-      delete parsed.providers[PROVIDER_ID];
-      await db.setting.update({ where: { key: PROVIDER_CONFIG_KEY }, data: { value: JSON.stringify(parsed) } }).catch(() => undefined);
-    }
-  }
-  if (originalProviderSetting) {
-    await db.setting.update({ where: { key: "aiProvider" }, data: { value: originalProviderSetting.value } }).catch(() => undefined);
-  } else {
-    await db.setting.deleteMany({ where: { key: "aiProvider" } }).catch(() => undefined);
-  }
+  await db.aiProviderConfig.deleteMany({ where: { providerId: PROVIDER_ID } }).catch(() => undefined);
+  await db.aiProviderCredential.deleteMany({ where: { providerId: PROVIDER_ID } }).catch(() => undefined);
+  await db.aiProviderSelection.deleteMany({ where: { id: "default" } }).catch(() => undefined);
+  await setSelectedProviderId(originalProviderSelection).catch(() => undefined);
   await db.systemLog.deleteMany({ where: { message: { contains: "Workflow Custom Provider" } } }).catch(() => undefined);
   if (adminUserId) {
     await db.session.deleteMany({ where: { userId: adminUserId } }).catch(() => undefined);
@@ -88,7 +79,6 @@ type CustomProviderBody = {
     providerKey: string;
     displayName: string;
     apiType: string;
-    gatewayProviderPath: string;
     discoveryEndpoint: string | null;
     isEnabled: boolean;
     hasApiKey: boolean;
@@ -130,7 +120,6 @@ describe("custom AI provider admin workflow", () => {
         apiType: "openai_compatible",
         baseUrl: "https://api.flow-test.example/v1",
         discoveryEndpoint: "https://api.flow-test.example/v1/models",
-        gatewayProviderPath: "acme",
         apiKey: INITIAL_SECRET,
         isEnabled: true,
       }),
@@ -148,15 +137,16 @@ describe("custom AI provider admin workflow", () => {
       hasApiKey: true,
       isEnabled: true,
       baseUrl: "https://api.flow-test.example/v1",
-      gatewayProviderPath: "acme",
     });
     expect(body.provider.apiKeyMasked).toBe(maskProviderSecret(INITIAL_SECRET));
     expect(body.provider).not.toHaveProperty("apiKey");
 
     const stored = await db.aiCustomProvider.findUniqueOrThrow({ where: { providerKey: PROVIDER_KEY } });
-    expect(stored.encryptedApiKey?.startsWith("enc:v1:")).toBe(true);
-    expect(stored.encryptedApiKey).not.toContain(INITIAL_SECRET);
-    expect(decryptProviderSecret(stored.encryptedApiKey)).toBe(INITIAL_SECRET);
+    expect(stored.encryptedApiKey).toBeNull();
+    const credential = await db.aiProviderCredential.findUniqueOrThrow({ where: { providerId: PROVIDER_ID } });
+    expect(credential.encryptedKey.startsWith("enc:v1:")).toBe(true);
+    expect(credential.encryptedKey).not.toContain(INITIAL_SECRET);
+    expect(decryptProviderSecret(credential.encryptedKey)).toBe(INITIAL_SECRET);
   });
 
   test("provider-config exposes the custom provider with masked credentials only", async () => {
@@ -194,12 +184,11 @@ describe("custom AI provider admin workflow", () => {
     expect(body.provider.baseUrl).toBe("https://api2.flow-test.example/v1");
     expect(body.provider.selectedModel).toBe("flow-model");
 
-    const stored = await db.aiCustomProvider.findUniqueOrThrow({ where: { providerKey: PROVIDER_KEY } });
-    expect(decryptProviderSecret(stored.encryptedApiKey)).toBe(REPLACED_SECRET);
-    const configRow = await db.setting.findUniqueOrThrow({ where: { key: PROVIDER_CONFIG_KEY } });
-    expect(configRow.value).not.toContain(REPLACED_SECRET);
-    const parsed = JSON.parse(configRow.value) as { providers: Record<string, { apiKey?: string }> };
-    expect(parsed.providers[PROVIDER_ID]?.apiKey ?? "").toBe("");
+    const credential = await db.aiProviderCredential.findUniqueOrThrow({ where: { providerId: PROVIDER_ID } });
+    expect(decryptProviderSecret(credential.encryptedKey)).toBe(REPLACED_SECRET);
+    const configRow = await db.aiProviderConfig.findUniqueOrThrow({ where: { providerId: PROVIDER_ID } });
+    expect(configRow.baseUrl).toBe("https://api2.flow-test.example/v1");
+    expect(configRow.selectedModel).toBe("flow-model");
   });
 
   test("custom provider PATCH validates input and updates metadata", async () => {
@@ -217,7 +206,6 @@ describe("custom AI provider admin workflow", () => {
         displayName: "Workflow Custom Provider Updated",
         apiType: "anthropic_compatible",
         discoveryEndpoint: "/models",
-        gatewayProviderPath: "anthropic/acme",
       }),
     });
     expect(response.status).toBe(200);
@@ -226,7 +214,6 @@ describe("custom AI provider admin workflow", () => {
       displayName: "Workflow Custom Provider Updated",
       apiType: "anthropic_compatible",
       discoveryEndpoint: "/models",
-      gatewayProviderPath: "anthropic/acme",
     });
   });
 
@@ -237,19 +224,26 @@ describe("custom AI provider admin workflow", () => {
       body: JSON.stringify({ settings: [{ key: "aiProvider", value: PROVIDER_ID }] }),
     });
     expect(response.status).toBe(200);
-    const row = await db.setting.findUniqueOrThrow({ where: { key: "aiProvider" } });
-    expect(row.value).toBe(PROVIDER_ID);
+    const row = await db.aiProviderSelection.findUniqueOrThrow({ where: { id: "default" } });
+    expect(row.providerId).toBe(PROVIDER_ID);
 
     const config = await fetch(`${server.origin}/api/admin/ai/provider-config`, { headers: adminHeaders() });
     const body = JSON.parse(await config.text()) as { global: { aiProvider: string } };
     expect(body.global.aiProvider).toBe(PROVIDER_ID);
+
+    const diagnostics = await fetch(`${server.origin}/api/admin/ai/diagnostics`, { headers: adminHeaders() });
+    expect(diagnostics.status).toBe(200);
+    const diagnostic = JSON.parse(await diagnostics.text()) as { ok: boolean; providerId: string; issues: unknown[] };
+    expect(diagnostic.providerId).toBe(PROVIDER_ID);
+    expect(diagnostic.ok).toBe(true);
+    expect(diagnostic.issues).toEqual([]);
   });
 
   test("model refresh reports connection failure and records sync/connection error", async () => {
     const update = await fetch(`${server.origin}/api/admin/ai/custom-providers/${providerRecordId}`, {
       method: "PATCH",
       headers: adminHeaders(),
-      body: JSON.stringify({ baseUrl: "https://127.0.0.1:1/v1" }),
+      body: JSON.stringify({ baseUrl: "https://flow-refresh.invalid/v1" }),
     });
     expect(update.status).toBe(200);
 
@@ -266,9 +260,8 @@ describe("custom AI provider admin workflow", () => {
     const record = await db.aiCustomProvider.findUniqueOrThrow({ where: { providerKey: PROVIDER_KEY } });
     expect(record.syncStatus).toBe("error");
     expect(record.lastSyncError).toContain("could not reach");
-    const configRow = await db.setting.findUniqueOrThrow({ where: { key: PROVIDER_CONFIG_KEY } });
-    const parsed = JSON.parse(configRow.value) as { providers: Record<string, { connection: { status: string } }> };
-    expect(parsed.providers[PROVIDER_ID]?.connection.status).toBe("error");
+    const configRow = await db.aiProviderConfig.findUniqueOrThrow({ where: { providerId: PROVIDER_ID } });
+    expect(configRow.connectionStatus).toBe("error");
   });
 
   test("test endpoint reports setup errors without writing an unknown provider entry", async () => {
@@ -282,9 +275,8 @@ describe("custom AI provider admin workflow", () => {
     expect(body.ok).toBe(false);
     expect(body.error).toContain("no AI provider");
 
-    const configRow = await db.setting.findUniqueOrThrow({ where: { key: PROVIDER_CONFIG_KEY } });
-    const parsed = JSON.parse(configRow.value) as { providers: Record<string, unknown> };
-    expect(parsed.providers.custom_missingprovider).toBeUndefined();
+    const configRow = await db.aiProviderConfig.findUnique({ where: { providerId: "custom_missingprovider" } });
+    expect(configRow).toBeNull();
   });
 
   test("removing the key clears the encrypted credential and deleting removes the provider entry", async () => {
@@ -296,6 +288,8 @@ describe("custom AI provider admin workflow", () => {
     expect(removeKey.status).toBe(200);
     const removeBody = JSON.parse(await removeKey.text()) as { provider: { hasApiKey: boolean } };
     expect(removeBody.provider.hasApiKey).toBe(false);
+    const credential = await db.aiProviderCredential.findUnique({ where: { providerId: PROVIDER_ID } });
+    expect(credential).toBeNull();
     const record = await db.aiCustomProvider.findUniqueOrThrow({ where: { providerKey: PROVIDER_KEY } });
     expect(record.encryptedApiKey).toBeNull();
 
@@ -307,9 +301,9 @@ describe("custom AI provider admin workflow", () => {
     providerRecordId = "";
     const gone = await db.aiCustomProvider.findUnique({ where: { providerKey: PROVIDER_KEY } });
     expect(gone).toBeNull();
-    const configRow = await db.setting.findUniqueOrThrow({ where: { key: PROVIDER_CONFIG_KEY } });
-    const parsed = JSON.parse(configRow.value) as { providers: Record<string, unknown> };
-    expect(parsed.providers[PROVIDER_ID]).toBeUndefined();
+    expect(await db.aiProviderConfig.findUnique({ where: { providerId: PROVIDER_ID } })).toBeNull();
+    expect(await db.aiProviderCredential.findUnique({ where: { providerId: PROVIDER_ID } })).toBeNull();
   });
 });
+
 

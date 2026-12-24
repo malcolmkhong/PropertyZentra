@@ -49,41 +49,76 @@ validator, `validateProfilePatch` in `profiles.ts`). Every save writes an AUDIT 
 ## Providers, model discovery and gateways
 
 - **Provider registry:** static presets live in `src/lib/ai/providers/presets.ts` (`openai-compatible`,
-  `anthropic-compatible`, `openrouter`, `anthropic`, `chatgpt`, `google`, `minimax`, `deepseek`, and
-  the legacy `custom` preset whose wire protocol comes from Setting `aiCustomFlavor`). Dynamic
+  `anthropic-compatible`, `openrouter`, `anthropic`, `chatgpt`, `google`, `minimax`, `deepseek`,
+  native `cloudflare-workers-ai` for `/ai/run/{model}`, and the legacy `custom` preset whose wire
+  protocol comes from Setting `aiCustomFlavor`). Dynamic
   custom providers are `AiCustomProvider` rows with provider id `custom_<providerKey>`. Each row
-  stores display name, `apiType` (`openai_compatible` or `anthropic_compatible`),
-  `gatewayProviderPath`, optional `discoveryEndpoint` and `pricingEndpoint`, `isEnabled`, encrypted
-  API key, and sync status. Admins manage them on **AI & Automation → AI Providers**
+  stores display name, `apiType` (`openai_compatible` or `anthropic_compatible`), optional
+  `discoveryEndpoint` and `pricingEndpoint`, `isEnabled`, and sync status. Gateway-specific routes
+  live in `AiGatewayRoute` and are managed through `/api/admin/ai/gateway-routes` and the Gateway
+  routes panel on `/admin/ai/providers`; the legacy `gatewayProviderPath` database column remains
+  empty-only for compatibility. Admins manage them on **AI & Automation → AI Providers**
   (`/admin/ai/providers`; APIs under `/api/admin/ai/custom-providers`), and can select an enabled
   custom provider as the platform provider in Settings → AI provider.
-- **Provider configuration store:** Setting `aiProviderConfig` holds one entry per static or custom
-  provider (`baseUrl`, `selectedModel`, `modelsCache`, `connection`, and encrypted `apiKey`).
-  `src/lib/ai/provider-config.ts` resolves runtime settings through `resolveProviderRuntime`;
-  custom providers read their key from `AiCustomProvider`. All provider credentials are encrypted at
-  rest with AES-256-GCM using `PROVIDER_KEY_ENCRYPTION_SECRET` (`src/lib/ai/providers/secret-box.ts`);
-  responses return only masked previews, and legacy plaintext keys are re-encrypted on save.
+- **Provider configuration store:** normalized tables own provider state. `AiProviderConfig` holds
+  per-provider `baseUrl`, `selectedModel`, `modelsCacheJson` and connection state; `AiProviderCredential`
+  holds the single encrypted key per provider with `keyVersion`; `AiProviderSelection` holds the
+  selected platform provider. `src/lib/ai/provider-config.ts` resolves runtime settings through
+  `resolveProviderRuntime`; static and custom providers use the same credential store. All provider
+  credentials are encrypted at rest with AES-256-GCM using `PROVIDER_KEY_ENCRYPTION_SECRET`
+  (`src/lib/ai/providers/secret-box.ts`); responses return only masked previews, unreadable
+  credentials fail closed with an admin replacement message, and legacy plaintext keys are re-encrypted
+  on save. Provider mutations serialize through `withProviderConfigLock` with one transaction client.
+  Legacy Setting `aiProviderConfig` and `aiProvider` rows remain read-only pre-migration fallbacks;
+  `AiCustomProvider.encryptedApiKey` remains a compatibility column, not a runtime credential source.
 - **Model discovery:** Settings → AI provider → Fetch models (or a custom provider row) calls
   `POST /api/admin/ai/models` with `{ providerId }` → `refreshAiModels()` →
-  `syncAiModels()` → `listProviderModels()`. The result is cached in that provider's `modelsCache`
-  and connection/sync status. Custom providers can define a relative path or absolute `https` URL
-  in `discoveryEndpoint`; `pricingEndpoint` is stored for future pricing sync (current pricing uses
-  cached model metadata plus platform/assistant prices). `POST /api/admin/ai/test` runs a real
-  completion probe through `testAiConnection()`. The separate Cloudflare Workers AI
-  `AiModelCatalogue` dashboard at `/admin/ai/models` does not yet drive runtime model selection.
-- **Model selection:** `listModelChoices()` (`assistants/models.ts`) includes static providers with a
-  saved key and enabled custom providers with fetched/cached models. Assistants store allowed models
-  as `provider:model` refs; Settings → AI provider selects the platform provider/model used by
-  copilots and as the default. Credit-price rows include selected models of custom providers.
-- **Gateways:** completion calls go through `src/lib/ai/gateway/`. The `GatewayAdapter` contract
-  exposes `isConfigured` and `resolve`; the registry selects `AI_GATEWAY_ID` (default `cloudflare`;
-  unknown ids fail closed) and future gateways register through `registerGateway`. The Cloudflare
-  adapter normalizes `CLOUDFLARE_AI_GATEWAY_BASE_URL`, applies `openai`/`anthropic` protocol
-  prefixes, composes `gatewayProviderPath`, and adds `cf-aig-authorization` from
-  `CLOUDFLARE_AI_GATEWAY_TOKEN`. Wire adapters in `adapters/` receive only effective `baseUrl`,
-  `chatPath` and merged `headers`. Production always requires a configured active gateway and fails
-  closed otherwise; `AI_RUNTIME_MODE=dev-direct` is non-production only. Model discovery calls the
-  provider listing API directly, not through the gateway.
+  `syncAiModels()` → `listProviderModels()`. Success upserts the canonical `AiModelCatalogue`
+  rows through `recordProviderDiscovery`, preserving admin controls and marking models missing
+  from the latest discovery unavailable. `AiProviderConfig.modelsCacheJson` is kept only as a
+  compatibility cache/fallback until the provider has catalog rows. Custom providers can define a
+  relative path or absolute `https` URL in `discoveryEndpoint`; `pricingEndpoint` is stored for
+  future pricing sync. `POST /api/admin/ai/test` runs a real completion probe through
+  `testAiConnection()`. `POST /api/admin/ai/models` without a body syncs Cloudflare Workers AI
+  rows into the same canonical table.
+- **Canonical model catalog:** `src/lib/ai/model-catalog.ts` owns runtime model state in
+  `AiModelCatalogue` keyed by provider id + model id. Conflict precedence: admin controls
+  (`isEnabled`, `isAvailable`, `assignedRoles`, `isDefaultFast`, `isDefaultStrong`) survive
+  discovery sync; discovered metadata/pricing override static preset seeds; static `knownModels`
+  only seed missing rows and fill missing pricing; a provider with zero catalog rows falls back to
+  its legacy cache. `/admin/ai/models` is the runtime control panel: enablement/availability,
+  fast/strong Auto defaults and role assignments take effect without code changes. Admin API:
+  `GET/PATCH /api/admin/ai/models`; `PATCH` updates canonical rows and writes an audit row.
+- **Model selection:** `listModelChoices(role?)` (`assistants/models.ts`) reads connected static
+  providers and enabled custom providers from the canonical catalog. Models disabled or
+  unavailable are excluded; `assignedRoles` restricts which roles can see/select a model
+  (assistant actor roles ADMIN/AGENT/USER). Assistants store allowed models as `provider:model`
+  refs; Settings → AI provider selects the platform provider/model used by copilots and as the
+  default. Catalog fast/strong defaults drive Auto tier resolution and credit pricing; a direct
+  completion override for a disabled/unavailable model fails closed.
+- **Gateways and egress policy:** completion calls go through `src/lib/ai/egress.ts` policy.
+  `GatewayAdapter` in `src/lib/ai/contracts/` exposes `isConfigured`, adapter-owned `configProblem`
+  diagnostics and `resolve`; the registry selects `AI_GATEWAY_ID` (default `cloudflare`; unknown ids
+  fail closed) and future gateways register through `registerGateway`. The Cloudflare adapter owns
+  `CLOUDFLARE_AI_GATEWAY_BASE_URL`, requires `CLOUDFLARE_AI_GATEWAY_TOKEN` unless
+  `CLOUDFLARE_AI_GATEWAY_ALLOW_UNAUTHENTICATED=true`, applies `openai`/`anthropic` protocol
+  prefixes, composes `AiGatewayRoute.providerPath`, and adds `cf-aig-authorization`. Wire adapters
+  in `adapters/` receive only effective `baseUrl`, `chatPath` and merged `headers`; provider auth is
+  resolved through provider strategies (`authHeaders` hook, no placeholder Authorization when a
+  provider has no key). Production routes completion/connection tests through the active gateway,
+  except the native Cloudflare Workers AI protocol preset (`cloudflare-workers-ai`, `/ai/run/{model}`)
+  which has an explicit native-direct policy and its own wire adapter. Non-production
+  `AI_RUNTIME_MODE=dev-direct` is explicit direct egress. Every runtime ledger row records
+  `egressMode`, `egressReason`, `routeCategory`, `gatewayId`, `upstreamRequestId`, upstream status/latency,
+  total latency and (on failure) redacted `errorCategory` + `retryability` (`src/lib/ai/error-taxonomy.ts`).
+  Model discovery uses the same policy: custom providers with an `AiGatewayRoute` mapping route listing
+  through the active gateway; providers without listing support or route mapping record the documented
+  direct reason in the sync audit result and ledger/log metadata. Discovery retries are bounded (one
+  retry) for transient categories; completion POSTs are not generally retried because they are billed
+  and non-idempotent — only the existing temperature-parameter 400 retry is allowed. `safeFetch`
+  enforces HTTPS, public DNS resolution and bounded validated redirects for provider, discovery and
+  pricing URLs; admin mutations validate DNS as well. `GET /api/admin/ai/diagnostics` returns one safe
+  configuration diagnostic covering gateway, provider, credential, URL and model availability.
 
 ## Models and Auto
 

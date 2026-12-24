@@ -27,11 +27,14 @@ export type PlatformCreditPrice = CreditPrice & { byTier: Record<ModelTier, numb
  * Platform prices of many models at once (the admin model list): the same rules as creditPriceFor,
  * with the price settings read once. `usd` is each model's known USD price per 1M tokens.
  */
-export async function platformCreditPrices(models: { ref: ModelRef; usd: UsdTokenPricing | null }[]): Promise<Map<ModelRef, PlatformCreditPrice>> {
+export async function platformCreditPrices(models: { ref: ModelRef; usd: UsdTokenPricing | null; tier?: ModelTier }[]): Promise<Map<ModelRef, PlatformCreditPrice>> {
   const settings = await readCreditPriceSettings();
   const priceAs = (ref: ModelRef, usd: UsdTokenPricing | null, tier?: ModelTier) => resolveCreditPrice({ ref, ...settings, usd, tier });
   return new Map(
-    models.map(({ ref, usd }) => [ref, { ...priceAs(ref, usd), byTier: { fast: priceAs(ref, usd, "fast").senPer1k, strong: priceAs(ref, usd, "strong").senPer1k } }]),
+    models.map(({ ref, usd, tier }) => [
+      ref,
+      { ...priceAs(ref, usd, tier), byTier: { fast: priceAs(ref, usd, "fast").senPer1k, strong: priceAs(ref, usd, "strong").senPer1k } },
+    ]),
   );
 }
 

@@ -1,10 +1,11 @@
 /**
- * [INPUT]: depends on the GatewayAdapter contract and gateway helpers in ./types
+ * [INPUT]: depends on the GatewayAdapter contract and protocol types in src/lib/ai/contracts
  * [OUTPUT]: exports cloudflareGateway, the Cloudflare AI Gateway adapter
- * [POS]: gateway implementation for Cloudflare; owns all Cloudflare URL/path/header rules
+ * [POS]: gateway implementation for Cloudflare; owns all Cloudflare env, URL/path/header and setup rules
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { gatewayHeaders, type GatewayAdapter, type GatewayFlavor, type GatewayResolveInput } from "./types";
+import type { GatewayAdapter, GatewayResolveInput } from "@/lib/ai/contracts/gateway";
+import type { GatewayFlavor } from "@/lib/ai/contracts/protocol";
 
 function gatewayRoot(env: Record<string, string | undefined> = process.env): string | null {
   const raw = (env.CLOUDFLARE_AI_GATEWAY_BASE_URL ?? "").trim();
@@ -16,27 +17,48 @@ function cleanPath(path: string): string {
   return path.replace(/^\/+/, "").trim();
 }
 
+function cloudflareHeaders(env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const token = (env.CLOUDFLARE_AI_GATEWAY_TOKEN ?? "").trim();
+  if (!token) return {};
+  return { "cf-aig-authorization": `Bearer ${token}` };
+}
+
+function cloudflareConfigProblem(env: Record<string, string | undefined> = process.env): string | null {
+  const root = gatewayRoot(env);
+  if (!root) return "Cloudflare AI Gateway is not configured. Set CLOUDFLARE_AI_GATEWAY_BASE_URL on the server.";
+  const token = (env.CLOUDFLARE_AI_GATEWAY_TOKEN ?? "").trim();
+  const allowUnauthenticated = (env.CLOUDFLARE_AI_GATEWAY_ALLOW_UNAUTHENTICATED ?? "").trim().toLowerCase() === "true";
+  if (!token && !allowUnauthenticated) {
+    return "Cloudflare AI Gateway is not configured. Set CLOUDFLARE_AI_GATEWAY_TOKEN on the server (or CLOUDFLARE_AI_GATEWAY_ALLOW_UNAUTHENTICATED=true for an unauthenticated gateway).";
+  }
+  return null;
+}
+
 export const cloudflareGateway: GatewayAdapter = {
   id: "cloudflare",
   label: "Cloudflare AI Gateway",
 
   isConfigured(env = process.env): boolean {
-    return gatewayRoot(env) !== null;
+    return cloudflareConfigProblem(env) === null;
+  },
+
+  configProblem(env = process.env): string | null {
+    return cloudflareConfigProblem(env);
   },
 
   resolve(input: GatewayResolveInput) {
     const env = input.env ?? process.env;
     const root = gatewayRoot(env);
     if (!root) return null;
-    const headers = gatewayHeaders(env);
+    const headers = cloudflareHeaders(env);
     const chatPath = cleanPath(input.chatPath);
-    const gatewayProviderPath = cleanPath(input.gatewayProviderPath ?? "").replace(/\/+$/, "");
-    if (gatewayProviderPath) {
-      // gatewayProviderPath is a provider prefix under the gateway root; append
+    const providerPath = cleanPath(input.providerPath ?? "").replace(/\/+$/, "");
+    if (providerPath) {
+      // providerPath is a provider prefix under the gateway root; append
       // the protocol chat path unless the prefix already contains it.
-      const fullPath = chatPath && gatewayProviderPath !== chatPath && !gatewayProviderPath.endsWith(`/${chatPath}`)
-        ? `${gatewayProviderPath}/${chatPath}`
-        : gatewayProviderPath;
+      const fullPath = chatPath && providerPath !== chatPath && !providerPath.endsWith(`/${chatPath}`)
+        ? `${providerPath}/${chatPath}`
+        : providerPath;
       return { gatewayId: "cloudflare", baseUrl: root, chatPath: fullPath, headers };
     }
     const prefix: GatewayFlavor = input.flavor === "anthropic" ? "anthropic" : "openai";

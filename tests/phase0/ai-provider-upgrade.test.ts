@@ -1,4 +1,3 @@
-/// <reference types="bun-types" />
 /**
  * [INPUT]: depends on gateway registry/Cloudflare adapter, provider presets, secret box and runtime readiness
  * [OUTPUT]: verification of gateway routing combinations, pluggable gateway registration, provider preset construction and credential encryption
@@ -63,12 +62,12 @@ describe("Cloudflare Gateway routing matrix", () => {
     expect(route?.headers).toEqual({});
   });
 
-  test("composes custom gatewayProviderPath with the protocol chat path exactly once", () => {
+  test("composes providerPath with the protocol chat path exactly once", () => {
     const prefixed = cloudflareGateway.resolve({
       providerId: "custom_acme",
       flavor: "openai",
       chatPath: "chat/completions",
-      gatewayProviderPath: "acme",
+      providerPath: "acme",
       env: CLOUDFLARE_ENV,
     });
     expect(prefixed?.baseUrl).toBe("https://gateway.ai.cloudflare.com/v1/acc/gw");
@@ -78,7 +77,7 @@ describe("Cloudflare Gateway routing matrix", () => {
       providerId: "custom_acme",
       flavor: "openai",
       chatPath: "chat/completions",
-      gatewayProviderPath: "/acme/chat/completions",
+      providerPath: "/acme/chat/completions",
       env: CLOUDFLARE_ENV,
     });
     expect(full?.chatPath).toBe("acme/chat/completions");
@@ -87,7 +86,7 @@ describe("Cloudflare Gateway routing matrix", () => {
       providerId: "custom_acme",
       flavor: "anthropic",
       chatPath: "messages",
-      gatewayProviderPath: "anthropic/acme",
+      providerPath: "anthropic/acme",
       env: CLOUDFLARE_ENV,
     });
     expect(anthropic?.chatPath).toBe("anthropic/acme/messages");
@@ -167,7 +166,6 @@ describe("custom provider preset construction", () => {
       providerKey: "acme",
       displayName: "Acme AI",
       apiType: "openai_compatible",
-      gatewayProviderPath: "acme",
       discoveryEndpoint: "https://api.acme.test/v1/models",
     });
     expect(openai).toMatchObject({
@@ -177,7 +175,6 @@ describe("custom provider preset construction", () => {
       chatPath: "chat/completions",
       requiresBaseUrl: true,
       requiresApiKey: false,
-      gatewayProviderPath: "acme",
       discovery: "api",
       modelsUrl: "https://api.acme.test/v1/models",
     });

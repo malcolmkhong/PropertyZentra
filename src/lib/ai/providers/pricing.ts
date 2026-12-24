@@ -25,6 +25,7 @@ const INTERNAL_PRICING: Record<string, { prompt: number; completion: number }> =
   "gpt-4o": { prompt: 2.5, completion: 10 },
   "gpt-4.1-mini": { prompt: 0.4, completion: 1.6 },
   "gpt-4.1": { prompt: 2, completion: 8 },
+  "minimax-m2.5": { prompt: 0.3, completion: 1.2 },
   "minimax-m2": { prompt: 0.3, completion: 1.2 },
   "minimax-text-01": { prompt: 0.3, completion: 1.2 },
   "deepseek-chat": { prompt: 0.27, completion: 1.1 },

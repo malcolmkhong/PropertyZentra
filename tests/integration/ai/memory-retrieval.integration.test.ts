@@ -23,6 +23,7 @@ import { resolveChatMemoryScope, resolveChatMemoryScopes } from "@/lib/ai/chat-m
 import { runChatTurn, type ChatTurnDeps } from "@/lib/ai/chat-engine";
 import { completion, turnInput } from "../../genui/fixtures/engine-stubs";
 import { createCustomProvider, deleteCustomProvider, updateCustomProvider } from "@/lib/services/custom-providers";
+import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-selection";
 
 const STAMP = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const MARK = `memory-m3-${STAMP}`;
@@ -245,21 +246,17 @@ describe("memory retrieval, context and feedback M3", () => {
     const suffix = Math.random().toString(36).slice(2, 8);
     const providerKey = `sum${suffix}`;
     const providerId = `custom_${providerKey}`;
-    const before = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
+    const before = await getSelectedProviderId();
     let providerRecordId = "";
     try {
       process.env.AI_RUNTIME_MODE = "dev-direct";
       const created = await createCustomProvider(
-        { providerKey, displayName: `Summary ${suffix}`, apiType: "openai_compatible", baseUrl: "https://mock-provider.local/v1", apiKey: "sk-test-memory-extract-123" },
+        { providerKey, displayName: `Summary ${suffix}`, apiType: "openai_compatible", baseUrl: "https://mock-provider.test/v1", apiKey: "sk-test-memory-extract-123" },
         ACTOR,
       );
       providerRecordId = created.id;
-      await updateCustomProvider(providerRecordId, { selectedModel: "summary-model", gatewayProviderPath: "" }, ACTOR);
-      await db.setting.upsert({
-        where: { key: "aiProvider" },
-        update: { value: providerId },
-        create: { key: "aiProvider", value: providerId, group: "ai", label: "AI provider" },
-      });
+      await updateCustomProvider(providerRecordId, { selectedModel: "summary-model" }, ACTOR);
+      await setSelectedProviderId(providerId);
       const calls: string[] = [];
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         calls.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -272,7 +269,7 @@ describe("memory retrieval, context and feedback M3", () => {
       }) as unknown as typeof fetch;
       const compacted = await ensureChatSummary(session.id, { allowProvider: true });
       expect(compacted?.summary).toContain("Provider digest: wants Cheras financing");
-      expect(calls[0]).toBe("https://mock-provider.local/v1/chat/completions");
+      expect(calls[0]).toBe("https://mock-provider.test/v1/chat/completions");
       expect(await loadChatSummaryForPrompt(session.id)).toContain("Provider digest");
       const usage = await db.aiUsageLog.findFirst({ where: { providerId, operation: "chat:summarize" }, orderBy: { createdAt: "desc" } });
       expect(usage?.status).toBe("SUCCESS");
@@ -280,15 +277,7 @@ describe("memory retrieval, context and feedback M3", () => {
       globalThis.fetch = originalFetch;
       if (providerRecordId) await deleteCustomProvider(providerRecordId, ACTOR).catch(() => undefined);
       await db.aiUsageLog.deleteMany({ where: { providerId } }).catch(() => undefined);
-      if (before) {
-        await db.setting.upsert({
-          where: { key: "aiProvider" },
-          update: { value: before.value },
-          create: { key: "aiProvider", value: before.value, group: "ai", label: "AI provider" },
-        });
-      } else {
-        await db.setting.deleteMany({ where: { key: "aiProvider" } }).catch(() => undefined);
-      }
+      await setSelectedProviderId(before);
     }
   });
 

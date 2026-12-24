@@ -37,7 +37,18 @@ export async function refreshAiModels(providerId: string | undefined, actor: Ser
   }
   const result = await syncAiModels(providerId);
   if (!result.ok) throw new ModelRefreshError(result.error, result.kind);
-  await auditLog({ source: "admin", action: "ai_models_sync", message: `AI models fetched from provider API (${result.pages} page(s)): ${result.count} models by ${actor.name}`, meta: actorMeta(actor, { providerId: providerId ?? null }) });
+  await auditLog({
+    source: "admin",
+    action: "ai_models_sync",
+    message: `AI models fetched from provider API (${result.pages} page(s)): ${result.count} models by ${actor.name}`,
+    meta: actorMeta(actor, {
+      providerId: providerId ?? null,
+      egressMode: result.egress.mode,
+      egressReason: result.egress.reason,
+      gatewayId: result.egress.gatewayId ?? null,
+      routeCategory: result.egress.routeCategory,
+    }),
+  });
   // the refreshed per-provider state, so callers can update atomically
   const runtime = await resolveProviderRuntime(providerId);
   return {
@@ -46,6 +57,7 @@ export async function refreshAiModels(providerId: string | undefined, actor: Ser
     syncedAt: result.syncedAt,
     source: result.source,
     models: result.models,
+    egress: result.egress,
     providerId: runtime.preset.id,
     providerLabel: runtime.preset.vendor,
     selectedModel: runtime.selectedModel,

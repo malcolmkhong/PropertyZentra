@@ -1,25 +1,22 @@
 /**
- * [INPUT]: depends on admin session, provider config store, custom provider service and audit log
+ * [INPUT]: depends on admin session, provider config read store, provider mutation service, custom provider service and audit log
  * [OUTPUT]: exports GET/PUT /api/admin/ai/provider-config for static and custom provider configuration
- * [POS]: admin API boundary; returns masked provider views and delegates custom provider mutations to the custom service
+ * [POS]: admin API boundary; reads masked provider views and delegates writes to services/ai-provider-config
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
-import { auditLog } from "@/lib/core/audit";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import {
-  applyProviderPatch,
-  getEntry,
   loadProviderConfigFile,
-  persistProviderConfigFile,
   sanitizeEntry,
-  type ProviderPatchUpdate,
 } from "@/lib/ai/provider-config";
-import { customProviderId, getAiProvider, isAiProviderId, isCustomProviderId } from "@/lib/ai/providers";
-import { getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
-import { listCustomProviders, updateCustomProvider } from "@/lib/services/custom-providers";
-import { errorMessage } from "@/lib/core/api-client";
+import { isAiProviderId, getAiProvider } from "@/lib/ai/providers";
+import { getSelectedProviderId } from "@/lib/ai/platform-selection";
+import { getProviderCatalogState } from "@/lib/ai/model-catalog";
+import { listCustomProviders } from "@/lib/services/custom-providers";
+import { updateProviderConfiguration } from "@/lib/services/ai-provider-config";
+import { serviceErrorBody } from "@/lib/services/service-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -29,16 +26,27 @@ export async function GET() {
   const { error } = await requireAdminFresh();
   if (error) return error;
   try {
-    const [{ file }, globals, customProviders] = await Promise.all([
+    const [{ file }, globals, customProviders, selectedProviderId] = await Promise.all([
       loadProviderConfigFile(),
       db.setting.findMany({
-        where: { key: { in: ["aiProvider", "aiNetworkAccess", "aiCustomFlavor"] } },
+        where: { key: { in: ["aiNetworkAccess", "aiCustomFlavor"] } },
         select: { key: true, value: true },
       }),
       listCustomProviders(),
+      getSelectedProviderId(),
     ]);
     const providers: Record<string, ReturnType<typeof sanitizeEntry>> = {};
-    for (const [id, entry] of Object.entries(file.providers)) providers[id] = sanitizeEntry(entry);
+    for (const [id, entry] of Object.entries(file.providers)) {
+      const preset = getAiProvider(id);
+      const sanitized = sanitizeEntry(entry);
+      if (preset) {
+        const catalog = await getProviderCatalogState(id, preset);
+        if (catalog.hasRows) {
+          sanitized.modelsCache = { syncedAt: catalog.syncedAt, source: catalog.source, models: catalog.models };
+        }
+      }
+      providers[id] = sanitized;
+    }
     for (const custom of customProviders) {
       providers[custom.providerId] = {
         hasApiKey: custom.hasApiKey,
@@ -55,7 +63,7 @@ export async function GET() {
       customProviders,
       global: {
         // empty / unsupported → the settings UI shows "Choose an AI provider"
-        aiProvider: global.aiProvider ?? "",
+        aiProvider: selectedProviderId,
         aiNetworkAccess: global.aiNetworkAccess ?? "false",
         aiCustomFlavor: global.aiCustomFlavor ?? "openai",
       },
@@ -82,49 +90,15 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Unknown providerId" }, { status: 400 });
     }
     const patch = body.patch ?? {};
-    if (isCustomProviderId(providerId)) {
-      const record = await getCustomProviderRecordByProviderId(providerId);
-      if (!record) return NextResponse.json({ error: "Custom provider not found" }, { status: 404 });
-      let view;
-      try {
-        view = await updateCustomProvider(record.id, {
-          ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
-          ...(patch.apiKey !== undefined ? { apiKey: patch.apiKey } : {}),
-          ...(patch.selectedModel !== undefined ? { selectedModel: patch.selectedModel } : {}),
-        }, { id: user.id, name: user.name });
-      } catch (e) {
-        return NextResponse.json({ error: errorMessage(e, "Invalid patch") }, { status: 400 });
-      }
-      return NextResponse.json({ ok: true, providerId, provider: {
-        hasApiKey: view.hasApiKey,
-        apiKeyMasked: view.apiKeyMasked,
-        baseUrl: view.baseUrl,
-        selectedModel: view.selectedModel,
-        modelsCache: view.modelsCache,
-        connection: view.connection,
-      } });
-    }
-    const { file } = await loadProviderConfigFile();
-    const { entry } = getEntry(file, providerId);
-    const preset = getAiProvider(providerId);
-
-    let updates: ProviderPatchUpdate[];
     try {
-      updates = applyProviderPatch(entry, patch);
+      const mutation = await updateProviderConfiguration(providerId, patch, { id: user.id, name: user.name });
+      return NextResponse.json({ ok: true, providerId, provider: mutation.provider });
     } catch (e) {
-      return NextResponse.json({ error: errorMessage(e, "Invalid patch") }, { status: 400 });
+      const serviceError = serviceErrorBody(e);
+      if (serviceError) return NextResponse.json(serviceError.body, { status: serviceError.status });
+      console.error("PUT /api/admin/ai/provider-config", e);
+      return NextResponse.json({ error: "Failed to save provider configuration" }, { status: 500 });
     }
-
-    await persistProviderConfigFile(file);
-    if (updates.length > 0 && preset) {
-      await auditLog({ source: "admin", action: "ai_provider_config", message: `AI provider config updated for ${preset.vendor}: ${updates.map((u) => u.field).join(", ")} by ${user.name}`, meta: {
-        providerId,
-        fields: updates.map((u) => u.field),
-        // never store key material in the audit log
-        apiKeyMask: updates.find((u) => u.field === "apiKey")?.masked ?? null,
-      } });
-    }
-    return NextResponse.json({ ok: true, providerId, provider: sanitizeEntry(entry) });
   } catch (e) {
     console.error("PUT /api/admin/ai/provider-config", e);
     return NextResponse.json({ error: "Failed to save provider configuration" }, { status: 500 });

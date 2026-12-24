@@ -48,8 +48,8 @@ function blendedUsdPerMillion(pricing: UsdTokenPricing): number {
   return (3 * pricing.prompt + pricing.completion) / 4;
 }
 
-/** Where a model's tier comes from: its family is known, its USD price says so, or a guess (fast) the admin should confirm. */
-export type ModelTierSource = "known" | "price" | "unknown";
+/** Where a model's tier comes from: its family is known, the catalog default role, its USD price, or a guess (fast) the admin should confirm. */
+export type ModelTierSource = "known" | "catalog" | "price" | "unknown";
 
 /** The Auto tier of a model from its id (known families) or USD price; unknown models count as fast. */
 export function modelTierInfo(modelId: string, usd?: UsdTokenPricing | null): { tier: ModelTier; source: ModelTierSource } {

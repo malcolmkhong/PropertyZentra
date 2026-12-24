@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on admin session, Prisma AiUsageLog aggregates and ledger meta JSON
+ * [OUTPUT]: exports dynamic GET /api/admin/ai/usage with totals, per-provider and recent ledger rows including egress/error/upstream metadata
+ * [POS]: admin usage observability API boundary; redacted ledger data only, never raw secrets or URLs
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -53,16 +59,30 @@ export async function GET() {
       byProviderMap.set(g.providerId, entry);
     }
 
-    const creditsOf = (meta: string | null) => {
-      const sen = parseObj<{ creditsSen?: unknown }>(meta, {}).creditsSen;
+    const metaOf = (meta: string | null) => parseObj<Record<string, unknown>>(meta, {});
+    const stringField = (meta: Record<string, unknown>, key: string): string | null => {
+      const value = meta[key];
+      return typeof value === "string" && value ? value : null;
+    };
+    const creditsOf = (meta: Record<string, unknown>) => {
+      const sen = meta.creditsSen;
       return typeof sen === "number" ? sen : null;
     };
-    const recent = recentRows.map((r) => ({
-      id: r.id, providerId: r.providerId, providerLabel: r.providerLabel, model: r.model, operation: r.operation, status: r.status,
-      promptTokens: r.promptTokens, completionTokens: r.completionTokens, totalTokens: r.totalTokens, tokensEstimated: r.tokensEstimated,
-      costUsd: r.costUsd, pricingKnown: r.pricingKnown, networkEnabled: r.networkEnabled, durationMs: r.durationMs,
-      errorMessage: r.errorMessage, creditsSen: creditsOf(r.meta), createdAt: r.createdAt.toISOString(),
-    }));
+    const recent = recentRows.map((r) => {
+      const meta = metaOf(r.meta);
+      return {
+        id: r.id, providerId: r.providerId, providerLabel: r.providerLabel, model: r.model, operation: r.operation, status: r.status,
+        promptTokens: r.promptTokens, completionTokens: r.completionTokens, totalTokens: r.totalTokens, tokensEstimated: r.tokensEstimated,
+        costUsd: r.costUsd, pricingKnown: r.pricingKnown, networkEnabled: r.networkEnabled, durationMs: r.durationMs,
+        errorMessage: r.errorMessage, creditsSen: creditsOf(meta),
+        gatewayId: stringField(meta, "gatewayId"),
+        egressMode: stringField(meta, "egressMode"),
+        routeCategory: stringField(meta, "routeCategory"),
+        upstreamRequestId: stringField(meta, "upstreamRequestId"),
+        errorCategory: stringField(meta, "errorCategory"),
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
 
     return NextResponse.json({
       totals,

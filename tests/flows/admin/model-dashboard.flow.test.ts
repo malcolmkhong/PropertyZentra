@@ -61,6 +61,7 @@ function adminHeaders(): HeadersInit {
 type ModelRow = {
   id: string;
   modelId: string;
+  isAvailable: boolean;
   isEnabled: boolean;
   isDefaultFast: boolean;
   isDefaultStrong: boolean;
@@ -75,6 +76,15 @@ async function getModels(): Promise<ModelRow[]> {
 }
 
 describe("model dashboard controls", () => {
+  test("the admin models page renders canonical catalog controls", async () => {
+    const response = await fetch(`${server.origin}/admin/ai/models`, { headers: { Cookie: adminCookie } });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("AI Model Management");
+    expect(html).toContain("Available");
+    expect(html).toContain("Sync Cloudflare models");
+  });
+
   test("anonymous and member callers cannot update model settings", async () => {
     const anonymous = await anonymousFetch()(`${server.origin}/api/admin/ai/models`, {
       method: "PATCH",
@@ -98,6 +108,7 @@ describe("model dashboard controls", () => {
       body: JSON.stringify({
         id: modelAId,
         isEnabled: false,
+        isAvailable: false,
         isDefaultFast: true,
         assignedRoles: "agent,user",
       }),
@@ -107,6 +118,7 @@ describe("model dashboard controls", () => {
     const rows = await getModels();
     const row = rows.find((model) => model.id === modelAId);
     expect(row?.isEnabled).toBe(false);
+    expect(row?.isAvailable).toBe(false);
     expect(row?.isDefaultFast).toBe(true);
     expect(row?.assignedRoles).toBe("AGENT,USER");
   });
