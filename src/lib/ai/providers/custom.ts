@@ -1,10 +1,11 @@
 /**
  * [INPUT]: depends on Prisma AiCustomProvider, provider preset helpers and the provider secret box
- * [OUTPUT]: exports custom provider CRUD records, preset conversion, key encryption/masking and sanitized views
- * [POS]: server-only persistence layer for dynamic custom providers; provider-config and services compose it
+ * [OUTPUT]: exports custom provider metadata CRUD records, preset conversion, sanitized credential-aware views and validation helpers
+ * [POS]: server-only persistence layer for dynamic provider metadata; canonical credentials live in AiProviderCredential and provider-config composes it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
+import type { Prisma } from "@prisma/client";
 import {
   CUSTOM_PROVIDER_KEY_PATTERN,
   customProviderId,
@@ -12,7 +13,8 @@ import {
   customProviderPresetFrom,
   type AiProviderPreset,
 } from "./presets";
-import { decryptProviderSecret, encryptProviderSecret, maskProviderSecret } from "./secret-box";
+import { decryptProviderSecret, maskProviderSecret } from "./secret-box";
+import { validatePublicHttpsUrlWithDns } from "@/lib/ai/url-safety";
 
 export type CustomProviderApiType = "openai_compatible" | "anthropic_compatible";
 
@@ -20,9 +22,7 @@ export type CustomProviderRecord = {
   id: string;
   providerKey: string;
   displayName: string;
-  gatewayProviderPath: string;
   apiType: string;
-  encryptedApiKey: string | null;
   discoveryEndpoint: string | null;
   pricingEndpoint: string | null;
   isEnabled: boolean;
@@ -37,7 +37,6 @@ export type CustomProviderInput = {
   providerKey?: unknown;
   displayName?: unknown;
   apiType?: unknown;
-  gatewayProviderPath?: unknown;
   discoveryEndpoint?: unknown;
   pricingEndpoint?: unknown;
   isEnabled?: unknown;
@@ -51,7 +50,6 @@ export type CustomProviderSanitized = {
   providerKey: string;
   displayName: string;
   apiType: CustomProviderApiType;
-  gatewayProviderPath: string;
   discoveryEndpoint: string | null;
   pricingEndpoint: string | null;
   isEnabled: boolean;
@@ -62,8 +60,8 @@ export type CustomProviderSanitized = {
   lastSyncError: string | null;
 };
 
-function store() {
-  return db.aiCustomProvider;
+function store(client?: Prisma.TransactionClient) {
+  return (client ?? db).aiCustomProvider;
 }
 
 export function normalizeApiType(value: unknown): CustomProviderApiType {
@@ -72,14 +70,14 @@ export function normalizeApiType(value: unknown): CustomProviderApiType {
   return "openai_compatible";
 }
 
-function validateOptionalPathOrUrl(value: unknown, field: string, allowUrl = true): string | null {
+async function validateOptionalPathOrUrl(value: unknown, field: string, allowUrl = true): Promise<string | null> {
   if (value === undefined || value === null || String(value).trim() === "") return null;
   const text = String(value).trim();
   if (text.length > 500) throw new Error(`${field} must be at most 500 characters`);
   if (/^https?:\/\//i.test(text)) {
     if (!allowUrl) throw new Error(`${field} must be a path`);
-    if (/^https:\/\//i.test(text)) return text;
-    throw new Error(`${field} must use https or be a path`);
+    if (/^https:\/\//i.test(text)) return validatePublicHttpsUrlWithDns(text, field);
+    throw new Error(`${field} must use a public https URL or be a path`);
   }
   const path = text.replace(/^\/+/, "");
   const safe = path.length > 0 && path.split("/").every((segment) => /^[A-Za-z0-9._~-]+$/.test(segment) && segment !== "." && segment !== "..");
@@ -99,9 +97,8 @@ export function validateDisplayName(value: unknown): string {
   return name;
 }
 
-export async function listCustomProviderRecords(): Promise<CustomProviderRecord[]> {
-  const delegate = (db as unknown as { aiCustomProvider?: typeof db.aiCustomProvider }).aiCustomProvider;
-  if (!delegate) return [];
+export async function listCustomProviderRecords(client?: Prisma.TransactionClient): Promise<CustomProviderRecord[]> {
+  const delegate = store(client);
   try {
     return (await delegate.findMany({ orderBy: { displayName: "asc" } })) as CustomProviderRecord[];
   } catch {
@@ -109,78 +106,63 @@ export async function listCustomProviderRecords(): Promise<CustomProviderRecord[
   }
 }
 
-export async function getCustomProviderRecordByKey(providerKey: string): Promise<CustomProviderRecord | null> {
-  const delegate = (db as unknown as { aiCustomProvider?: typeof db.aiCustomProvider }).aiCustomProvider;
-  if (!delegate) return null;
+export async function getCustomProviderRecordByKey(providerKey: string, client?: Prisma.TransactionClient): Promise<CustomProviderRecord | null> {
   try {
-    return (await delegate.findUnique({ where: { providerKey } })) as CustomProviderRecord | null;
+    return (await store(client).findUnique({ where: { providerKey } })) as CustomProviderRecord | null;
   } catch {
     return null;
   }
 }
 
-export async function getCustomProviderRecordById(id: string): Promise<CustomProviderRecord | null> {
-  const delegate = (db as unknown as { aiCustomProvider?: typeof db.aiCustomProvider }).aiCustomProvider;
-  if (!delegate) return null;
+export async function getCustomProviderRecordById(id: string, client?: Prisma.TransactionClient): Promise<CustomProviderRecord | null> {
   try {
-    return (await delegate.findUnique({ where: { id } })) as CustomProviderRecord | null;
+    return (await store(client).findUnique({ where: { id } })) as CustomProviderRecord | null;
   } catch {
     return null;
   }
 }
 
-export async function getCustomProviderRecordByProviderId(providerId: string): Promise<CustomProviderRecord | null> {
+export async function getCustomProviderRecordByProviderId(providerId: string, client?: Prisma.TransactionClient): Promise<CustomProviderRecord | null> {
   const key = customProviderKeyFromId(providerId);
-  return key ? getCustomProviderRecordByKey(key) : null;
+  return key ? getCustomProviderRecordByKey(key, client) : null;
 }
 
-export async function createCustomProviderRecord(input: CustomProviderInput): Promise<CustomProviderRecord> {
+export async function createCustomProviderRecord(input: CustomProviderInput, client?: Prisma.TransactionClient): Promise<CustomProviderRecord> {
   const providerKey = validateProviderKey(input.providerKey);
   const displayName = validateDisplayName(input.displayName);
   const apiType = normalizeApiType(input.apiType);
-  const gatewayProviderPath = validateOptionalPathOrUrl(input.gatewayProviderPath, "gatewayProviderPath", false) ?? "";
-  const discoveryEndpoint = validateOptionalPathOrUrl(input.discoveryEndpoint, "discoveryEndpoint");
-  const pricingEndpoint = validateOptionalPathOrUrl(input.pricingEndpoint, "pricingEndpoint");
-  const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
-  if (apiKey.length > 500) throw new Error("apiKey must be at most 500 characters");
-  if (await getCustomProviderRecordByKey(providerKey)) throw new Error(`Custom provider "${providerKey}" already exists`);
-  return (await store().create({
+  const discoveryEndpoint = await validateOptionalPathOrUrl(input.discoveryEndpoint, "discoveryEndpoint");
+  const pricingEndpoint = await validateOptionalPathOrUrl(input.pricingEndpoint, "pricingEndpoint");
+  if (await getCustomProviderRecordByKey(providerKey, client)) throw new Error(`Custom provider "${providerKey}" already exists`);
+  return (await store(client).create({
     data: {
       providerKey,
       displayName,
+      gatewayProviderPath: "",
       apiType,
-      gatewayProviderPath,
       discoveryEndpoint,
       pricingEndpoint,
-      encryptedApiKey: apiKey ? encryptProviderSecret(apiKey) : null,
       isEnabled: input.isEnabled !== false,
     },
   })) as CustomProviderRecord;
 }
 
-export async function updateCustomProviderRecord(id: string, input: CustomProviderInput): Promise<CustomProviderRecord> {
-  const existing = await getCustomProviderRecordById(id);
+export async function updateCustomProviderRecord(id: string, input: CustomProviderInput, client?: Prisma.TransactionClient): Promise<CustomProviderRecord> {
+  const existing = await getCustomProviderRecordById(id, client);
   if (!existing) throw new Error("Custom provider not found");
   const data: Record<string, unknown> = {};
   if (input.displayName !== undefined) data.displayName = validateDisplayName(input.displayName);
   if (input.apiType !== undefined) data.apiType = normalizeApiType(input.apiType);
-  if (input.gatewayProviderPath !== undefined) data.gatewayProviderPath = validateOptionalPathOrUrl(input.gatewayProviderPath, "gatewayProviderPath", false) ?? "";
-  if (input.discoveryEndpoint !== undefined) data.discoveryEndpoint = validateOptionalPathOrUrl(input.discoveryEndpoint, "discoveryEndpoint");
-  if (input.pricingEndpoint !== undefined) data.pricingEndpoint = validateOptionalPathOrUrl(input.pricingEndpoint, "pricingEndpoint");
+  if (input.discoveryEndpoint !== undefined) data.discoveryEndpoint = await validateOptionalPathOrUrl(input.discoveryEndpoint, "discoveryEndpoint");
+  if (input.pricingEndpoint !== undefined) data.pricingEndpoint = await validateOptionalPathOrUrl(input.pricingEndpoint, "pricingEndpoint");
   if (input.isEnabled !== undefined) data.isEnabled = input.isEnabled === true;
-  if (input.removeApiKey === true) data.encryptedApiKey = null;
-  if (typeof input.apiKey === "string") {
-    const apiKey = input.apiKey.trim();
-    if (apiKey.length > 500) throw new Error("apiKey must be at most 500 characters");
-    data.encryptedApiKey = apiKey ? encryptProviderSecret(apiKey) : null;
-  }
-  return (await store().update({ where: { id }, data })) as CustomProviderRecord;
+  return (await store(client).update({ where: { id }, data })) as CustomProviderRecord;
 }
 
-export async function deleteCustomProviderRecord(id: string): Promise<CustomProviderRecord | null> {
-  const existing = await getCustomProviderRecordById(id);
+export async function deleteCustomProviderRecord(id: string, client?: Prisma.TransactionClient): Promise<CustomProviderRecord | null> {
+  const existing = await getCustomProviderRecordById(id, client);
   if (!existing) return null;
-  await store().delete({ where: { id } });
+  await store(client).delete({ where: { id } });
   return existing;
 }
 
@@ -207,23 +189,15 @@ export function customProviderPreset(record: CustomProviderRecord): AiProviderPr
     providerKey: record.providerKey,
     displayName: record.displayName,
     apiType: record.apiType,
-    gatewayProviderPath: record.gatewayProviderPath,
     discoveryEndpoint: record.discoveryEndpoint,
   });
 }
 
-export function customProviderRuntimeKey(record: CustomProviderRecord): string {
-  try {
-    return decryptProviderSecret(record.encryptedApiKey);
-  } catch {
-    throw new Error("Stored custom provider API key could not be decrypted; replace the key in Admin → AI providers");
-  }
-}
-
-export function sanitizeCustomProvider(record: CustomProviderRecord): CustomProviderSanitized {
+export function sanitizeCustomProvider(record: CustomProviderRecord, encryptedKey: string | null): CustomProviderSanitized {
+  const stored = encryptedKey ?? null;
   let plain = "";
   try {
-    plain = decryptProviderSecret(record.encryptedApiKey);
+    plain = decryptProviderSecret(stored);
   } catch {
     plain = "";
   }
@@ -233,11 +207,10 @@ export function sanitizeCustomProvider(record: CustomProviderRecord): CustomProv
     providerKey: record.providerKey,
     displayName: record.displayName,
     apiType: normalizeApiType(record.apiType),
-    gatewayProviderPath: record.gatewayProviderPath,
     discoveryEndpoint: record.discoveryEndpoint,
     pricingEndpoint: record.pricingEndpoint,
     isEnabled: record.isEnabled,
-    hasApiKey: Boolean(record.encryptedApiKey),
+    hasApiKey: Boolean(stored),
     apiKeyMasked: maskProviderSecret(plain),
     syncStatus: record.syncStatus,
     lastSyncAt: record.lastSyncAt?.toISOString() ?? null,

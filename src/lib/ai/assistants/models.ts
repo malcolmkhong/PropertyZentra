@@ -8,6 +8,7 @@
  * uses each model's admin-set or derived tier.
  */
 import { loadProviderConfigFile, resolveProviderRuntime } from "@/lib/ai/provider-config";
+import { getProviderCatalogState } from "@/lib/ai/model-catalog";
 import {
   customProviderId,
   getAiProvider,
@@ -32,20 +33,28 @@ import { AUTO_MODEL, type AdminModelChoice, type AssistantModelOption, type Assi
 /** A refused model choice (HTTP 400). */
 export class ModelChoiceError extends ServiceError {}
 
-type ProviderModelList = { providerId: string; providerLabel: string; connected: boolean; models: AiModelInfo[]; usdById: Record<string, UsdTokenPricing> };
+type ProviderModelList = {
+  providerId: string;
+  providerLabel: string;
+  connected: boolean;
+  models: AiModelInfo[];
+  usdById: Record<string, UsdTokenPricing>;
+  tierById: Record<string, ModelTier>;
+  rolesById: Record<string, string[]>;
+};
 
 function splitRef(ref: ModelRef): { providerId: string; model: string } {
   const separator = ref.indexOf(":");
   return { providerId: ref.slice(0, separator), model: ref.slice(separator + 1) };
 }
 
-/** Text models of every connected provider (static with a saved key, or enabled custom providers). */
+/** Text models of every connected provider (static with a saved key, or enabled custom providers), read from the canonical catalog. */
 async function providerModelLists(): Promise<ProviderModelList[]> {
   const [{ file }, customRecords] = await Promise.all([loadProviderConfigFile(), listCustomProviderRecords()]);
   const customById = new Map(customRecords.map((record) => [customProviderId(record.providerKey), record]));
   const lists: ProviderModelList[] = [];
   const seen = new Set<string>();
-  const push = (
+  const push = async (
     providerId: string,
     entry: { apiKey?: string; modelsCache: { syncedAt: string | null; source: "api" | "static" | null; models: AiModelInfo[] }; connection: { status: string } },
     custom?: (typeof customRecords)[number],
@@ -58,22 +67,32 @@ async function providerModelLists(): Promise<ProviderModelList[]> {
       return;
     }
     seen.add(providerId);
-    const synced = entry.modelsCache.models.filter(isTextModel);
+    const catalog = await getProviderCatalogState(providerId, preset);
+    const fallbackSynced = entry.modelsCache.models.filter(isTextModel);
+    const models = catalog.hasRows
+      ? catalog.models.filter(isTextModel)
+      : (fallbackSynced.length > 0 ? fallbackSynced : preset.knownModels.filter(isTextModel));
     lists.push({
       providerId,
       providerLabel: preset.vendor,
       connected: entry.connection.status === "connected",
-      models: synced.length > 0 ? synced : preset.knownModels.filter(isTextModel),
-      usdById: pricingFromCache({ ...entry.modelsCache, providerId }),
+      models,
+      usdById: pricingFromCache({ syncedAt: entry.modelsCache.syncedAt, source: entry.modelsCache.source, providerId, models }),
+      tierById: catalog.tierById,
+      rolesById: catalog.rolesById,
     });
   };
   for (const [providerId, entry] of Object.entries(file.providers)) {
-    push(providerId, entry, isCustomProviderId(providerId) ? customById.get(providerId) : undefined);
+    await push(providerId, entry, isCustomProviderId(providerId) ? customById.get(providerId) : undefined);
   }
   for (const record of customRecords) {
     const providerId = customProviderId(record.providerKey);
     if (seen.has(providerId) || !record.isEnabled) continue;
-    push(providerId, { modelsCache: { syncedAt: null, source: null, models: [] }, connection: { status: "not_connected" } }, record);
+    await push(
+      providerId,
+      { modelsCache: { syncedAt: null, source: null, models: [] }, connection: { status: "not_connected" } },
+      record,
+    );
   }
   return lists;
 }
@@ -82,27 +101,58 @@ function usdOf(list: ProviderModelList | undefined, model: string): UsdTokenPric
   return usdPricingFor(model, list?.usdById ?? null)?.pricing ?? null;
 }
 
+function roleAllows(list: ProviderModelList, modelId: string, role: string | undefined): boolean {
+  if (!role) return true;
+  const roles = list.rolesById[modelId];
+  if (!roles || roles.length === 0) return true;
+  return roles.includes(role.toUpperCase());
+}
+
+function tiersForModels(
+  models: AssistantProfile["models"],
+  lists: ProviderModelList[],
+): Map<ModelRef, ModelTier> {
+  return new Map(
+    models.map((model) => {
+      const { providerId, model: id } = splitRef(model.ref);
+      const list = lists.find((item) => item.providerId === providerId);
+      return [model.ref, model.tier ?? list?.tierById[id] ?? modelTier(id, usdOf(list, id))];
+    }),
+  );
+}
+
 /** The platform model of Settings → AI provider ("provider:model"), or null before one is chosen. */
 export async function platformModelRef(): Promise<ModelRef | null> {
   const { preset, providerSelected, selectedModel } = await resolveProviderRuntime();
   return providerSelected && selectedModel ? toModelRef(preset.id, selectedModel) : null;
 }
 
-/** Every model an admin can allow, with its tier, USD price and platform credit price. */
-export async function listModelChoices(): Promise<AdminModelChoice[]> {
+/** Every model an admin or role can allow, with its tier, USD price and platform credit price. */
+export async function listModelChoices(role?: string): Promise<AdminModelChoice[]> {
   const lists = await providerModelLists();
-  const entries = lists.flatMap((list) => list.models.map((info) => ({ list, info, ref: toModelRef(list.providerId, info.id), usd: usdOf(list, info.id) })));
-  const prices = await platformCreditPrices(entries.map(({ ref, usd }) => ({ ref, usd })));
-  return entries.map(({ list, info, ref, usd }) => {
+  const entries = lists.flatMap((list) =>
+    list.models
+      .filter((info) => roleAllows(list, info.id, role))
+      .map((info) => ({
+        list,
+        info,
+        ref: toModelRef(list.providerId, info.id),
+        usd: usdOf(list, info.id),
+        catalogTier: list.tierById[info.id] ?? null,
+      })),
+  );
+  const prices = await platformCreditPrices(entries.map(({ ref, usd, catalogTier }) => ({ ref, usd, tier: catalogTier ?? undefined })));
+  return entries.map(({ list, info, ref, usd, catalogTier }) => {
     const price = prices.get(ref);
+    const derived = modelTierInfo(info.id, usd);
     return {
       ref,
       providerId: list.providerId,
       providerLabel: list.providerLabel,
       model: info.id,
       connected: list.connected,
-      tier: price?.tier ?? modelTier(info.id, usd),
-      tierSource: modelTierInfo(info.id, usd).source,
+      tier: price?.tier ?? catalogTier ?? modelTier(info.id, usd),
+      tierSource: catalogTier ? "catalog" : derived.source,
       platformPriceSenPer1k: price?.senPer1k ?? 0,
       platformPriceSource: price?.source ?? "fast",
       platformPriceByTier: price?.byTier ?? { fast: 0, strong: 0 },
@@ -111,15 +161,9 @@ export async function listModelChoices(): Promise<AdminModelChoice[]> {
   });
 }
 
-/** Auto role of each allowed model: the admin's setting, else derived from the model id and USD price. */
+/** Auto role of each allowed model: the assistant's setting, else the catalog default role, else derived from the model id and USD price. */
 export async function assistantModelTiers(profile: Pick<AssistantProfile, "models">): Promise<Map<ModelRef, ModelTier>> {
-  const lists = await providerModelLists();
-  return new Map(
-    profile.models.map((model) => {
-      const { providerId, model: id } = splitRef(model.ref);
-      return [model.ref, model.tier ?? modelTier(id, usdOf(lists.find((list) => list.providerId === providerId), id))];
-    }),
-  );
+  return tiersForModels(profile.models, await providerModelLists());
 }
 
 export type ModelRequest = {
@@ -159,9 +203,18 @@ export function selectModel(profile: Pick<AssistantProfile, "models" | "defaultM
   return { requested: choice, model: choice, auto: false, tier: tierOf(choice), reasons: [], ...(fallback ? { fallback } : {}) };
 }
 
-/** The model a reply runs on (see selectModel), with the tiers looked up. */
-export async function resolveModel(profile: AssistantProfile, request: ModelRequest): Promise<ModelSelection> {
-  return selectModel(profile, await assistantModelTiers(profile), request);
+/** The model a reply runs on (see selectModel), with the tiers and role assignments looked up. */
+export async function resolveModel(profile: AssistantProfile, request: ModelRequest, role?: string): Promise<ModelSelection> {
+  const lists = await providerModelLists();
+  const models = role
+    ? profile.models.filter((model) => {
+        const { providerId, model: id } = splitRef(model.ref);
+        const list = lists.find((item) => item.providerId === providerId);
+        return !list || roleAllows(list, id, role);
+      })
+    : profile.models;
+  if (models.length === 0) throw new ModelChoiceError("No AI model is assigned to your role for this assistant.", 403);
+  return selectModel({ ...profile, models }, tiersForModels(models, lists), request);
 }
 
 /** The user's remembered choice on this assistant: the model of their latest chat (DESIGN D5). */
@@ -175,10 +228,18 @@ export async function preferredModelOf(userId: string, assistant: AssistantProfi
 }
 
 /** The selector's options: each allowed model with its effective price and ≈ credits and tokens per question. */
-export async function assistantModelOptions(profile: AssistantProfile): Promise<AssistantModelOption[]> {
-  const tiers = await assistantModelTiers(profile);
+export async function assistantModelOptions(profile: AssistantProfile, role?: string): Promise<AssistantModelOption[]> {
+  const lists = await providerModelLists();
+  const models = role
+    ? profile.models.filter((model) => {
+        const { providerId, model: id } = splitRef(model.ref);
+        const list = lists.find((item) => item.providerId === providerId);
+        return list ? roleAllows(list, id, role) : true;
+      })
+    : profile.models;
+  const tiers = tiersForModels(models, lists);
   return Promise.all(
-    profile.models.map(async (model) => {
+    models.map(async (model) => {
       const [price, tokens] = await Promise.all([assistantPrice(profile, model.ref), typicalReplyTokens(profile.key, model.ref)]);
       return {
         ref: model.ref,

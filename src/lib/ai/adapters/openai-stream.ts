@@ -5,7 +5,9 @@
  * builds the same result as for a non-streamed call.
  */
 import { errorMessage } from "@/lib/core/api-client";
-import { REQUEST_TIMEOUT_MS, readApiError, rejectsParam } from "./shared";
+import { redactAiError } from "@/lib/ai/errors";
+import { safeFetch } from "@/lib/ai/url-safety";
+import { REQUEST_TIMEOUT_MS, captureUpstreamMeta, readApiError, rejectsParam, type UpstreamCallMeta } from "./shared";
 
 /** `prompt_tokens_details.cached_tokens`: the part of the prompt read from the provider's prompt cache (OpenAI, MiniMax: automatic prefix caching). */
 export type ChatCompletionUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } | null };
@@ -131,6 +133,7 @@ type StreamRequest = {
   vendor: string;
   stop?: AbortSignal;
   onReasoningDelta: (text: string) => void;
+  metaOut?: UpstreamCallMeta;
 };
 
 /**
@@ -146,12 +149,15 @@ export async function streamChatCompletion(request: StreamRequest): Promise<Stre
   const abort = () => controller.abort();
   if (stop?.aborted) controller.abort();
   stop?.addEventListener("abort", abort, { once: true });
-  const failure = (e: unknown, what: string) => (stop?.aborted ? new Error("Stopped by the user") : new Error(`${what} — ${errorMessage(e, "network error")}`));
+  const failure = (e: unknown, what: string) => (stop?.aborted ? new Error("Stopped by the user") : new Error(`${what} — ${redactAiError(errorMessage(e, "network error"))}`));
   const send = async (payload: Record<string, unknown>) => {
+    const startedAt = Date.now();
     try {
-      return await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal });
+      const res = await safeFetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal });
+      captureUpstreamMeta(request.metaOut, res, startedAt);
+      return res;
     } catch (e) {
-      throw failure(e, `Could not reach ${url}`);
+      throw failure(e, `Could not reach ${vendor}`);
     }
   };
   try {
@@ -167,7 +173,7 @@ export async function streamChatCompletion(request: StreamRequest): Promise<Stre
     }
     if (!res.ok) {
       if (rejectsParam(res.status, message, "stream")) return null;
-      throw new Error(`${vendor} request failed (HTTP ${res.status}): ${message}`);
+      throw new Error(`${vendor} request failed (HTTP ${res.status}): ${redactAiError(message)}`);
     }
     if (!res.body || (res.headers.get("content-type") ?? "").includes("application/json")) return { json: await res.json().catch(() => null) };
 

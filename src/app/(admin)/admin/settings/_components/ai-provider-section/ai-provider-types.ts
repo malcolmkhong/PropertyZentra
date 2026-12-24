@@ -25,7 +25,6 @@ export type CustomProviderState = {
   providerKey: string;
   displayName: string;
   apiType: "openai_compatible" | "anthropic_compatible";
-  gatewayProviderPath: string;
   discoveryEndpoint: string | null;
   pricingEndpoint: string | null;
   isEnabled: boolean;
@@ -81,12 +80,17 @@ export type UsagePayload = {
     durationMs: number | null; errorMessage: string | null; createdAt: string;
     /** credits charged to the user for this completion (chat replies only; null when not charged) */
     creditsSen?: number | null;
+    gatewayId?: string | null;
+    egressMode?: string | null;
+    routeCategory?: string | null;
+    upstreamRequestId?: string | null;
+    errorCategory?: string | null;
   }[];
 };
 
 export type TestResult =
   | { ok: true; providerLabel: string; model: string; text: string; latencyMs: number; promptTokens: number; completionTokens: number; tokensEstimated: boolean; costUsd: number | null; pricingKnown: boolean }
-  | { ok: false; providerLabel: string; error: string };
+  | { ok: false; providerLabel: string; error: string; errorCategory?: string };
 
 export function modelHint(model: AiModelInfo): string | undefined {
   if (typeof model.promptPrice === "number" && typeof model.completionPrice === "number") {

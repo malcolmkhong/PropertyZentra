@@ -69,7 +69,7 @@ export function ModelCatalogueManager() {
     }
   }
 
-  async function save(model: ModelRow, patch: Partial<Pick<ModelRow, "isEnabled" | "isDefaultFast" | "isDefaultStrong" | "assignedRoles">>) {
+  async function save(model: ModelRow, patch: Partial<Pick<ModelRow, "isEnabled" | "isAvailable" | "isDefaultFast" | "isDefaultStrong" | "assignedRoles">>) {
     setSavingId(model.id);
     try {
       await apiJson("/api/admin/ai/models", { method: "PATCH", body: JSON.stringify({ id: model.id, ...patch }) });
@@ -86,11 +86,11 @@ export function ModelCatalogueManager() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">AI Model Management</h1>
-          <p className="text-sm text-muted-foreground">Cloudflare discovery, pricing metadata, defaults and role assignment.</p>
+          <h2 className="text-lg font-semibold">AI Model Management</h2>
+          <p className="text-sm text-muted-foreground">Canonical runtime model catalogue: provider sync, pricing metadata, enablement, availability, defaults and role assignment.</p>
         </div>
         <Button onClick={() => void sync()} disabled={syncing}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync models"}
+          <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync Cloudflare models"}
         </Button>
       </div>
 
@@ -111,7 +111,7 @@ export function ModelCatalogueManager() {
             <tr>
               <th className="p-3">Model</th><th className="p-3">Provider</th><th className="p-3">Context</th>
               <th className="p-3">Input/M</th><th className="p-3">Output/M</th><th className="p-3">Source</th>
-              <th className="p-3">Roles</th><th className="p-3">Enabled</th>
+              <th className="p-3">Roles</th><th className="p-3">Enabled</th><th className="p-3">Available</th>
               <th className="p-3">Fast</th><th className="p-3">Strong</th>
             </tr>
           </thead>
@@ -150,6 +150,14 @@ export function ModelCatalogueManager() {
                 </td>
                 <td className="p-3">
                   <Switch
+                    checked={model.isAvailable}
+                    disabled={savingId === model.id}
+                    onCheckedChange={(checked) => void save(model, { isAvailable: checked })}
+                    aria-label={`Available ${model.displayName}`}
+                  />
+                </td>
+                <td className="p-3">
+                  <Switch
                     checked={model.isDefaultFast}
                     disabled={savingId === model.id}
                     onCheckedChange={(checked) => void save(model, { isDefaultFast: checked })}
@@ -166,7 +174,7 @@ export function ModelCatalogueManager() {
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No models synced yet.</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={11} className="p-6 text-center text-muted-foreground">No models synced yet.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -23,6 +23,7 @@ import {
   type ModelTier,
 } from "@/lib/ai/providers";
 import { resolveProviderRuntime } from "@/lib/ai/provider-config";
+import { getCatalogModelRuntime } from "@/lib/ai/model-catalog";
 import { formatSen, malaysiaDayRange, malaysiaIsoDate } from "@/lib/core/format";
 import { ServiceError } from "@/lib/services/service-utils";
 
@@ -64,8 +65,13 @@ export async function creditPriceFor(ref: ModelRef, tier?: ModelTier): Promise<C
   const separator = ref.indexOf(":");
   const providerId = ref.slice(0, separator);
   const modelId = ref.slice(separator + 1);
-  const [settings, { modelsCache }] = await Promise.all([readCreditPriceSettings(), resolveProviderRuntime(providerId)]);
-  return resolveCreditPrice({ ref, ...settings, usd: usdPricingFor(modelId, pricingFromCache(modelsCache))?.pricing ?? null, tier });
+  const [settings, { modelsCache }, catalog] = await Promise.all([
+    readCreditPriceSettings(),
+    resolveProviderRuntime(providerId),
+    getCatalogModelRuntime(providerId, modelId),
+  ]);
+  const usd = catalog?.usd ?? usdPricingFor(modelId, pricingFromCache(modelsCache))?.pricing ?? null;
+  return resolveCreditPrice({ ref, ...settings, usd, tier: tier ?? catalog?.tier ?? undefined });
 }
 
 export type ChatCharge = { chargedSen: number; balanceAfter: number; unchargedSen: number };

@@ -20,6 +20,7 @@ import {
 } from "@/features/memory";
 import type { MemoryCandidate, MemoryScope } from "@/features/memory";
 import { createCustomProvider, deleteCustomProvider, updateCustomProvider } from "@/lib/services/custom-providers";
+import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-selection";
 
 const MARK = `memory-m2-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const scope: MemoryScope = {
@@ -257,21 +258,17 @@ describe("memory consolidation M2", () => {
     const providerKey = `mem${suffix}`;
     const providerId = `custom_${providerKey}`;
     const secret = "sk-test-memory-extract-123";
-    const before = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
+    const before = await getSelectedProviderId();
     let providerRecordId = "";
     try {
       process.env.AI_RUNTIME_MODE = "dev-direct";
       const created = await createCustomProvider(
-        { providerKey, displayName: `Memory Extract ${suffix}`, apiType: "openai_compatible", baseUrl: "https://mock-provider.local/v1", apiKey: secret },
+        { providerKey, displayName: `Memory Extract ${suffix}`, apiType: "openai_compatible", baseUrl: "https://mock-provider.test/v1", apiKey: secret },
         ACTOR,
       );
       providerRecordId = created.id;
-      await updateCustomProvider(providerRecordId, { selectedModel: "memory-model", gatewayProviderPath: "" }, ACTOR);
-      await db.setting.upsert({
-        where: { key: "aiProvider" },
-        update: { value: providerId },
-        create: { key: "aiProvider", value: providerId, group: "ai", label: "AI provider" },
-      });
+      await updateCustomProvider(providerRecordId, { selectedModel: "memory-model" }, ACTOR);
+      await setSelectedProviderId(providerId);
       await db.aiDataConsent.upsert({
         where: { userId_consentType: { userId: MARK, consentType: "AI_PRODUCT_ANALYSIS" } },
         update: { status: "ACTIVE" },
@@ -302,7 +299,7 @@ describe("memory consolidation M2", () => {
         userId: MARK,
       });
       expect(result.mode).toBe("provider");
-      expect(calls[0]).toBe("https://mock-provider.local/v1/chat/completions");
+      expect(calls[0]).toBe("https://mock-provider.test/v1/chat/completions");
       expect(result.candidates[0].key).toBe("home_search.area");
       const usage = await db.aiUsageLog.findFirst({ where: { providerId, operation: "memory:extract" }, orderBy: { createdAt: "desc" } });
       expect(usage?.status).toBe("SUCCESS");
@@ -310,15 +307,7 @@ describe("memory consolidation M2", () => {
       globalThis.fetch = originalFetch;
       if (providerRecordId) await deleteCustomProvider(providerRecordId, ACTOR).catch(() => undefined);
       await db.aiUsageLog.deleteMany({ where: { providerId } }).catch(() => undefined);
-      if (before) {
-        await db.setting.upsert({
-          where: { key: "aiProvider" },
-          update: { value: before.value },
-          create: { key: "aiProvider", value: before.value, group: "ai", label: "AI provider" },
-        });
-      } else {
-        await db.setting.deleteMany({ where: { key: "aiProvider" } }).catch(() => undefined);
-      }
+      await setSelectedProviderId(before);
     }
   });
 });

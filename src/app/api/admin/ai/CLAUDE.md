@@ -7,8 +7,10 @@ Admin-only AI configuration API surface. Every route calls `requireAdminFresh()`
 - `custom-providers/[id]/route.ts`: read, update and delete one custom provider; key replacement/removal stays encrypted.
 - `provider-config/route.ts`: per-provider config GET/PUT for static and custom providers; custom key/base URL/model writes go through the custom provider service.
 - `provider-config/remove-key/route.ts`: removes a static or custom provider credential and resets connection state.
-- `models/route.ts`: GET/PATCH Cloudflare model catalogue; POST with `{ providerId }` refreshes that provider's models, POST without body syncs the Cloudflare catalogue.
-- `test/route.ts`: runs `testAiConnection(providerId)` for the selected or supplied provider.
-- `usage/route.ts`: AI usage ledger summary and recent rows.
+- `gateway-routes/route.ts`: GET/PUT/DELETE gateway-specific provider route mappings (`AiGatewayRoute`) through `services/ai-gateway-routes.ts`.
+- `models/route.ts`: GET canonical catalog rows; PATCH controls runtime enablement/availability/defaults/roles; POST with `{ providerId }` refreshes that provider's models into the catalog, POST without body syncs Cloudflare catalogue rows.
+- `test/route.ts`: runs `testAiConnection(providerId)` for the selected or supplied provider; returns `errorCategory` on failure.
+- `diagnostics/route.ts`: GET single AI configuration diagnostic — gateway, provider, credential, URL and selected-model readiness with safe issue codes.
+- `usage/route.ts`: AI usage ledger summary and recent rows including egress route, upstream request id and redacted error category.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

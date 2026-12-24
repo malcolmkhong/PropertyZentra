@@ -1268,6 +1268,50 @@ model AiCustomProvider {
   updatedAt           DateTime  @updatedAt
 }
 
+/// Gateway-specific provider route mapping. Keeps gateway routing out of provider records.
+model AiGatewayRoute {
+  id           String   @id @default(cuid())
+  gatewayId    String
+  providerId   String
+  providerPath String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([gatewayId, providerId])
+  @@index([gatewayId])
+}
+
+/// Normalized provider configuration; replaces the legacy aiProviderConfig JSON Setting blob.
+model AiProviderConfig {
+  providerId           String    @id
+  baseUrl              String    @default("")
+  selectedModel        String    @default("")
+  modelsCacheJson      String    @default("{\"syncedAt\":null,\"source\":null,\"models\":[]}")
+  connectionStatus     String    @default("not_connected")
+  connectionCheckedAt  DateTime?
+  connectionMessage    String?
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+/// Single selected platform AI provider; replaces the legacy aiProvider Setting row.
+model AiProviderSelection {
+  id         String   @id @default("default")
+  providerId String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Single encrypted credential store for static and custom providers.
+model AiProviderCredential {
+  providerId   String   @id
+  encryptedKey String
+  keyVersion   Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model AnalyticsFact {
   id         String   @id @default(cuid())
   factKey    String

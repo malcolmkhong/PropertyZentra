@@ -74,7 +74,13 @@ export function UsageLedger({
                   {(usage?.recent ?? []).map((call) => (
                     <tr key={call.id} className="border-t align-top">
                       <td className="whitespace-nowrap px-2.5 py-1.5 text-muted-foreground">{formatDateTime(call.createdAt)}</td>
-                      <td className="px-2.5 py-1.5 font-mono text-[11px]">{call.providerLabel}<span className="block text-muted-foreground">{call.model}</span></td>
+                      <td className="px-2.5 py-1.5 font-mono text-[11px]">
+                        {call.providerLabel}
+                        <span className="block text-muted-foreground">{call.model}</span>
+                        <span className="block text-[10px] text-muted-foreground" title={call.upstreamRequestId ? `upstream request ${call.upstreamRequestId}` : undefined}>
+                          {call.egressMode === "gateway" ? `gateway${call.gatewayId ? `:${call.gatewayId}` : ""}` : call.routeCategory ?? "direct"}
+                        </span>
+                      </td>
                       <td className="px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">{call.operation}</td>
                       <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
                         {(call.totalTokens ?? 0).toLocaleString()}{call.tokensEstimated ? "~" : ""}
@@ -83,6 +89,7 @@ export function UsageLedger({
                       <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">{typeof call.creditsSen === "number" ? `${call.creditsSen} sen` : "—"}</td>
                       <td className="px-2.5 py-1.5 text-right">
                         <Badge variant={call.status === "SUCCESS" ? "secondary" : call.status === "CANCELLED" ? "outline" : "destructive"} className="text-[10px]">{call.status === "CANCELLED" ? "Stopped" : call.status}</Badge>
+                        {call.errorCategory && call.status !== "CANCELLED" && <span className="block text-[10px] text-muted-foreground">{call.errorCategory}</span>}
                         {call.errorMessage && call.status !== "CANCELLED" && <span className="block max-w-40 truncate text-[10px] text-destructive" title={call.errorMessage}>{call.errorMessage}</span>}
                       </td>
                     </tr>

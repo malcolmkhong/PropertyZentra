@@ -1,31 +1,39 @@
 /**
- * [INPUT]: depends on Prisma Setting rows, provider presets, custom provider records and provider secret box
+ * [INPUT]: depends on Prisma AiProviderConfig/AiProviderCredential rows, provider selection store, provider presets, custom provider records, provider credential store and config lock
  * [OUTPUT]: exports per-provider config store load/persist/patch/sanitize, runtime resolution, connection recording and entry removal
  * [POS]: server-only configuration store for static and custom providers; admin routes, AI tools, runtime and assistant model lists read and write through it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Each provider keeps its OWN api key, base URL, selected model, model cache and
- * connection status — switching providers never mixes credentials or model lists.
- * The store is one Setting row (`aiProviderConfig`); raw API keys are encrypted
- * before write and never returned to the client.
+ * Each provider keeps its own base URL, selected model, model cache, connection
+ * status and encrypted credential. The normalized tables are canonical; the
+ * old Setting JSON blob is read only as a pre-migration fallback.
  */
 import { db } from "@/lib/core/db";
+import type { Prisma } from "@prisma/client";
+import { isPublicHttpsUrl } from "@/lib/ai/url-safety";
+import { getSelectedProviderId } from "@/lib/ai/platform-selection";
+import { ensureSelectedCatalogModel, getProviderCatalogState } from "@/lib/ai/model-catalog";
+import { withProviderConfigLock } from "@/lib/ai/provider-config-lock";
 import {
-  cacheForProvider,
   customProviderKeyFromId,
   customProviderPresetFrom,
   isAiProviderId,
   isCustomProviderId,
   isTextModel,
-  parseAiModelsCache,
   resolveAiBaseUrl,
   resolveAiProvider,
   type AiModelInfo,
   type AiModelsCache,
   type AiProviderPreset,
 } from "@/lib/ai/providers";
-import { customProviderPreset, customProviderRuntimeKey, getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
-import { decryptProviderSecret, encryptProviderSecret, isEncryptedProviderSecret } from "@/lib/ai/providers/secret-box";
+import { customProviderPreset, getCustomProviderRecordByProviderId } from "@/lib/ai/providers/custom";
+import {
+  decryptProviderCredential,
+  getProviderCredentialsMap,
+  setProviderCredential,
+  type ProviderCredential,
+} from "@/lib/ai/provider-credentials";
+import { decryptProviderSecret } from "@/lib/ai/providers/secret-box";
 
 export type ProviderConnectionStatus = "not_connected" | "connected" | "invalid_key" | "error";
 
@@ -35,6 +43,8 @@ export type ProviderEntry = {
   selectedModel: string;
   modelsCache: { syncedAt: string | null; source: "api" | "static" | null; models: AiModelInfo[] };
   connection: { status: ProviderConnectionStatus; checkedAt: string | null; message: string | null };
+  /** Derived at load time; never persisted. Set when stored ciphertext cannot be read. */
+  credentialError?: string | null;
 };
 
 export type ProviderConfigFile = { version: 1; providers: Record<string, ProviderEntry> };
@@ -52,6 +62,69 @@ function emptyEntry(): ProviderEntry {
   };
 }
 
+function normalizeModelsCache(value: unknown): ProviderEntry["modelsCache"] {
+  if (!value || typeof value !== "object") return { syncedAt: null, source: null, models: [] };
+  const raw = value as { syncedAt?: unknown; source?: unknown; models?: unknown };
+  return {
+    syncedAt: typeof raw.syncedAt === "string" ? raw.syncedAt : null,
+    source: raw.source === "api" || raw.source === "static" ? raw.source : null,
+    models: Array.isArray(raw.models)
+      ? raw.models
+          .filter((m): m is AiModelInfo => !!m && typeof (m as AiModelInfo).id === "string")
+          .slice(0, MAX_MODELS)
+      : [],
+  };
+}
+
+function parseModelsCacheJson(raw: string | null | undefined): ProviderEntry["modelsCache"] {
+  if (!raw) return normalizeModelsCache(null);
+  try {
+    return normalizeModelsCache(JSON.parse(raw));
+  } catch {
+    return normalizeModelsCache(null);
+  }
+}
+
+function normalizeConnectionStatus(value: unknown): ProviderConnectionStatus {
+  return value === "connected" || value === "invalid_key" || value === "error" ? value : "not_connected";
+}
+
+const CREDENTIAL_UNREADABLE =
+  "Stored credential cannot be decrypted — replace the API key in Settings → AI provider.";
+
+function entryFromRow(row: {
+  providerId: string;
+  baseUrl: string;
+  selectedModel: string;
+  modelsCacheJson: string;
+  connectionStatus: string;
+  connectionCheckedAt: Date | null;
+  connectionMessage: string | null;
+}, credential: ProviderCredential | undefined): ProviderEntry {
+  let apiKey = "";
+  let credentialProblem: string | null = null;
+  try {
+    if (credential && credential.keyVersion !== 1) throw new Error("Unsupported credential key version");
+    apiKey = decryptProviderCredential(credential);
+  } catch {
+    apiKey = "";
+    credentialProblem = CREDENTIAL_UNREADABLE;
+  }
+  const storedStatus = normalizeConnectionStatus(row.connectionStatus);
+  return {
+    apiKey,
+    baseUrl: row.baseUrl,
+    selectedModel: row.selectedModel,
+    modelsCache: parseModelsCacheJson(row.modelsCacheJson),
+    connection: {
+      status: credentialProblem ? "error" : storedStatus,
+      checkedAt: row.connectionCheckedAt?.toISOString() ?? null,
+      message: credentialProblem ?? row.connectionMessage,
+    },
+    credentialError: credentialProblem,
+  };
+}
+
 function normalizeEntry(v: unknown): ProviderEntry {
   const entry = emptyEntry();
   if (!v || typeof v !== "object") return entry;
@@ -61,157 +134,123 @@ function normalizeEntry(v: unknown): ProviderEntry {
       entry.apiKey = decryptProviderSecret(raw.apiKey);
     } catch {
       entry.apiKey = "";
+      entry.connection = { status: "error", checkedAt: null, message: CREDENTIAL_UNREADABLE };
+      entry.credentialError = CREDENTIAL_UNREADABLE;
     }
   }
   if (typeof raw.baseUrl === "string") entry.baseUrl = raw.baseUrl;
   if (typeof raw.selectedModel === "string") entry.selectedModel = raw.selectedModel;
-  if (raw.modelsCache && Array.isArray(raw.modelsCache.models)) {
-    entry.modelsCache = {
-      syncedAt: typeof raw.modelsCache.syncedAt === "string" ? raw.modelsCache.syncedAt : null,
-      source: raw.modelsCache.source === "api" || raw.modelsCache.source === "static" ? raw.modelsCache.source : null,
-      models: raw.modelsCache.models
-        .filter((m): m is AiModelInfo => !!m && typeof m.id === "string")
-        .slice(0, MAX_MODELS),
-    };
-  }
+  if (raw.modelsCache) entry.modelsCache = normalizeModelsCache(raw.modelsCache);
   if (raw.connection && typeof raw.connection === "object") {
     const connection = raw.connection as Partial<ProviderEntry["connection"]>;
-    const status: ProviderConnectionStatus =
-      connection.status === "connected" || connection.status === "invalid_key" || connection.status === "error" ? connection.status : "not_connected";
+    const fallback = entry.connection;
     entry.connection = {
-      status,
+      status: fallback.status === "error" ? "error" : normalizeConnectionStatus(connection.status),
       checkedAt: typeof connection.checkedAt === "string" ? connection.checkedAt : null,
-      message: typeof connection.message === "string" ? connection.message : null,
+      message: fallback.message ?? (typeof connection.message === "string" ? connection.message : null),
     };
   }
   return entry;
 }
 
-function normalizeFile(raw: string | null | undefined): ProviderConfigFile {
+function normalizeLegacyFile(raw: string | null | undefined): ProviderConfigFile {
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as { providers?: Record<string, unknown> };
       if (parsed && typeof parsed === "object" && parsed.providers && typeof parsed.providers === "object") {
         const providers: Record<string, ProviderEntry> = {};
-        // Slots of providers that no longer exist in the registry are dropped
         for (const [id, v] of Object.entries(parsed.providers)) {
           if (isAiProviderId(id)) providers[id] = normalizeEntry(v);
         }
         return { version: 1, providers };
       }
     } catch {
-      // fall through to a fresh file
+      // fall through to an empty store
     }
   }
   return { version: 1, providers: {} };
 }
 
-async function readLegacyRows(): Promise<Record<string, string>> {
-  const rows = await db.setting.findMany({
-    where: { key: { in: ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiModelsCache"] } },
-    select: { key: true, value: true },
-  });
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+function clientOf(client?: Prisma.TransactionClient) {
+  return client ?? db;
 }
 
-async function writeRawSetting(value: string): Promise<void> {
-  await db.setting.upsert({
-    where: { key: PROVIDER_CONFIG_KEY },
-    update: { value },
-    create: { key: PROVIDER_CONFIG_KEY, value, group: "ai", label: "AI provider configuration (server-managed)" },
-  });
-}
-
-/** Persisted form: provider API keys are encrypted before writing the Setting row. */
-function serializeFile(file: ProviderConfigFile): ProviderConfigFile {
-  const providers: Record<string, ProviderEntry> = {};
-  for (const [id, entry] of Object.entries(file.providers)) {
-    providers[id] = {
-      ...entry,
-      apiKey: entry.apiKey ? encryptProviderSecret(entry.apiKey) : "",
-    };
-  }
-  return { version: 1, providers };
-}
-
-function rawFileHasPlaintextKeys(raw: string | null | undefined): boolean {
-  if (!raw) return false;
-  try {
-    const parsed = JSON.parse(raw) as { providers?: Record<string, { apiKey?: unknown }> };
-    return Object.values(parsed?.providers ?? {}).some((entry) => {
-      const apiKey = entry?.apiKey;
-      return typeof apiKey === "string" && apiKey.trim() !== "" && !isEncryptedProviderSecret(apiKey);
-    });
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Load the config file, migrating legacy global AI settings into the entry of
- * the currently selected provider exactly once (only when that entry is
- * completely untouched — credentials are never copied into other providers).
- */
-export async function loadProviderConfigFile(): Promise<{ file: ProviderConfigFile; migrated: boolean }> {
-  const [row, legacy] = await Promise.all([
-    db.setting.findUnique({ where: { key: PROVIDER_CONFIG_KEY } }),
-    readLegacyRows(),
+/** Load all provider entries from normalized tables; legacy Setting JSON is read-only fallback before migration. */
+export async function loadProviderConfigFile(
+  client?: Prisma.TransactionClient,
+): Promise<{ file: ProviderConfigFile; migrated: boolean }> {
+  const c = clientOf(client);
+  const [rows, credentials] = await Promise.all([
+    c.aiProviderConfig.findMany(),
+    getProviderCredentialsMap(client),
   ]);
-  const file = normalizeFile(row?.value);
-  if (rawFileHasPlaintextKeys(row?.value)) {
-    try {
-      await persistProviderConfigFile(file);
-    } catch {
-      // Keep legacy plaintext readable until the encryption secret is configured; the next save retries.
+  if (rows.length > 0) {
+    const providers: Record<string, ProviderEntry> = {};
+    for (const row of rows) {
+      if (!isAiProviderId(row.providerId)) continue;
+      providers[row.providerId] = entryFromRow(row, credentials.get(row.providerId));
     }
+    return { file: { version: 1, providers }, migrated: false };
   }
-  // Only migrate legacy keys into a provider the admin actually selected —
-  // never into the dropdown's placeholder preset.
-  if (!isAiProviderId(legacy.aiProvider)) return { file, migrated: false };
-  const selected = legacy.aiProvider;
-  let migrated = false;
-
-  if (!file.providers[selected]) {
-    file.providers[selected] = emptyEntry();
-    const entry = file.providers[selected];
-    const legacyKey = (legacy.aiApiKey ?? "").trim();
-    const legacyBase = (legacy.aiBaseUrl ?? "").trim();
-    const legacyModel = (legacy.aiModel ?? "").trim();
-    const legacyCache = cacheForProvider(parseAiModelsCache(legacy.aiModelsCache), selected);
-    if (legacyKey || legacyBase || legacyModel || legacyCache.models.length > 0) {
-      entry.apiKey = legacyKey;
-      entry.baseUrl = legacyBase;
-      entry.selectedModel = legacyModel;
-      entry.modelsCache = { syncedAt: legacyCache.syncedAt, source: legacyCache.source, models: legacyCache.models };
-      entry.connection = {
-        status: "not_connected",
-        checkedAt: null,
-        message: "Imported from previous settings — fetch models to verify the connection.",
-      };
-      migrated = true;
-    }
-  }
-  if (migrated) await persistProviderConfigFile(file);
-  return { file, migrated };
+  const legacy = await c.setting.findUnique({ where: { key: PROVIDER_CONFIG_KEY } });
+  return { file: normalizeLegacyFile(legacy?.value), migrated: false };
 }
 
-/** Get (and lazily create) one provider's entry inside the file */
+/** Get (and lazily create) one provider's entry inside the in-memory file. */
 export function getEntry(file: ProviderConfigFile, providerId: string): { entry: ProviderEntry; existed: boolean } {
   const existed = Boolean(file.providers[providerId]);
   if (!existed) file.providers[providerId] = emptyEntry();
   return { entry: file.providers[providerId], existed };
 }
 
-export async function persistProviderConfigFile(file: ProviderConfigFile): Promise<void> {
-  await writeRawSetting(JSON.stringify(serializeFile(file)));
+/** Persist the full in-memory file to normalized provider config and credential tables. Call under provider-config lock. */
+export async function persistProviderConfigFile(
+  file: ProviderConfigFile,
+  client?: Prisma.TransactionClient,
+): Promise<void> {
+  const c = clientOf(client);
+  const ids = Object.keys(file.providers).filter(isAiProviderId);
+  for (const providerId of ids) {
+    const entry = file.providers[providerId];
+    const modelsCacheJson = JSON.stringify(entry.modelsCache);
+    const checkedAt = entry.connection.checkedAt ? new Date(entry.connection.checkedAt) : null;
+    const checkedAtValue = Number.isNaN(checkedAt?.getTime() ?? 0) ? null : checkedAt;
+    await c.aiProviderConfig.upsert({
+      where: { providerId },
+      update: {
+        baseUrl: entry.baseUrl,
+        selectedModel: entry.selectedModel,
+        modelsCacheJson,
+        connectionStatus: entry.connection.status,
+        connectionCheckedAt: checkedAtValue,
+        connectionMessage: entry.connection.message,
+        version: { increment: 1 },
+      },
+      create: {
+        providerId,
+        baseUrl: entry.baseUrl,
+        selectedModel: entry.selectedModel,
+        modelsCacheJson,
+        connectionStatus: entry.connection.status,
+        connectionCheckedAt: checkedAtValue,
+        connectionMessage: entry.connection.message,
+      },
+    });
+    await setProviderCredential(providerId, entry.apiKey, client);
+    if (entry.selectedModel.trim()) await ensureSelectedCatalogModel(providerId, entry.selectedModel, client);
+  }
+  await c.aiProviderConfig.deleteMany({ where: { providerId: { notIn: ids } } });
+  await c.aiProviderCredential.deleteMany({ where: { providerId: { notIn: ids } } });
 }
 
-/** Drop one provider's saved entry (used when a custom provider is deleted). */
-export async function removeProviderConfigEntry(providerId: string): Promise<void> {
-  const { file } = await loadProviderConfigFile();
-  if (!Object.prototype.hasOwnProperty.call(file.providers, providerId)) return;
-  delete file.providers[providerId];
-  await persistProviderConfigFile(file);
+/** Drop one provider's saved entry and credential (used when a custom provider is deleted). */
+export async function removeProviderConfigEntry(
+  providerId: string,
+  client?: Prisma.TransactionClient,
+): Promise<void> {
+  const c = clientOf(client);
+  await c.aiProviderConfig.deleteMany({ where: { providerId } });
+  await c.aiProviderCredential.deleteMany({ where: { providerId } });
 }
 
 export function setConnection(entry: ProviderEntry, status: ProviderConnectionStatus, message: string | null): void {
@@ -222,16 +261,15 @@ export type ProviderPatch = { baseUrl?: unknown; apiKey?: unknown; selectedModel
 export type ProviderPatchUpdate = { field: "baseUrl" | "apiKey" | "selectedModel"; masked?: string };
 
 /**
- * Validate and apply a patch to one provider entry — shared by
- * PUT /api/admin/ai/provider-config and the AI ai_provider_update tool.
+ * Validate and apply a patch to one provider entry — shared by admin routes and AI tools.
  * Throws before mutating anything when the input is invalid.
  */
 export function applyProviderPatch(entry: ProviderEntry, patch: ProviderPatch): ProviderPatchUpdate[] {
   const baseUrl = patch.baseUrl !== undefined ? String(patch.baseUrl).trim() : undefined;
   const apiKey = patch.apiKey !== undefined ? String(patch.apiKey).trim() : undefined;
   const model = patch.selectedModel !== undefined ? String(patch.selectedModel).trim() : undefined;
-  if (baseUrl !== undefined && baseUrl !== "" && (!/^https:\/\/\S+$/i.test(baseUrl) || baseUrl.length > 500)) {
-    throw new Error("Base URL must be empty or a https URL (max 500 characters)");
+  if (baseUrl !== undefined && baseUrl !== "" && (baseUrl.length > 500 || !isPublicHttpsUrl(baseUrl))) {
+    throw new Error("Base URL must be empty or a public https URL (max 500 characters)");
   }
   if (apiKey !== undefined && apiKey.length > 500) throw new Error("API key must be at most 500 characters");
   if (model !== undefined && model.length > 200) throw new Error("Model id must be at most 200 characters");
@@ -244,7 +282,6 @@ export function applyProviderPatch(entry: ProviderEntry, patch: ProviderPatch): 
   if (apiKey !== undefined && entry.apiKey !== apiKey) {
     entry.apiKey = apiKey;
     updates.push({ field: "apiKey", masked: apiKey ? `${apiKey.slice(0, 4)}…${apiKey.slice(-4)}` : "(removed)" });
-    // A new key is unverified until the next fetch/test
     setConnection(entry, "not_connected", apiKey ? "API key updated — fetch models to verify." : "API key removed.");
   }
   if (model !== undefined && entry.selectedModel !== model) {
@@ -274,26 +311,42 @@ export function sanitizeEntry(entry: ProviderEntry) {
   };
 }
 
-/**
- * Resolve the effective runtime credentials for one provider — entry values
- * only. Legacy global keys are NOT consulted here (they were migrated into the
- * selected provider's entry on first load); this guarantees one provider's
- * credentials never leak into another provider's requests.
- */
+async function runtimeCacheFor(
+  preset: AiProviderPreset,
+  entry: ProviderEntry,
+): Promise<{ modelsCache: AiModelsCache; selectedModelAvailable: boolean }> {
+  const catalog = await getProviderCatalogState(preset.id, preset);
+  if (!catalog.hasRows) {
+    return {
+      modelsCache: { ...entry.modelsCache, providerId: preset.id },
+      selectedModelAvailable: true,
+    };
+  }
+  return {
+    modelsCache: {
+      syncedAt: catalog.syncedAt,
+      source: catalog.source,
+      providerId: preset.id,
+      models: catalog.models,
+    },
+    selectedModelAvailable: !catalog.blockedModelIds.includes(entry.selectedModel.trim()),
+  };
+}
+
+/** Resolve the effective runtime credentials for one provider. */
 export async function resolveProviderRuntime(providerId?: string): Promise<{
   preset: AiProviderPreset;
-  /** false when no supported provider is saved in the `aiProvider` setting */
   providerSelected: boolean;
   entry: ProviderEntry;
   file: ProviderConfigFile;
   apiKey: string;
   baseUrl: string | null;
   selectedModel: string;
+  selectedModelAvailable: boolean;
   modelsCache: AiModelsCache;
 }> {
   const { file } = await loadProviderConfigFile();
-  const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
-  const requested = providerId ?? selectedRow?.value;
+  const requested = providerId ?? (await getSelectedProviderId());
   if (isCustomProviderId(requested)) {
     const record = await getCustomProviderRecordByProviderId(requested);
     const fallbackKey = customProviderKeyFromId(requested) ?? "unknown";
@@ -301,20 +354,22 @@ export async function resolveProviderRuntime(providerId?: string): Promise<{
       ? customProviderPreset(record)
       : customProviderPresetFrom({ providerKey: fallbackKey, displayName: "Custom provider", apiType: "openai_compatible" });
     const { entry } = getEntry(file, preset.id);
-    const apiKey = record ? customProviderRuntimeKey(record) : "";
+    const runtimeCache = await runtimeCacheFor(preset, entry);
     return {
       preset,
       providerSelected: Boolean(record?.isEnabled),
       entry,
       file,
-      apiKey,
+      apiKey: entry.apiKey.trim(),
       baseUrl: resolveAiBaseUrl(preset, entry.baseUrl),
       selectedModel: entry.selectedModel.trim(),
-      modelsCache: { ...entry.modelsCache, providerId: preset.id },
+      selectedModelAvailable: runtimeCache.selectedModelAvailable,
+      modelsCache: runtimeCache.modelsCache,
     };
   }
   const preset = resolveAiProvider(requested);
   const { entry } = getEntry(file, preset.id);
+  const runtimeCache = await runtimeCacheFor(preset, entry);
   return {
     preset,
     providerSelected: isAiProviderId(requested),
@@ -323,14 +378,15 @@ export async function resolveProviderRuntime(providerId?: string): Promise<{
     apiKey: entry.apiKey.trim(),
     baseUrl: resolveAiBaseUrl(preset, entry.baseUrl),
     selectedModel: entry.selectedModel.trim(),
-    modelsCache: { ...entry.modelsCache, providerId: preset.id },
+    selectedModelAvailable: runtimeCache.selectedModelAvailable,
+    modelsCache: runtimeCache.modelsCache,
   };
 }
 
 /** Text-capable models of the selected provider — for copilot configure dialogs */
 export async function getPlatformModelSummary(): Promise<{ options: AiModelInfo[]; platformModel: string; providerLabel: string }> {
-  const { preset, entry, selectedModel } = await resolveProviderRuntime();
-  const textModels = entry.modelsCache.models.filter(isTextModel);
+  const { preset, selectedModel, modelsCache } = await resolveProviderRuntime();
+  const textModels = modelsCache.models.filter(isTextModel);
   const options = textModels.length > 0 ? textModels : preset.knownModels.filter((m) => isTextModel(m));
   return { options, platformModel: selectedModel, providerLabel: preset.vendor };
 }
@@ -341,8 +397,10 @@ export async function recordProviderConnection(
   status: ProviderConnectionStatus,
   message: string | null,
 ): Promise<void> {
-  const { file } = await loadProviderConfigFile();
-  const { entry } = getEntry(file, providerId);
-  setConnection(entry, status, message);
-  await persistProviderConfigFile(file);
+  await withProviderConfigLock(async (tx) => {
+    const { file } = await loadProviderConfigFile(tx);
+    const { entry } = getEntry(file, providerId);
+    setConnection(entry, status, message);
+    await persistProviderConfigFile(file, tx);
+  });
 }

@@ -25,7 +25,6 @@ type CustomProviderView = {
   providerKey: string;
   displayName: string;
   apiType: ApiType;
-  gatewayProviderPath: string;
   discoveryEndpoint: string | null;
   pricingEndpoint: string | null;
   isEnabled: boolean;
@@ -45,7 +44,6 @@ type FormState = {
   providerKey: string;
   apiType: ApiType;
   baseUrl: string;
-  gatewayProviderPath: string;
   discoveryEndpoint: string;
   pricingEndpoint: string;
   apiKey: string;
@@ -57,7 +55,6 @@ const EMPTY_FORM: FormState = {
   providerKey: "",
   apiType: "openai_compatible",
   baseUrl: "",
-  gatewayProviderPath: "",
   discoveryEndpoint: "",
   pricingEndpoint: "",
   apiKey: "",
@@ -70,7 +67,6 @@ function formFrom(view: CustomProviderView): FormState {
     providerKey: view.providerKey,
     apiType: view.apiType,
     baseUrl: view.baseUrl,
-    gatewayProviderPath: view.gatewayProviderPath,
     discoveryEndpoint: view.discoveryEndpoint ?? "",
     pricingEndpoint: view.pricingEndpoint ?? "",
     apiKey: "",
@@ -123,7 +119,6 @@ export function CustomProvidersManager() {
         displayName: form.displayName,
         apiType: form.apiType,
         baseUrl: form.baseUrl,
-        gatewayProviderPath: form.gatewayProviderPath,
         discoveryEndpoint: form.discoveryEndpoint,
         pricingEndpoint: form.pricingEndpoint,
         isEnabled: form.isEnabled,
@@ -289,11 +284,6 @@ export function CustomProvidersManager() {
               )}
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="cp-gateway-path">Gateway provider path</Label>
-              <Input id="cp-gateway-path" value={form.gatewayProviderPath} onChange={(e) => setForm({ ...form, gatewayProviderPath: e.target.value })} placeholder="e.g. acme or providers/acme" className="font-mono text-xs" />
-              <p className="text-[11px] text-muted-foreground">Optional provider prefix under the active AI Gateway (for example <code>acme</code>); the protocol chat path is appended. Direct mode ignores it.</p>
-            </div>
-            <div className="grid gap-1.5">
               <Label htmlFor="cp-discovery">Model discovery endpoint</Label>
               <Input id="cp-discovery" value={form.discoveryEndpoint} onChange={(e) => setForm({ ...form, discoveryEndpoint: e.target.value })} placeholder="/models or https://api.example.com/v1/models" className="font-mono text-xs" />
             </div>
@@ -381,7 +371,7 @@ export function CustomProvidersManager() {
                 </div>
               </div>
               {view.discoveryEndpoint && (
-                <p className="text-[11px] text-muted-foreground">Discovery: <code>{view.discoveryEndpoint}</code>{view.gatewayProviderPath ? ` · Gateway path: ${view.gatewayProviderPath}` : ""}</p>
+                <p className="text-[11px] text-muted-foreground">Discovery: <code>{view.discoveryEndpoint}</code></p>
               )}
             </div>
           ))}
@@ -390,6 +380,7 @@ export function CustomProvidersManager() {
 
       <p className="text-xs text-muted-foreground">
         Select a custom provider as the platform provider in Settings → AI provider, or pick its models in Admin → Assistants.
+        Gateway-specific provider paths are configured in Gateway routes below.
       </p>
     </div>
   );

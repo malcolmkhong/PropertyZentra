@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { openaiAdapter } from "@/lib/ai/adapters/openai";
 import { anthropicAdapter } from "@/lib/ai/adapters/anthropic";
 import { adapterMessages, type AdapterArgs } from "@/lib/ai/adapters/shared";
+import { providerStrategy } from "@/lib/ai/providers";
 
 const originalFetch = globalThis.fetch;
 
@@ -34,7 +35,7 @@ function args(flavor: "openai" | "anthropic"): AdapterArgs {
       preset: { id: flavor === "openai" ? "openai-compatible" : "anthropic", vendor: flavor, chatPath: flavor === "openai" ? "chat/completions" : "messages" },
       flavor,
       apiKey: "test-key",
-      baseUrl: "https://mock-provider.local/v1",
+      baseUrl: "https://mock-provider.test/v1",
       model: "mock-model",
       network: false,
     } as unknown as AdapterArgs["cfg"],
@@ -74,5 +75,45 @@ describe("provider prompt parity", () => {
     expect(openaiMessages.slice(1)).toEqual(anthropicMessages);
     expect(anthropicMessages.map((message) => message.role)).toEqual(["user", "assistant"]);
     expect(anthropicMessages[0].content).toContain('<<<UNTRUSTED_DATA kind="attachment"');
+
+    expect(providerStrategy("future-provider")).toEqual({});
+  });
+
+  test("a new provider preset needs no wire-adapter changes", async () => {
+    const urls: string[] = [];
+    const capture = (flavor: "openai" | "anthropic") => {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        urls.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+        const payload = flavor === "openai"
+          ? { choices: [{ message: { content: "OK" } }] }
+          : { content: [{ type: "text", text: "OK" }] };
+        return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
+      }) as unknown as typeof fetch;
+    };
+
+    capture("openai");
+    await openaiAdapter({
+      ...args("openai"),
+      cfg: {
+        ...args("openai").cfg,
+        preset: { id: "future-provider", vendor: "Future", chatPath: "custom/chat/completions" },
+        baseUrl: "https://future-provider.test/api",
+        model: "future-model",
+      } as unknown as AdapterArgs["cfg"],
+    });
+    expect(urls[0]).toBe("https://future-provider.test/api/custom/chat/completions");
+
+    capture("anthropic");
+    await anthropicAdapter({
+      ...args("anthropic"),
+      cfg: {
+        ...args("anthropic").cfg,
+        preset: { id: "future-anthropic", vendor: "Future Anthropic", chatPath: "v2/messages" },
+        flavor: "anthropic",
+        baseUrl: "https://future-anthropic.test/api",
+        model: "future-model",
+      } as unknown as AdapterArgs["cfg"],
+    });
+    expect(urls[1]).toBe("https://future-anthropic.test/api/v2/messages");
   });
 });

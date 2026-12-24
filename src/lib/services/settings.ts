@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on Prisma Setting, audit logging and public cache invalidation
- * [OUTPUT]: validated settings save service
+ * [INPUT]: depends on Prisma Setting, AiProviderSelection store, audit logging and public cache invalidation
+ * [OUTPUT]: validated settings save service; routes aiProvider through platform-selection and other keys through Setting
  * [POS]: settings write service; invalidates the public settings cache after saves
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -15,6 +15,7 @@ import { db } from "@/lib/core/db";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { auditLog } from "@/lib/core/audit";
 import { clearTomTomKeyCache } from "@/lib/map/tomtom/server";
+import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-selection";
 import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, SECRET_SETTING_MASK, auditSettingValue, isSecretSettingKey, validateSettingValue } from "@/lib/settings/settings-validation";
 
 /** A refused save; message is safe to show (HTTP 400). */
@@ -31,9 +32,14 @@ export async function saveSettings(list: { key?: unknown; value?: unknown }[], a
     .filter((s) => !(isSecretSettingKey(s.key) && s.value === SECRET_SETTING_MASK));
   if (requested.length === 0) throw new SettingsError("settings must be a non-empty array of { key, value }");
 
-  const known = await db.setting.findMany({ where: { key: { in: requested.map((s) => s.key) } }, select: { key: true, value: true } });
+  const selectionItems = requested.filter((s) => s.key === "aiProvider");
+  const settingItems = requested.filter((s) => s.key !== "aiProvider");
+  const known = settingItems.length > 0
+    ? await db.setting.findMany({ where: { key: { in: settingItems.map((s) => s.key) } }, select: { key: true, value: true } })
+    : [];
   const previous = new Map(known.map((s) => [s.key, s.value]));
-  const invalid = requested.filter((s) => !previous.has(s.key)).map((s) => s.key);
+  if (selectionItems.length > 0) previous.set("aiProvider", await getSelectedProviderId());
+  const invalid = settingItems.filter((s) => !previous.has(s.key)).map((s) => s.key);
   if (invalid.length > 0) throw new SettingsError(`Unknown settings keys: ${invalid.join(", ")}`);
   // API keys + the provider config blob are managed by the AI provider section only
   const blocked = requested.filter((s) => BLOCKED_SETTING_KEYS.has(s.key)).map((s) => s.key);
@@ -43,9 +49,11 @@ export async function saveSettings(list: { key?: unknown; value?: unknown }[], a
     if (violation) throw new SettingsError(violation);
   }
 
-  for (const item of requested) {
+  for (const item of settingItems) {
     await db.setting.update({ where: { key: item.key }, data: { value: item.value } });
   }
+  const selection = selectionItems.at(-1);
+  if (selection) await setSelectedProviderId(selection.value);
   invalidatePublicCache(PUBLIC_CACHE_TAGS.settings);
   if (requested.some((item) => item.key === "mapProviderApiKey")) clearTomTomKeyCache();
   await auditLog({

@@ -6,8 +6,8 @@
  *
  * Every call is recorded in the AiUsageLog ledger (usage, tokens, cost, duration,
  * errors). Provider differences are isolated to the two wire adapters in ./adapters
- * (OpenAI chat-completions / Anthropic messages); both read configuration from the
- * provider registry and effective gateway route. There is no implicit built-in
+ * (OpenAI chat-completions / Anthropic messages); both read neutral contracts and the
+ * effective gateway route. Provider errors are redacted before ledger/display writes. There is no implicit built-in
  * provider: an unconfigured platform fails with an admin-facing setup message.
  */
 import { db } from "@/lib/core/db";
@@ -20,19 +20,29 @@ import {
   type AiModelInfo,
 } from "@/lib/ai/providers";
 import {
+  getEntry,
+  loadProviderConfigFile,
   persistProviderConfigFile,
   recordProviderConnection,
   resolveProviderRuntime,
   setConnection,
   type ProviderConnectionStatus,
 } from "@/lib/ai/provider-config";
+import { withProviderConfigLock } from "@/lib/ai/provider-config-lock";
 import { listProviderModels, type ProviderErrorKind } from "@/lib/ai/model-discovery";
 import { openaiAdapter } from "@/lib/ai/adapters/openai";
 import { anthropicAdapter } from "@/lib/ai/adapters/anthropic";
+import { cloudflareWorkersAiAdapter } from "@/lib/ai/adapters/cloudflare-workers-ai";
+import { resolveDiscoveryEgress, type EgressDecision } from "@/lib/ai/egress";
+import type { AiCompletionUsage } from "@/lib/ai/contracts";
+import { redactAiError } from "@/lib/ai/errors";
+import { classifyAiError } from "@/lib/ai/error-taxonomy";
 import { errorMessage } from "@/lib/core/api-client";
 import { parseObj } from "@/lib/core/format";
 import { setCustomProviderSyncResult } from "@/lib/ai/providers/custom";
+import { isCatalogModelAllowed, recordProviderDiscovery } from "@/lib/ai/model-catalog";
 import {
+  aiRuntimeMode,
   describeAiSetupProblem,
   getSetting,
   readAiConfig,
@@ -145,13 +155,7 @@ export async function recordUsageCredits(rows: UsageLogRef[], creditsSen: number
 // Completion result types (shared with the adapters)
 // ---------------------------------------------------------------------------
 
-export type AiCompletionUsage = {
-  promptTokens: number;
-  completionTokens: number;
-  estimated: boolean;
-  /** prompt tokens the provider read from its prompt cache (part of promptTokens; absent when not reported) */
-  cachedTokens?: number;
-};
+export type { AiCompletionUsage } from "@/lib/ai/contracts";
 
 export type AiCompletionResult = {
   text: string;
@@ -234,13 +238,30 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   config.ready = runtimeReady(config, config.runtimeMode);
   const model = config.model || "(unconfigured)";
   const started = Date.now();
+  let gatewayUsed: string | undefined = config.gatewayId;
+  let egressMode = config.egressMode ?? null;
+  let egressReason = config.egressReason ?? null;
+  let routeCategory = config.routeCategory ?? null;
   try {
     if (!config.ready) {
       throw new AiSetupError(describeAiSetupProblem(config));
     }
-    const effectiveCfg = withGatewayRoute(config);
-    const adapter = effectiveCfg.flavor === "anthropic" ? anthropicAdapter : openaiAdapter;
-    const { text, usage, reasoning } = await adapter({
+    if (modelOverride && !(await isCatalogModelAllowed(config.preset.id, modelOverride))) {
+      throw new AiSetupError(
+        `The model "${modelOverride}" is disabled or unavailable. An admin can enable it in Admin → AI → Models or pick another model.`,
+      );
+    }
+    const effectiveCfg = await withGatewayRoute(config);
+    egressMode = effectiveCfg.egressMode ?? egressMode;
+    egressReason = effectiveCfg.egressReason ?? egressReason;
+    routeCategory = effectiveCfg.routeCategory ?? routeCategory;
+    gatewayUsed = effectiveCfg.egressMode === "gateway" ? effectiveCfg.gatewayId : undefined;
+    const adapter = effectiveCfg.flavor === "anthropic"
+      ? anthropicAdapter
+      : effectiveCfg.flavor === "cloudflare-workers-ai"
+        ? cloudflareWorkersAiAdapter
+        : openaiAdapter;
+    const { text, usage, reasoning, meta: upstreamMeta } = await adapter({
       cfg: effectiveCfg,
       system: opts.system,
       prompt: opts.prompt,
@@ -267,7 +288,22 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       costUsd: cost.costUsd,
       pricingKnown: cost.pricingKnown,
       durationMs: latencyMs,
-      meta: { pricingSource: cost.source, networkRequested: opts.network === true, agentKey: opts.agentKey ?? null, modelOverride: modelOverride || null, ...(usage.cachedTokens !== undefined ? { cachedTokens: usage.cachedTokens } : {}), ...opts.usageContext },
+      meta: {
+        pricingSource: cost.source,
+        networkRequested: opts.network === true,
+        agentKey: opts.agentKey ?? null,
+        modelOverride: modelOverride || null,
+        gatewayId: gatewayUsed ?? null,
+        egressMode,
+        egressReason,
+        routeCategory,
+        upstreamRequestId: upstreamMeta?.upstreamRequestId ?? null,
+        upstreamStatus: upstreamMeta?.upstreamStatus ?? null,
+        upstreamLatencyMs: upstreamMeta?.upstreamLatencyMs ?? null,
+        latencyMs,
+        ...(usage.cachedTokens !== undefined ? { cachedTokens: usage.cachedTokens } : {}),
+        ...opts.usageContext,
+      },
       usageContext: opts.usageContext,
     });
     return {
@@ -283,7 +319,10 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       usageLogId,
     };
   } catch (e) {
-    const message = errorMessage(e, "Unknown provider error");
+    const message = redactAiError(errorMessage(e, "Unknown provider error"), 500);
+    const classification = opts.signal?.aborted
+      ? { category: "cancelled" as const, retryable: false, status: undefined }
+      : classifyAiError(e, message);
     await logUsage({
       cfg: config,
       model,
@@ -291,7 +330,18 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       status: opts.signal?.aborted ? "CANCELLED" : "ERROR",
       durationMs: Date.now() - started,
       errorMessage: message.slice(0, 500),
-      meta: { agentKey: opts.agentKey ?? null, modelOverride: modelOverride || null, ...opts.usageContext },
+      meta: {
+        agentKey: opts.agentKey ?? null,
+        modelOverride: modelOverride || null,
+        gatewayId: gatewayUsed ?? null,
+        egressMode,
+        egressReason,
+        routeCategory,
+        errorCategory: classification.category,
+        retryable: classification.retryable,
+        upstreamStatus: classification.status ?? null,
+        ...opts.usageContext,
+      },
       usageContext: opts.usageContext,
     });
     throw e;
@@ -303,49 +353,88 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
 // ---------------------------------------------------------------------------
 
 export type SyncModelsResult =
-  | { ok: true; count: number; syncedAt: string; source: "api" | "static"; models: AiModelInfo[]; pages: number }
-  | { ok: false; kind: ProviderErrorKind; error: string };
+  | { ok: true; count: number; syncedAt: string; source: "api" | "static"; models: AiModelInfo[]; pages: number; egress: EgressDecision }
+  | { ok: false; kind: ProviderErrorKind; error: string; egress: EgressDecision };
 
 /**
- * Fetch the model list for one provider (default: the selected one) straight
- * from the provider's API — following pagination — and persist it in that
- * provider's own cache. Connection status is recorded per provider:
- * success → connected, auth failure → invalid_key, anything else → error.
+ * Fetch the model list for one provider (default: the selected one) following
+ * the explicit discovery egress policy, persist per-provider state and upsert
+ * canonical catalog rows.
  */
 export async function syncAiModels(providerId?: string): Promise<SyncModelsResult> {
   const runtime = await resolveProviderRuntime(providerId);
   const preset = runtime.preset;
   const flavor: AiFlavor = resolveAiFlavor(preset, await getSetting("aiCustomFlavor"));
+  const egress = await resolveDiscoveryEgress({
+    providerId: preset.id,
+    flavor,
+    runtimeMode: aiRuntimeMode(),
+    discovery: preset.discovery,
+    modelsPath: preset.modelsPath,
+  });
 
-  const result = await listProviderModels({ preset, flavor, apiKey: runtime.apiKey, baseUrl: runtime.baseUrl ?? "" });
+  const result = await listProviderModels({
+    preset,
+    flavor,
+    apiKey: runtime.apiKey,
+    baseUrl: runtime.baseUrl ?? "",
+    ...(egress.route ? { egress: { baseUrl: egress.route.baseUrl, modelsPath: egress.route.chatPath, headers: egress.route.headers } } : {}),
+  });
   if (!result.ok) {
     const status: ProviderConnectionStatus =
       result.kind === "auth" ? "invalid_key" : result.kind === "config" ? runtime.entry.connection.status : "error";
     if (result.kind !== "config") await recordProviderConnection(preset.id, status, result.message);
     await setCustomProviderSyncResult(preset.id, { ok: false, message: result.message });
-    return { ok: false, kind: result.kind, error: result.message };
+    return { ok: false, kind: result.kind, error: result.message, egress: egress.decision };
   }
 
-  runtime.entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
-  setConnection(runtime.entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
-  await persistProviderConfigFile(runtime.file);
-  await setCustomProviderSyncResult(preset.id, { ok: true });
-
-  // Mirror the cache into the legacy global row when this is the selected
-  // provider, so older readers keep working (the store remains the truth).
-  const selectedRow = await db.setting.findUnique({ where: { key: "aiProvider" }, select: { value: true } });
-  if (selectedRow?.value === preset.id) {
-    const mirror = JSON.stringify({ syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", providerId: preset.id, models: result.models });
-    await db.setting.upsert({
-      where: { key: "aiModelsCache" },
-      update: { value: mirror },
-      create: { key: "aiModelsCache", value: mirror, group: "ai", label: "AI models cache" },
-    });
-  }
-  await db.systemLog.create({
-    data: { level: "AUDIT", source: "ai-runtime", action: "models_sync", message: `Discovered ${result.models.length} models from ${preset.vendor} (${result.pages} page(s) fetched)` },
+  await withProviderConfigLock(async (tx) => {
+    const { file } = await loadProviderConfigFile(tx);
+    const { entry } = getEntry(file, preset.id);
+    entry.modelsCache = { syncedAt: result.fetchedAt, source: preset.discovery === "static" ? "static" : "api", models: result.models };
+    setConnection(entry, "connected", `${result.models.length} models fetched from ${preset.vendor}`);
+    await persistProviderConfigFile(file, tx);
+    await recordProviderDiscovery(
+      preset.id,
+      result.models.map((model) => ({
+        modelId: model.id,
+        displayName: model.label,
+        capabilities: model.capabilities,
+        promptPrice: model.promptPrice,
+        completionPrice: model.completionPrice,
+      })),
+      {
+        source: preset.discovery === "static" ? "static_preset" : "provider_sync",
+        discoveredAt: result.fetchedAt,
+      },
+      tx,
+    );
   });
-  return { ok: true, count: result.models.length, syncedAt: result.fetchedAt, source: "api", models: result.models, pages: result.pages };
+  await setCustomProviderSyncResult(preset.id, { ok: true });
+  await db.systemLog.create({
+    data: {
+      level: "AUDIT",
+      source: "ai-runtime",
+      action: "models_sync",
+      message: `Discovered ${result.models.length} models from ${preset.vendor} (${result.pages} page(s) fetched)`,
+      meta: JSON.stringify({
+        providerId: preset.id,
+        egressMode: egress.decision.mode,
+        egressReason: egress.decision.reason,
+        gatewayId: egress.decision.gatewayId ?? null,
+        routeCategory: egress.decision.routeCategory,
+      }),
+    },
+  });
+  return {
+    ok: true,
+    count: result.models.length,
+    syncedAt: result.fetchedAt,
+    source: "api",
+    models: result.models,
+    pages: result.pages,
+    egress: egress.decision,
+  };
 }
 
 export type TestConnectionResult =
@@ -362,7 +451,7 @@ export type TestConnectionResult =
       costUsd: number | null;
       pricingKnown: boolean;
     }
-  | { ok: false; providerId: string; providerLabel: string; error: string };
+  | { ok: false; providerId: string; providerLabel: string; error: string; errorCategory?: string };
 
 /** End-to-end health check: configure → generate → usage → cost, one tiny call */
 export async function testAiConnection(providerId?: string): Promise<TestConnectionResult> {
@@ -391,8 +480,9 @@ export async function testAiConnection(providerId?: string): Promise<TestConnect
       pricingKnown: result.pricingKnown,
     };
   } catch (e) {
-    const message = errorMessage(e, "Unknown provider error");
-    const status: ProviderConnectionStatus = /HTTP 40[13]\b|invalid[_ ]api[_ ]key|unauthori[sz]ed|authentication/i.test(message) ? "invalid_key" : "error";
+    const message = redactAiError(errorMessage(e, "Unknown provider error"));
+    const classification = classifyAiError(e, message);
+    const status: ProviderConnectionStatus = classification.category === "auth" ? "invalid_key" : "error";
     // A setup failure is not a provider connection result — do not overwrite the saved status.
     if (config.ready) await recordProviderConnection(config.preset.id, status, message).catch(() => undefined);
     return {
@@ -400,6 +490,7 @@ export async function testAiConnection(providerId?: string): Promise<TestConnect
       providerId: config.preset.id,
       providerLabel: config.preset.vendor,
       error: message,
+      errorCategory: classification.category,
     };
   }
 }

@@ -57,7 +57,7 @@ export function ModelFields({
             </Button>
           ) : (
             <span className="text-[11px] text-muted-foreground">
-              {preset.vendor} does not offer a model listing API — enter the model id below (their docs list current ids, e.g. MiniMax-M2).
+              {preset.vendor} does not offer a model listing API — enter the model id below (their docs list current ids, e.g. MiniMax-M2.5).
             </span>
           )}
           {preset.discovery === "static" && (
@@ -112,7 +112,7 @@ export function ModelFields({
           onChange={onModelChange}
           options={modelOptions}
           customItemLabel="Type an exact model id…"
-          customPlaceholder={preset.id === "minimax" ? "e.g. MiniMax-M2" : "e.g. gpt-4o-mini"}
+          customPlaceholder={preset.id === "minimax" ? "e.g. MiniMax-M2.5" : "e.g. gpt-4o-mini"}
           selectPlaceholder={entry.selectedModel ? entry.selectedModel : "Select a model"}
           emptyHint={
             preset.discovery === "api"

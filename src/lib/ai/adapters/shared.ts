@@ -1,13 +1,15 @@
 /**
- * [INPUT]: depends on runtime config types and core error helpers; no provider-specific state
- * [OUTPUT]: exports adapterMessages(), AdapterArgs, AdapterResult, token estimation, reasoning helpers, timeout HTTP helpers and sampling rules
+ * [INPUT]: depends on neutral contracts from @/lib/ai/contracts and core error helpers; no provider-specific state or runtime imports
+ * [OUTPUT]: exports adapterMessages(), AdapterArgs, AdapterResult, token estimation, reasoning helpers, redacted HTTP error helpers and sampling rules
  * [POS]: shared wire-adapter plumbing; adapterMessages() gives OpenAI-compatible and Anthropic protocols the same normalized user/assistant history
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * Shared plumbing for the wire adapters: request arguments, HTTP helpers and
  * the per-provider rules for optional sampling parameters.
  */
-import type { AiCompletionUsage, AiRuntimeConfig } from "@/lib/ai/runtime";
+import type { AiCompletionUsage, AiRuntimeConfig } from "@/lib/ai/contracts";
+import { redactAiError } from "@/lib/ai/errors";
+import { safeFetch } from "@/lib/ai/url-safety";
 import { errorMessage } from "@/lib/core/api-client";
 
 export type ChatMessageInput = { role: "user" | "assistant"; content: string };
@@ -32,7 +34,34 @@ export type AdapterResult = {
   usage: AiCompletionUsage;
   /** the model's own reasoning when the provider returns it — kept apart from the answer text */
   reasoning?: string;
+  /** safe upstream observability fields for the usage ledger */
+  meta?: UpstreamCallMeta;
 };
+
+export type UpstreamCallMeta = {
+  upstreamRequestId?: string;
+  upstreamStatus?: number;
+  upstreamLatencyMs?: number;
+};
+
+const REQUEST_ID_HEADERS = ["cf-ray", "x-request-id", "request-id", "x-amzn-requestid", "x-ds-trace-id"];
+
+/** Safe upstream request id header, when the provider/gateway returns one. */
+export function upstreamRequestId(res: Response): string | undefined {
+  for (const name of REQUEST_ID_HEADERS) {
+    const value = res.headers.get(name)?.trim();
+    if (value) return value.slice(0, 120);
+  }
+  return undefined;
+}
+
+export function captureUpstreamMeta(meta: UpstreamCallMeta | undefined, res: Response, startedAt: number): void {
+  if (!meta) return;
+  meta.upstreamStatus = res.status;
+  meta.upstreamLatencyMs = Date.now() - startedAt;
+  const id = upstreamRequestId(res);
+  if (id) meta.upstreamRequestId = id;
+}
 
 export const estTokens = (text: string): number => Math.ceil((text ?? "").length / 4);
 
@@ -99,7 +128,7 @@ export async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs
   if (stop?.aborted) controller.abort();
   stop?.addEventListener("abort", abort, { once: true });
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await safeFetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(abortTimer);
     stop?.removeEventListener("abort", abort);
@@ -148,17 +177,28 @@ export function rejectsParam(status: number, message: string, param: string): bo
 /**
  * POST JSON and parse the reply. When the provider rejects the temperature
  * (some models only accept their default), retry once without it.
+ * Completion calls are non-idempotent (billed provider tokens), so no other
+ * automatic completion retry is allowed; preserve user cancellation.
  */
-export async function postJson(url: string, headers: Record<string, string>, body: Record<string, unknown>, vendor: string, stop?: AbortSignal): Promise<unknown> {
+export async function postJson(
+  url: string,
+  headers: Record<string, string>,
+  body: Record<string, unknown>,
+  vendor: string,
+  stop?: AbortSignal,
+  meta?: UpstreamCallMeta,
+): Promise<unknown> {
   const send = async (payload: Record<string, unknown>) => {
+    const startedAt = Date.now();
     let res: Response;
     try {
       res = await fetchWithTimeout(url, { method: "POST", headers, body: JSON.stringify(payload) }, undefined, stop);
     } catch (e) {
       if (stop?.aborted) throw new Error("Stopped by the user");
-      const msg = errorMessage(e, "network error");
-      throw new Error(`Could not reach ${url} — ${msg}`);
+      const msg = redactAiError(errorMessage(e, "network error"));
+      throw new Error(`Could not reach ${vendor} — ${msg}`);
     }
+    captureUpstreamMeta(meta, res, startedAt);
     const json: unknown = await res.json().catch(() => null);
     return { res, json };
   };
@@ -169,7 +209,7 @@ export async function postJson(url: string, headers: Record<string, string>, bod
     ({ res, json } = await send(rest));
   }
   if (!res.ok) {
-    throw new Error(`${vendor} request failed (HTTP ${res.status}): ${readApiError(json, res.status)}`);
+    throw new Error(`${vendor} request failed (HTTP ${res.status}): ${redactAiError(readApiError(json, res.status))}`);
   }
   return json;
 }

@@ -1,16 +1,21 @@
 /**
- * [INPUT]: depends on provider preset/model types and core fetch error helper
+ * [INPUT]: depends on provider preset/model types, core fetch error helper and AI error redaction
  * [OUTPUT]: exports listProviderModels, ProviderErrorKind and DiscoveryResult for OpenAI/Anthropic-compatible model listing
  * [POS]: server-only model discovery layer; syncAiModels persists its result into the provider's cache and custom discovery endpoints
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Server-only model discovery against provider APIs.
+ * Server-only model discovery against provider APIs. Error text is redacted before it reaches admin UI or persistence.
  */
 import { errorMessage } from "@/lib/core/api-client";
+import { redactAiError } from "@/lib/ai/errors";
+import { classifyAiError } from "@/lib/ai/error-taxonomy";
+import { withBoundedRetry } from "@/lib/ai/retry";
+import { safeFetch } from "@/lib/ai/url-safety";
 
 import {
   detectModelCapabilities,
-  normalizeOpenRouterPricing,
+  providerAuthHeaders,
+  providerStrategy,
   type AiFlavor,
   type AiModelInfo,
   type AiProviderPreset,
@@ -34,7 +39,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const abortTimer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(abortTimer));
+  return safeFetch(url, { ...init, signal: controller.signal }).finally(() => clearTimeout(abortTimer));
 }
 
 function readApiError(body: unknown, status: number): string {
@@ -106,8 +111,9 @@ function parsePage(providerId: string, json: unknown): { models: AiModelInfo[] }
     const m: AiModelInfo = { id: item.id };
     if (typeof item.display_name === "string" && item.display_name && item.display_name !== item.id) m.label = item.display_name;
     else if (typeof item.name === "string" && item.name && item.name !== item.id && !item.name.startsWith("models/")) m.label = item.name;
-    if (providerId === "openrouter") {
-      const pricing = normalizeOpenRouterPricing(item.pricing);
+    const strategy = providerStrategy(providerId);
+    if (strategy.parseModelPricing) {
+      const pricing = strategy.parseModelPricing(item.pricing);
       if (pricing) {
         m.promptPrice = pricing.prompt;
         m.completionPrice = pricing.completion;
@@ -120,14 +126,9 @@ function parsePage(providerId: string, json: unknown): { models: AiModelInfo[] }
 }
 
 function buildHeaders(flavor: AiFlavor, apiKey: string, providerId: string): Record<string, string> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (flavor === "anthropic") {
-    headers["x-api-key"] = apiKey;
-    headers["anthropic-version"] = "2023-06-01";
-  } else {
-    headers.Authorization = `Bearer ${apiKey}`;
-  }
-  if (providerId === "openrouter") headers["X-Title"] = "PropertyZentra";
+  const headers: Record<string, string> = { Accept: "application/json", ...providerAuthHeaders(providerId, apiKey, flavor) };
+  if (flavor === "anthropic") headers["anthropic-version"] = "2023-06-01";
+  Object.assign(headers, providerStrategy(providerId).discoveryHeaders);
   return headers;
 }
 
@@ -135,42 +136,34 @@ async function fetchOnePage(
   url: string,
   headers: Record<string, string>,
 ): Promise<{ ok: true; json: unknown } | { ok: false; kind: ProviderErrorKind; message: string }> {
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, { method: "GET", headers });
-  } catch (e) {
-    const aborted = e instanceof Error && (e.name === "AbortError" || /aborted/i.test(e.message));
-    const msg = errorMessage(e, "network error");
-    return {
-      ok: false,
-      kind: "network",
-      message: aborted
-        ? `Network error — ${url} did not respond within ${REQUEST_TIMEOUT_MS / 1000}s (timeout)`
-        : `Network error — could not reach ${url} (${msg})`,
-    };
-  }
-  const json: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const classified = classifyHttpError(res.status, readApiError(json, res.status));
-    // One automatic retry for transient problems (rate limit / outage)
-    if (classified.kind === "rate_limit" || classified.kind === "server") {
-      await new Promise((r) => setTimeout(r, 900));
-      let retryRes: Response;
-      try {
-        retryRes = await fetchWithTimeout(url, { method: "GET", headers });
-      } catch {
-        return { ok: false, kind: classified.kind, message: classified.message };
-      }
-      const retryJson: unknown = await retryRes.json().catch(() => null);
-      if (!retryRes.ok) {
-        const retryClassified = classifyHttpError(retryRes.status, readApiError(retryJson, retryRes.status));
-        return { ok: false, kind: retryClassified.kind, message: retryClassified.message };
-      }
-      return { ok: true, json: retryJson };
+  const attemptOnce = async (): Promise<{ ok: true; json: unknown } | { ok: false; kind: ProviderErrorKind; message: string }> => {
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(url, { method: "GET", headers });
+    } catch (e) {
+      const aborted = e instanceof Error && (e.name === "AbortError" || /aborted/i.test(e.message));
+      const msg = errorMessage(e, "network error");
+      return {
+        ok: false,
+        kind: "network",
+        message: aborted
+          ? `Network error — provider endpoint did not respond within ${REQUEST_TIMEOUT_MS / 1000}s (timeout)`
+          : `Network error — could not reach provider endpoint (${redactAiError(msg)})`,
+      };
     }
-    return { ok: false, kind: classified.kind, message: classified.message };
-  }
-  return { ok: true, json };
+    const json: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const classified = classifyHttpError(res.status, redactAiError(readApiError(json, res.status)));
+      return { ok: false, kind: classified.kind, message: classified.message };
+    }
+    return { ok: true, json };
+  };
+  // Bounded retry policy: discovery/listing is a safe idempotent read; retry only transient categories once.
+  return withBoundedRetry(attemptOnce, {
+    attempts: 2,
+    delayMs: 900,
+    shouldRetry: (result) => !result.ok && classifyAiError(result.message).retryable,
+  });
 }
 
 export type DiscoveryResult =
@@ -186,8 +179,10 @@ export async function listProviderModels(args: {
   flavor: AiFlavor;
   apiKey: string;
   baseUrl: string;
+  /** Effective gateway route for discovery when egress policy selected the gateway. */
+  egress?: { baseUrl: string; modelsPath: string; headers?: Record<string, string> };
 }): Promise<DiscoveryResult> {
-  const { preset, flavor, apiKey, baseUrl } = args;
+  const { preset, flavor, apiKey, baseUrl, egress } = args;
   if (preset.discovery === "static") {
     // Fixed catalogue declared in the registry (no listing API to call)
     const models = preset.knownModels.map((m) => ({ ...m, capabilities: m.capabilities ?? (["text"] as const) }));
@@ -207,9 +202,10 @@ export async function listProviderModels(args: {
     return { ok: false, kind: "config", message: `Add the ${preset.vendor} API key first` };
   }
 
-  const headers = buildHeaders(flavor, apiKey, preset.id);
-  const basePath = `${baseUrl.replace(/\/+$/, "")}/${preset.modelsPath.replace(/^\/+/, "")}`;
-  const firstUrl = preset.modelsUrl?.trim() || basePath;
+  const headers = { ...buildHeaders(flavor, apiKey, preset.id), ...(egress?.headers ?? {}) };
+  const effectiveModelsPath = (egress?.modelsPath ?? preset.modelsPath ?? "").replace(/^\/+/, "");
+  const basePath = `${(egress?.baseUrl ?? baseUrl).replace(/\/+$/, "")}/${effectiveModelsPath}`;
+  const firstUrl = egress ? basePath : preset.modelsUrl?.trim() || basePath;
   const collected: AiModelInfo[] = [];
   let cursor: string | null = null;
   let pages = 0;

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on Prisma Setting rows, provider registry/config, gateway registry and provider adapters types
- * [OUTPUT]: exports runtime mode, AiRuntimeConfig, runtimeReady, readAiConfig, gateway routing, setup-problem text and setting reader
+ * [INPUT]: depends on Prisma Setting rows, provider registry/config, gateway registry, gateway-route service and provider adapters types
+ * [OUTPUT]: exports runtime mode, runtimeReady, readAiConfig, async gateway routing, setup-problem text and setting reader; re-exports neutral runtime contracts
  * [POS]: configuration/routing layer of src/lib/ai/runtime; keeps runtime execution file within file-size limits
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -9,18 +9,19 @@ import {
   AI_SETTINGS_LOCATION,
   resolveAiFlavor,
   type AiFlavor,
-  type AiModelsCache,
-  type AiProviderPreset,
 } from "@/lib/ai/providers";
+import type { AiRuntimeConfig, AiRuntimeMode } from "@/lib/ai/contracts";
 import { resolveProviderRuntime } from "@/lib/ai/provider-config";
+import { getGatewayProviderPath } from "@/lib/services/ai-gateway-routes";
+import { decideCompletionEgress } from "@/lib/ai/egress";
 import {
   activeGatewayId,
+  gatewaySetupProblem,
   isGatewayConfigured,
-  resolveGatewayAdapter,
   resolveGatewayRoute,
 } from "@/lib/ai/gateway";
 
-export type AiRuntimeMode = "auto" | "gateway" | "dev-direct";
+export type { AiRuntimeConfig, AiRuntimeMode } from "@/lib/ai/contracts";
 
 /** Production always uses AI Gateway. Direct provider calls are dev/test only. */
 export function aiRuntimeMode(): AiRuntimeMode {
@@ -32,25 +33,6 @@ export function aiRuntimeMode(): AiRuntimeMode {
 export function isGatewayRuntime(): boolean {
   return aiRuntimeMode() === "gateway";
 }
-
-export type AiRuntimeConfig = {
-  preset: AiProviderPreset;
-  flavor: AiFlavor;
-  apiKey: string;
-  baseUrl: string | null;
-  model: string;
-  network: boolean;
-  modelsCache: AiModelsCache;
-  ready: boolean;
-  missing: string[];
-  runtimeMode: AiRuntimeMode;
-  /** resolved gateway id when running through a gateway */
-  gatewayId?: string;
-  /** effective chat path (gateway or provider) */
-  chatPath?: string;
-  /** gateway/protocol headers merged by the adapter */
-  headers?: Record<string, string>;
-};
 
 /**
  * Single readiness rule for reads and model overrides. In Gateway mode a
@@ -64,6 +46,7 @@ export function runtimeReady(
 ): boolean {
   if (config.missing.length > 0) return false;
   if (mode !== "gateway") return true;
+  if (config.flavor === "cloudflare-workers-ai") return true;
   return isGatewayConfigured({ gatewayId: config.gatewayId, env });
 }
 
@@ -83,13 +66,16 @@ export async function readAiConfig(providerId?: string): Promise<AiRuntimeConfig
     // would describe the placeholder preset, not a real choice.
     missing.push("Provider");
   } else {
+    if (runtime.entry.credentialError) missing.push("API key");
     if (preset.requiresApiKey && !runtime.apiKey) missing.push("API key");
     if (preset.requiresBaseUrl && !runtime.baseUrl) missing.push("Base URL");
     if (!model) missing.push("Model");
+    else if (!runtime.selectedModelAvailable) missing.push("Model");
   }
 
   const gatewayId = activeGatewayId();
   const runtimeMode = aiRuntimeMode();
+  const egress = decideCompletionEgress({ providerId: preset.id, runtimeMode, gatewayId });
   return {
     preset,
     flavor,
@@ -102,21 +88,49 @@ export async function readAiConfig(providerId?: string): Promise<AiRuntimeConfig
     missing,
     runtimeMode,
     gatewayId,
+    egressMode: egress.mode,
+    egressReason: egress.reason,
+    routeCategory: egress.routeCategory,
   };
 }
 
-/** Resolve the effective request route: direct provider or the active gateway adapter. */
-export function withGatewayRoute(config: AiRuntimeConfig): AiRuntimeConfig {
+/** Resolve the effective request route: active gateway adapter or explicit direct/native policy. */
+export async function withGatewayRoute(config: AiRuntimeConfig): Promise<AiRuntimeConfig> {
   if (!isGatewayRuntime()) return config;
+  const gatewayId = config.gatewayId ?? activeGatewayId();
+  const egress = decideCompletionEgress({
+    providerId: config.preset.id,
+    runtimeMode: config.runtimeMode ?? aiRuntimeMode(),
+    gatewayId,
+  });
+  if (egress.mode !== "gateway") {
+    return {
+      ...config,
+      gatewayId: undefined,
+      egressMode: "direct",
+      egressReason: egress.reason,
+      routeCategory: egress.routeCategory,
+    };
+  }
+  const providerPath = await getGatewayProviderPath(gatewayId, config.preset.id);
   const route = resolveGatewayRoute({
     providerId: config.preset.id,
     flavor: config.flavor,
     chatPath: config.preset.chatPath,
-    gatewayProviderPath: config.preset.gatewayProviderPath,
-    gatewayId: config.gatewayId,
+    providerPath,
+    gatewayId,
   });
   if (!route) return config;
-  return { ...config, baseUrl: route.baseUrl, chatPath: route.chatPath, headers: route.headers, gatewayId: route.gatewayId };
+  return {
+    ...config,
+    baseUrl: route.baseUrl,
+    chatPath: route.chatPath,
+    headers: route.headers,
+    gatewayId: route.gatewayId,
+    egressMode: "gateway",
+    egressReason: egress.reason,
+    routeCategory: "gateway",
+  };
 }
 
 /** Read one Setting row (empty string when absent). */
@@ -133,12 +147,10 @@ export function describeAiSetupProblem(cfg: Pick<AiRuntimeConfig, "missing" | "p
   if (cfg.missing.includes("Provider")) {
     return `The AI assistant is not set up yet — no AI provider has been chosen. An admin can choose one in ${AI_SETTINGS_LOCATION}.`;
   }
-  if (cfg.runtimeMode === "gateway" && !isGatewayConfigured({ gatewayId: cfg.gatewayId })) {
-    const adapter = resolveGatewayAdapter(cfg.gatewayId);
-    if (adapter?.id === "cloudflare") {
-      return "The AI assistant is not set up yet — Cloudflare AI Gateway is not configured. Set CLOUDFLARE_AI_GATEWAY_BASE_URL on the server.";
-    }
-    return `The AI assistant is not set up yet — ${adapter?.label ?? "AI Gateway"} is not configured.`;
+  const egress = decideCompletionEgress({ providerId: cfg.preset.id, runtimeMode: cfg.runtimeMode, gatewayId: cfg.gatewayId });
+  if (egress.mode === "gateway" && !isGatewayConfigured({ gatewayId: cfg.gatewayId })) {
+    const problem = gatewaySetupProblem({ gatewayId: cfg.gatewayId });
+    return `The AI assistant is not set up yet — ${problem ?? "AI Gateway is not configured."}`;
   }
   return `The AI provider (${cfg.preset.vendor}) is not fully set up — missing: ${cfg.missing.join(", ")}. An admin can complete it in ${AI_SETTINGS_LOCATION}.`;
 }

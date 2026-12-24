@@ -184,7 +184,7 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       preferred: existing?.model ?? (await preferredModelOf(account.id, key)),
       message,
       previousTier: previousAutoTier(history),
-    });
+    }, account.role);
   } catch (e) {
     if (e instanceof ModelChoiceError) return failReserved(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
     throw e;

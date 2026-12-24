@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on active-user session, chat assistant resolver, role-filtered assistant model options, billing/credits and tool catalog
+ * [OUTPUT]: exports dynamic GET handler for /api/ai/chat/capabilities bootstrap payload
+ * [POS]: chat capabilities API boundary; filters assistant models by catalog assignedRoles for the signed-in user's role
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { toolsForRole } from "@/lib/ai/tools/catalog";
@@ -32,7 +38,7 @@ export async function GET(req: NextRequest) {
     const preferred = await preferredModelOf(user.id, key);
     const defaultChoice: ModelChoice = isChoiceAllowed(profile, profile.defaultModel) ? profile.defaultModel : fallbackDefaultModel(profile.models);
     const selectedModel: ModelChoice = preferred && isChoiceAllowed(profile, preferred) ? preferred : defaultChoice;
-    const models = await assistantModelOptions(profile);
+    const models = await assistantModelOptions(profile, role);
     const assistant: CapabilitiesAssistant = { key, name: profile.name, greeting: profile.greeting, starters: profile.starters, models, selectedModel, enabled: true };
 
     // credits: priced at the selected model (Auto: the first allowed model, as a guide; each reply shows its own)

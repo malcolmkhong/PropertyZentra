@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on custom provider records, provider-config store, Prisma/audit helpers
+ * [INPUT]: depends on custom provider records, provider-config store, credential store and config lock
  * [OUTPUT]: exports list/get/create/update/delete custom provider views for admin API/UI and runtime config
- * [POS]: application service for dynamic providers; keeps AiCustomProvider credentials encrypted and provider config cache per provider
+ * [POS]: application service for dynamic providers; writes AiCustomProvider metadata and provider config/credentials inside one locked transaction
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { auditLog } from "@/lib/core/audit";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/ai/provider-config";
 import {
   createCustomProviderRecord,
+  customProviderPreset,
   deleteCustomProviderRecord,
   getCustomProviderRecordById,
   listCustomProviderRecords,
@@ -26,12 +27,21 @@ import {
   type CustomProviderRecord,
 } from "@/lib/ai/providers/custom";
 import { customProviderId } from "@/lib/ai/providers";
+import { deleteProviderCatalog, getProviderCatalogState } from "@/lib/ai/model-catalog";
+import { validatePublicHttpsUrlWithDns } from "@/lib/ai/url-safety";
+import { withProviderConfigLock } from "@/lib/ai/provider-config-lock";
+import { getProviderCredentialRecord, getProviderCredentialsMap } from "@/lib/ai/provider-credentials";
 import type { ServiceActor } from "./service-utils";
 
 export type CustomProviderView = ReturnType<typeof sanitizeCustomProvider> &
   Pick<ReturnType<typeof sanitizeEntry>, "baseUrl" | "selectedModel" | "modelsCache" | "connection">;
 
-function viewOf(record: CustomProviderRecord, file: ProviderConfigFile): CustomProviderView {
+async function credentialKey(providerId: string): Promise<string | null> {
+  const record = await getProviderCredentialRecord(providerId);
+  return record?.encryptedKey ?? null;
+}
+
+function viewOf(record: CustomProviderRecord, file: ProviderConfigFile, encryptedKey: string | null = null): CustomProviderView {
   const providerId = customProviderId(record.providerKey);
   const entry = file.providers[providerId];
   const fallback = {
@@ -43,7 +53,7 @@ function viewOf(record: CustomProviderRecord, file: ProviderConfigFile): CustomP
   };
   const current = entry ?? fallback;
   return {
-    ...sanitizeCustomProvider(record),
+    ...sanitizeCustomProvider(record, encryptedKey),
     baseUrl: current.baseUrl,
     selectedModel: current.selectedModel,
     modelsCache: current.modelsCache,
@@ -51,10 +61,22 @@ function viewOf(record: CustomProviderRecord, file: ProviderConfigFile): CustomP
   };
 }
 
-function validateBaseUrl(value: unknown): string {
-  const url = String(value ?? "").trim().replace(/\/+$/, "");
-  if (!/^https:\/\/\S+$/i.test(url) || url.length > 500) throw new Error("baseUrl is required and must be a https URL (max 500 characters)");
-  return url;
+async function validateBaseUrl(value: unknown): Promise<string> {
+  try {
+    return await validatePublicHttpsUrlWithDns(value, "baseUrl");
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message.replace("must be a https URL", "is required and must be a public https URL") : "baseUrl is invalid");
+  }
+}
+
+async function applyCatalogModels(view: CustomProviderView, record: CustomProviderRecord): Promise<CustomProviderView> {
+  const preset = customProviderPreset(record);
+  const catalog = await getProviderCatalogState(view.providerId, preset);
+  if (!catalog.hasRows) return view;
+  return {
+    ...view,
+    modelsCache: { syncedAt: catalog.syncedAt, source: catalog.source, models: catalog.models },
+  };
 }
 
 function selectedModelOf(input: CustomProviderInput): string | undefined {
@@ -67,39 +89,57 @@ function selectedModelOf(input: CustomProviderInput): string | undefined {
 }
 
 export async function listCustomProviders(): Promise<CustomProviderView[]> {
-  const { file } = await loadProviderConfigFile();
-  const records = await listCustomProviderRecords();
-  return records.map((record) => viewOf(record, file));
+  const [{ file }, records, credentials] = await Promise.all([
+    loadProviderConfigFile(),
+    listCustomProviderRecords(),
+    getProviderCredentialsMap(),
+  ]);
+  return Promise.all(
+    records.map(async (record) => {
+      const view = viewOf(record, file, credentials.get(customProviderId(record.providerKey))?.encryptedKey ?? null);
+      return applyCatalogModels(view, record);
+    }),
+  );
 }
 
 export async function getCustomProviderView(id: string): Promise<CustomProviderView | null> {
   const record = await getCustomProviderRecordById(id);
   if (!record) return null;
-  const { file } = await loadProviderConfigFile();
-  return viewOf(record, file);
+  const [{ file }, encryptedKey] = await Promise.all([
+    loadProviderConfigFile(),
+    credentialKey(customProviderId(record.providerKey)),
+  ]);
+  return applyCatalogModels(viewOf(record, file, encryptedKey), record);
 }
 
 export async function createCustomProvider(
   input: CustomProviderInput & { baseUrl?: unknown; selectedModel?: unknown },
   actor: ServiceActor,
 ): Promise<CustomProviderView> {
-  const baseUrl = validateBaseUrl(input.baseUrl);
+  const baseUrl = await validateBaseUrl(input.baseUrl);
   const selectedModel = selectedModelOf(input) ?? "";
-  const record = await createCustomProviderRecord(input);
-  const providerId = customProviderId(record.providerKey);
-  const { file } = await loadProviderConfigFile();
-  const { entry } = getEntry(file, providerId);
-  entry.baseUrl = baseUrl;
-  entry.selectedModel = selectedModel;
-  setConnection(entry, "not_connected", "Custom provider created — fetch models or test connection.");
-  await persistProviderConfigFile(file);
-  await auditLog({
-    source: "admin",
-    action: "ai_custom_provider_create",
-    message: `Custom AI provider "${record.displayName}" created by ${actor.name}`,
-    meta: { providerId, providerKey: record.providerKey, apiType: record.apiType, hasKey: Boolean(record.encryptedApiKey) },
+  const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+  if (apiKey.length > 500) throw new Error("apiKey must be at most 500 characters");
+  const result = await withProviderConfigLock(async (tx) => {
+    const record = await createCustomProviderRecord(input, tx);
+    const providerId = customProviderId(record.providerKey);
+    const { file } = await loadProviderConfigFile(tx);
+    const { entry } = getEntry(file, providerId);
+    entry.baseUrl = baseUrl;
+    entry.selectedModel = selectedModel;
+    entry.apiKey = apiKey;
+    setConnection(entry, "not_connected", "Custom provider created — fetch models or test connection.");
+    await persistProviderConfigFile(file, tx);
+    await auditLog({
+      source: "admin",
+      action: "ai_custom_provider_create",
+      message: `Custom AI provider "${record.displayName}" created by ${actor.name}`,
+      meta: { providerId, providerKey: record.providerKey, apiType: record.apiType, hasKey: Boolean(apiKey) },
+    });
+    return { record, file, providerId };
   });
-  return viewOf(record, file);
+  const encryptedKey = (await getProviderCredentialRecord(result.providerId))?.encryptedKey ?? null;
+  return applyCatalogModels(viewOf(result.record, result.file, encryptedKey), result.record);
 }
 
 export async function updateCustomProvider(
@@ -107,47 +147,56 @@ export async function updateCustomProvider(
   input: CustomProviderInput & { baseUrl?: unknown; selectedModel?: unknown },
   actor: ServiceActor,
 ): Promise<CustomProviderView> {
-  const existing = await getCustomProviderRecordById(id);
-  if (!existing) throw new Error("Custom provider not found");
-  const providerId = customProviderId(existing.providerKey);
-  const { file } = await loadProviderConfigFile();
-  const { entry } = getEntry(file, providerId);
-  const patch: { baseUrl?: string; selectedModel?: string } = {};
-  if (input.baseUrl !== undefined) patch.baseUrl = validateBaseUrl(input.baseUrl);
-  const selectedModel = selectedModelOf(input);
-  if (selectedModel !== undefined) patch.selectedModel = selectedModel;
-  const updates = Object.keys(patch).length > 0 ? applyProviderPatch(entry, patch) : [];
-  if (input.apiKey !== undefined && typeof input.apiKey === "string" && input.apiKey.trim().length > 500) {
-    throw new Error("apiKey must be at most 500 characters");
-  }
-  const record = await updateCustomProviderRecord(id, input);
-  if (input.removeApiKey === true || (typeof input.apiKey === "string" && input.apiKey.trim() !== "")) {
-    setConnection(entry, "not_connected", "Custom provider credentials changed — fetch models or test connection.");
-  }
-  if (updates.some((u) => u.field === "baseUrl")) {
-    entry.modelsCache = { syncedAt: null, source: null, models: [] };
-    setConnection(entry, "not_connected", "Custom provider endpoint changed — fetch models or test connection.");
-  }
-  await persistProviderConfigFile(file);
-  await auditLog({
-    source: "admin",
-    action: "ai_custom_provider_update",
-    message: `Custom AI provider "${record.displayName}" updated by ${actor.name}`,
-    meta: { id, providerId, fields: [...updates.map((u) => u.field), ...(input.apiKey !== undefined ? ["apiKey"] : [])] },
+  const result = await withProviderConfigLock(async (tx) => {
+    const existing = await getCustomProviderRecordById(id, tx);
+    if (!existing) throw new Error("Custom provider not found");
+    const providerId = customProviderId(existing.providerKey);
+    const { file } = await loadProviderConfigFile(tx);
+    const { entry } = getEntry(file, providerId);
+    const patch: { baseUrl?: string; selectedModel?: string } = {};
+    if (input.baseUrl !== undefined) patch.baseUrl = await validateBaseUrl(input.baseUrl);
+    const selectedModel = selectedModelOf(input);
+    if (selectedModel !== undefined) patch.selectedModel = selectedModel;
+    const updates = Object.keys(patch).length > 0 ? applyProviderPatch(entry, patch) : [];
+    const apiKeyProvided = typeof input.apiKey === "string";
+    const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
+    if (apiKey.length > 500) throw new Error("apiKey must be at most 500 characters");
+    const record = await updateCustomProviderRecord(id, input, tx);
+    if (input.removeApiKey === true) entry.apiKey = "";
+    else if (apiKeyProvided) entry.apiKey = apiKey;
+    if (input.removeApiKey === true || apiKeyProvided) {
+      setConnection(entry, "not_connected", "Custom provider credentials changed — fetch models or test connection.");
+    }
+    if (updates.some((u) => u.field === "baseUrl")) {
+      entry.modelsCache = { syncedAt: null, source: null, models: [] };
+      setConnection(entry, "not_connected", "Custom provider endpoint changed — fetch models or test connection.");
+    }
+    await persistProviderConfigFile(file, tx);
+    await auditLog({
+      source: "admin",
+      action: "ai_custom_provider_update",
+      message: `Custom AI provider "${record.displayName}" updated by ${actor.name}`,
+      meta: { id, providerId, fields: [...updates.map((u) => u.field), ...(apiKeyProvided || input.removeApiKey === true ? ["apiKey"] : [])] },
+    });
+    return { record, file, providerId };
   });
-  return viewOf(record, file);
+  const encryptedKey = (await getProviderCredentialRecord(result.providerId))?.encryptedKey ?? null;
+  return applyCatalogModels(viewOf(result.record, result.file, encryptedKey), result.record);
 }
 
 export async function deleteCustomProvider(id: string, actor: ServiceActor): Promise<void> {
-  const record = await getCustomProviderRecordById(id);
-  if (!record) throw new Error("Custom provider not found");
-  const providerId = customProviderId(record.providerKey);
-  await deleteCustomProviderRecord(id);
-  await removeProviderConfigEntry(providerId);
-  await auditLog({
-    source: "admin",
-    action: "ai_custom_provider_delete",
-    message: `Custom AI provider "${record.displayName}" deleted by ${actor.name}`,
-    meta: { id, providerId },
+  await withProviderConfigLock(async (tx) => {
+    const record = await getCustomProviderRecordById(id, tx);
+    if (!record) throw new Error("Custom provider not found");
+    const providerId = customProviderId(record.providerKey);
+    await deleteCustomProviderRecord(id, tx);
+    await deleteProviderCatalog(providerId, tx);
+    await removeProviderConfigEntry(providerId, tx);
+    await auditLog({
+      source: "admin",
+      action: "ai_custom_provider_delete",
+      message: `Custom AI provider "${record.displayName}" deleted by ${actor.name}`,
+      meta: { id, providerId },
+    });
   });
 }

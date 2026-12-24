@@ -4,8 +4,8 @@
 Admin AI management pages. All pages render inside the admin shell with ADMIN role guard.
 
 - `page.tsx`: AI & Automation overview page.
-- `models/page.tsx`: Cloudflare model catalogue dashboard page.
-- `models/_components/model-catalogue-manager.tsx`: catalogue sync, search, defaults and role controls.
+- `models/page.tsx`: canonical runtime model catalog dashboard page.
+- `models/_components/model-catalogue-manager.tsx`: catalog sync, search, enable/availability, fast/strong defaults and role controls.
 - `providers/page.tsx`: custom AI providers admin page.
 - `providers/_components/custom-providers-manager.tsx`: list, create, edit, delete, key removal, model fetch and connection test for custom providers.
 
