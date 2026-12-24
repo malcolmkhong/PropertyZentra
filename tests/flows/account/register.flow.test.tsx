@@ -85,6 +85,6 @@ describe("Public registration with Google primary and email optional", () => {
     });
     expect(account).toBeTruthy();
     const consents = await db.aiDataConsent.findMany({ where: { userId: record.id }, select: { status: true, source: true } });
-    expect(consents.length).toBe(5);
+    expect(consents.length).toBe(8);
   });
 });

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on inquiry API, dialog primitives and the client analytics gateway
+ * [OUTPUT]: exports AgentCard and AgentCardInfo with enquiry, viewing and report actions plus consent-gated listing events
+ * [POS]: property-detail agent contact island; never sends names, emails, free text or preferred dates to analytics
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState, useEffect } from "react";
@@ -25,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { captureClientEvent } from "@/lib/analytics/client";
 import { malaysiaIsoDate } from "@/lib/core/format";
 
 export type AgentCardInfo = {
@@ -102,6 +109,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
           message: enquiryMessage.trim(),
         }),
       }, "Please try again shortly.");
+      void captureClientEvent("enquiry_submitted", { property_id: info.propertyId, listing_type: info.listingType, source: "property_agent_card" });
       toast.success("Enquiry sent", { description: `${info.name} will reply to your message.` });
       setEnquiryOpen(false);
       setEnquiryName(""); setEnquiryEmail(""); setEnquiryMessage("");
@@ -137,6 +145,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
         },
         "Please try again shortly."
       );
+      void captureClientEvent("viewing_requested", { property_id: info.propertyId, listing_type: info.listingType });
       toast.success("Viewing request sent", {
         description: `${info.name} will confirm your slot shortly.`,
       });
@@ -178,6 +187,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
         },
         "Please try again shortly."
       );
+      void captureClientEvent("listing_reported", { property_id: info.propertyId, listing_type: info.listingType });
       toast.success("Report submitted", {
         description: "Our moderation team will review this listing.",
       });

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on agent navigation config, portal sidebar, notifications, sign-out helper and the ph-no-capture replay block class
+ * [OUTPUT]: exports AgentShell, the agent portal frame excluded from session replay
+ * [POS]: agent route-group presentation; layouts enforce approved-agent access before rendering it
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -82,7 +88,7 @@ export function AgentShell({ user, badges, children }: { user: AgentShellUser; b
 
   // same frame as the member area (/account): a centred 1280 px page with the menu as a card on the left
   return (
-    <div className="min-h-screen bg-background">
+    <div className="ph-no-capture min-h-screen bg-background">
       <div {...PORTAL_FRAME_ATTR} className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 lg:flex-row lg:px-8">
         <PortalSidebar
           label="Agent navigation"

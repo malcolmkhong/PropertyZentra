@@ -1,9 +1,15 @@
+/**
+ * [INPUT]: depends on Next.js Link, Logo and the ph-no-capture replay block class
+ * [OUTPUT]: exports AuthLayout, the split-screen login/register shell excluded from session replay
+ * [POS]: auth route-group boundary; wraps login, register and auth error pages
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import Link from "next/link";
 import { Logo } from "@/components/layout/logo";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+    <div className="ph-no-capture grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
       {/* brand panel */}
       <div className="relative hidden flex-col justify-between overflow-hidden bg-charcoal p-10 text-white lg:flex">
         <div

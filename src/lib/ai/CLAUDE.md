@@ -8,7 +8,7 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `contracts/`: neutral protocol, gateway and runtime-configuration contracts; no orchestration code.
 - `gateway/`: gateway adapters and registry; owns gateway environment, auth headers, route resolution and setup diagnostics.
 - `providers/`: client-safe presets/model metadata/pricing plus server-only custom-provider persistence and credential encryption.
-- `runtime.ts`: single completion, connection-test and model-sync entry point; resolves egress policy, dispatches OpenAI/Anthropic/Workers AI adapters, writes usage ledger with egress/error/upstream metadata and cost rows.
+- `runtime.ts`: single completion, connection-test and model-sync entry point; resolves egress policy, dispatches OpenAI/Anthropic/Workers AI adapters, writes usage ledger with egress/error/upstream metadata and cost rows, and fires non-blocking metadata-only PostHog `$ai_generation` capture (content only with `AI_CONTENT_DIAGNOSTICS`, never for admins).
 - `runtime-config.ts`: runtime mode, provider configuration resolution, gateway routing via `egress.ts` and setup-problem text; re-exports neutral runtime types.
 - `egress.ts`: explicit completion/discovery egress policy (active gateway, native-direct or documented direct reason); decides discovery gateway routing from provider strategy + `AiGatewayRoute`.
 - `provider-config.ts`: server-only normalized provider configuration store (`AiProviderConfig` + `AiProviderCredential`) for base URL, model, cache, connection state and runtime resolution; runtime model lists are derived from `model-catalog.ts`; legacy Setting JSON is read-only fallback.
@@ -35,7 +35,7 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `chat-blocks.ts`: ChatBlock store and operations.
 - `chat-checks.ts`: chat checks.
 - `chat-completion.ts`: chat completion wrapper and usage wiring.
-- `chat-engine.ts`: chat turn tool loop.
+- `chat-engine.ts`: chat turn tool loop; creates one trace id per turn and emits `$ai_span` events for tool steps with metadata-only content unless `AI_CONTENT_DIAGNOSTICS` is active.
 - `chat-facts.ts`: platform fact lookup.
 - `chat-guards.ts`: chat guards.
 - `chat-history.ts`: chat history handling.

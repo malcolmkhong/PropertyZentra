@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on admin navigation config, notifications, sign-out helper and the ph-no-capture replay block class
+ * [OUTPUT]: exports AdminShell, the admin console frame excluded from session replay
+ * [POS]: admin route-group presentation; layouts enforce ADMIN access before rendering it
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -181,7 +187,7 @@ export function AdminShell({
   const activeLabel = ALL_NAV_LINKS.find((link) => isLinkActive(link, pathname))?.label ?? "Admin";
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="ph-no-capture flex min-h-screen bg-background">
       {/* desktop sidebar */}
       <aside
         className={cn(

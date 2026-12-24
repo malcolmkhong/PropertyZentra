@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on /api/agent/apply, router refresh and the client analytics gateway
+ * [OUTPUT]: exports AgentApplicationCard with application submission and consent-gated analytics event
+ * [POS]: member/agent application form; submits the application and emits only the previous status
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState, useTransition } from "react";
@@ -14,6 +20,7 @@ import { LpephVerificationCard, type LpephVerificationData } from "@/components/
 import { Building2, CheckCircle2, Clock3, XCircle, Loader2, ShieldCheck } from "lucide-react";
 import { formatDate } from "@/lib/core/format";
 import { apiErrorMessage, apiJson } from "@/lib/core/api-client";
+import { captureClientEvent } from "@/lib/analytics/client";
 
 type Values = { phone: string; bio: string };
 
@@ -94,6 +101,7 @@ export function AgentApplicationCard({
         toast.error(apiErrorMessage(error, "Could not submit your application."));
         return;
       }
+      void captureClientEvent("agent_application_submitted", { previous_status: agentStatus });
       toast.success("Application submitted", {
         description: "Our team will review your details and notify you.",
       });

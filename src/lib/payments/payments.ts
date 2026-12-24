@@ -1,16 +1,20 @@
 /**
- * Payment gateways — Stripe Checkout and iPay88 form-post integration for the
- * credits system. Both fulfil into the same PaymentOrder flow:
+ * [INPUT]: depends on Prisma payment/credit models, Stripe/iPay88 config and the server analytics conversion hook
+ * [OUTPUT]: exports Stripe/iPay88 config readers, gatewayStatus, fulfillOrder, markOrderFailed and checkout helpers
+ * [POS]: payment gateway boundary; idempotent fulfilment grants credits atomically and emits consent-gated conversion after commit
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Both gateways fulfil into the same PaymentOrder flow:
  *   create order (PENDING) -> gateway checkout -> signature-verified callback
  *   -> mark PAID + grant credits atomically (fulfillOrder, idempotent).
- *
  * Keys are configured in Admin -> Settings -> Credits & payments. When a
  * gateway is not configured the account UI shows a clear "not configured"
- * state instead of failing silently.
+ * state instead of failing silently. Analytics never blocks the webhook.
  */
 import crypto from "crypto";
 import { db } from "@/lib/core/db";
 import { applyCreditEventInTransaction } from "@/lib/payments/credits";
+import { captureServerConversion } from "@/lib/analytics/observability";
 
 async function getSetting(key: string): Promise<string> {
   const row = await db.setting.findUnique({ where: { key }, select: { value: true } });
@@ -74,8 +78,18 @@ export async function gatewayStatus(): Promise<{ stripe: boolean; ipay88: boolea
 // Fulfilment (shared by both gateways) — idempotent
 // ---------------------------------------------------------------------------
 
+type FulfilmentOutcome = {
+  fulfilled: boolean;
+  alreadyPaid: boolean;
+  userId?: string;
+  gateway?: string;
+  amountSen?: number;
+  creditsSen?: number;
+  currency?: string;
+};
+
 export async function fulfillOrder(orderId: string, providerRef: string): Promise<{ fulfilled: boolean; alreadyPaid: boolean }> {
-  return db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx): Promise<FulfilmentOutcome> => {
     const order = await tx.paymentOrder.findUnique({ where: { id: orderId } });
     if (!order) throw new Error("Order not found");
     if (order.status === "PAID") return { fulfilled: false, alreadyPaid: true };
@@ -98,8 +112,25 @@ export async function fulfillOrder(orderId: string, providerRef: string): Promis
       note: `${order.gateway} purchase ${order.reference}`,
       orderId: order.id,
     });
-    return { fulfilled: true, alreadyPaid: false };
+    return {
+      fulfilled: true,
+      alreadyPaid: false,
+      userId: order.userId,
+      gateway: order.gateway,
+      amountSen: order.amountSen,
+      creditsSen: order.creditsSen,
+      currency: order.currency,
+    };
   });
+  if (outcome.fulfilled && outcome.userId) {
+    void captureServerConversion("credits_purchased", outcome.userId, {
+      gateway: outcome.gateway,
+      amount_sen: outcome.amountSen,
+      credits_sen: outcome.creditsSen,
+      currency: outcome.currency,
+    });
+  }
+  return { fulfilled: outcome.fulfilled, alreadyPaid: outcome.alreadyPaid };
 }
 
 export async function markOrderFailed(orderId: string, note: string): Promise<void> {

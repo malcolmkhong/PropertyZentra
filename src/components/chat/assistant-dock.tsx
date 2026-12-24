@@ -269,7 +269,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
           type="button"
           onClick={() => setOpen(true)}
           aria-label={name}
-          className="fixed bottom-[calc(1.25rem+var(--dock-bottom-offset,0px))] right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-bronze text-white shadow-lg transition-[transform,bottom] hover:scale-105 hover:bg-bronze-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="ph-no-capture fixed bottom-[calc(1.25rem+var(--dock-bottom-offset,0px))] right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-bronze text-white shadow-lg transition-[transform,bottom] hover:scale-105 hover:bg-bronze-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Sparkles className="h-6 w-6" />
           {waiting && <span className="absolute -right-0.5 -top-0.5 h-4 w-4 rounded-full border-2 border-background bg-destructive" aria-hidden />}
@@ -281,7 +281,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
           <div
             role="dialog"
             aria-label={name}
-            className="fixed z-50"
+            className="ph-no-capture fixed z-50"
             style={{ left: geometry.x, top: geometry.y, width: geometry.w, height: geometry.h }}
           >
             <div className={cn("flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-2xl", FOCUS_SCOPE)}>{panel}</div>
@@ -310,7 +310,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
         )
       ) : (
         <Drawer open={open} onOpenChange={setOpen} repositionInputs={false}>
-          <DrawerContent aria-describedby={undefined} className="h-[92dvh] max-h-[92dvh] data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:mt-0 bg-card">
+          <DrawerContent aria-describedby={undefined} className="ph-no-capture h-[92dvh] max-h-[92dvh] data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:mt-0 bg-card">
             <DrawerTitle className="sr-only">{name}</DrawerTitle>
             <div className={cn("flex min-h-0 flex-1 flex-col", FOCUS_SCOPE)}>{panel}</div>
           </DrawerContent>

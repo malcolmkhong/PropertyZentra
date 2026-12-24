@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on session state, saved-search API, UI primitives and the client analytics gateway
+ * [OUTPUT]: exports SaveSearchButton and search URL helpers; saves searches and emits filter-count analytics only
+ * [POS]: results-toolbar client island; visitors see login, members save searches, staff do not see it
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 /**
@@ -14,6 +20,7 @@ import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { BookmarkPlus } from "lucide-react";
 import { apiJson, ApiError } from "@/lib/core/api-client";
+import { captureClientEvent } from "@/lib/analytics/client";
 import { savedSearchParams, suggestSearchName } from "@/lib/property/client/saved-search-params";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -100,6 +107,7 @@ function SaveSearchDialog({ filters, suggested, onClose }: { filters: Record<str
     setError(null);
     try {
       await apiJson("/api/saved-searches", { method: "POST", body: JSON.stringify({ name: trimmed, query: JSON.stringify(filters), alertsEnabled: notify }) });
+      void captureClientEvent("search_saved", { alerts_enabled: notify, filter_count: Object.keys(filters).length, filter_keys: Object.keys(filters) });
       toast.success(notify ? "Saved — we'll notify you of new matches" : "Search saved", {
         action: { label: "Saved searches", onClick: () => (window.location.href = SAVED_SEARCHES_PAGE) },
       });

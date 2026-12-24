@@ -75,6 +75,7 @@ feature details live in the linked source-of-truth documents.
 | System map, modules, AI architecture, LPEPH overview | `ARCHITECTURE.md` |
 | Infrastructure, environment, CI/CD, release pipeline, migrations, Vercel container, secrets | `DEPLOYMENT.md` |
 | Authentication, Better Auth/Sentinel, RBAC, PDPA, data handling | `SECURITY.md` |
+| Consent-gated PostHog analytics, replay and AI Observability | `DEPLOYMENT.md`, `SECURITY.md`, `src/lib/analytics/CLAUDE.md` and `docs/legal/privacy-policy.*` |
 | Verification policy, layers, commands, evidence rules | `TESTING.md` |
 | Production safety, concurrency, cost, abuse, reliability and scale rules for new features | `docs/PRODUCTION-ENGINEERING-PRINCIPLES.md` |
 | Public caching, cache tags, loading boundaries, lazy AI dock | `docs/PERFORMANCE.md` |

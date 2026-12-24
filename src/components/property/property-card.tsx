@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on session state, saved-property API, formatting helpers and the client analytics gateway
+ * [OUTPUT]: exports PropertyCard, PropertyCardData, COMPARE_KEY and MAX_COMPARE with save/compare actions and consent-gated save events
+ * [POS]: shared listing card used by listings, search and similar-property sections
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -10,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/core/utils";
 import { parseList, formatSqft, labelize, formatRM } from "@/lib/core/format";
 import { apiJson, ApiError } from "@/lib/core/api-client";
+import { captureClientEvent } from "@/lib/analytics/client";
 
 /** localStorage key holding the slugs picked for the property comparison page. */
 export const COMPARE_KEY = "propertyzentra:compare";
@@ -64,6 +71,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
       if (!saved) {
         try {
           await apiJson("/api/saved-properties", { method: "POST", body: JSON.stringify({ propertyId: property.id }) });
+          void captureClientEvent("property_saved", { property_id: property.id, listing_type: property.listingType, property_type: property.propertyType });
           toast.success("Saved to your watchlist");
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 409)) throw error;
@@ -72,6 +80,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
         setSaved(true);
       } else {
         await apiJson(`/api/saved-properties?propertyId=${property.id}`, { method: "DELETE" });
+        void captureClientEvent("property_unsaved", { property_id: property.id, listing_type: property.listingType });
         toast.success("Removed from saved properties");
         setSaved(false);
       }
