@@ -40,7 +40,20 @@ Environment ownership:
 | `PROVIDER_KEY_ENCRYPTION_SECRET` | yes for archive and provider keys | local, Vercel Production/Preview | AES-256-GCM master key for encrypted chat archives and AI provider credentials (`AiProviderCredential`, with legacy compatibility columns kept during the migration window). Server-only; minimum 16 characters. |
 | `TURNSTILE_*` | no | local reference; Vercel only after wiring | Reserved for future visitor AI verification. Do not remove the credential from secure storage; inactive until verification code ships. |
 | `MAP_TEST_BASE_URL`, `MAP_TEST_DATABASE_URL` | no | `.env.local` only | Local external map/chat test overrides; never sync to Vercel. |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | no until analytics enabled | local, Vercel Production/Preview | Public PostHog project token. Empty disables all browser and server PostHog capture; never place a personal API key (`phx_`) here. |
+| `NEXT_PUBLIC_POSTHOG_HOST` | no | local, Vercel Production/Preview | PostHog ingestion origin (`https://us.i.posthog.com` or `https://eu.i.posthog.com`). Must match the project region. |
 | `VERCEL_TOKEN`, `VERCEL_OIDC_TOKEN` | no | `.env.local` only | Personal Vercel CLI/REST tokens; never commit or sync to Vercel env. |
+
+### PostHog project settings
+
+PostHog is consent-gated and off when `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is empty. Before setting the token:
+
+1. Create one project in the chosen region (US or EU). Keep the matching `NEXT_PUBLIC_POSTHOG_HOST`.
+2. Set project retention to match `docs/legal/privacy-policy.*`: analytics events up to 30 days, session replay up to 30 days, AI content diagnostics up to 7 days when enabled. If per-event retention is unavailable in the selected plan, set the project retention to the strictest period (7 days) before enabling `AI_CONTENT_DIAGNOSTICS`. If the policy changes, change both.
+3. Leave project-side autocapture and session replay defaults off; client code explicitly disables autocapture, exception autocapture, heatmaps and remote config. Replay starts only with `SESSION_REPLAY` consent on public routes with all text/inputs masked.
+4. Keep GeoIP/IP capture for coarse country/city only; server AI events disable GeoIP. Do not add personal properties to PostHog person profiles.
+5. Preview and Production may use separate PostHog projects. Keep `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` empty in Preview until consent flows are tested.
+6. Verify in PostHog that no capture request is sent before a visitor accepts analytics or a signed-in user enables `WEB_ANALYTICS`.
 
 ## Production release architecture
 

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on contact form API, UI primitives, toast and the client analytics gateway
+ * [OUTPUT]: exports ContactForm with validation, submission and consent-gated topic-only analytics event
+ * [POS]: public contact page client island; sends messages without putting contact details in analytics
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -21,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { captureClientEvent } from "@/lib/analytics/client";
 import { toast } from "sonner";
 
 const TOPICS = [
@@ -84,6 +91,7 @@ export function ContactForm({ agentName, agentId }: { agentName?: string; agentI
         return;
       }
 
+      void captureClientEvent("contact_form_submitted", { topic, is_agent_contact: Boolean(agentId) });
       toast.success("Message sent — the team will get back to you within one business day.");
       setSent(true);
       setName("");

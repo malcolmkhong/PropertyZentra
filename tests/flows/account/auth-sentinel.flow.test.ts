@@ -112,7 +112,7 @@ describe("Better Auth with Sentinel", () => {
     });
     expect(account).toBeTruthy();
     const consents = await db.aiDataConsent.findMany({ where: { userId: user!.id }, select: { consentType: true, status: true, source: true } });
-    expect(consents.length).toBe(5);
+    expect(consents.length).toBe(8);
     expect(consents.every((row) => row.source === "registration")).toBe(true);
     const byType = Object.fromEntries(consents.map((row) => [row.consentType, row.status]));
     expect(byType).toEqual({
@@ -121,6 +121,9 @@ describe("Better Auth with Sentinel", () => {
       AI_PROCESSING_INTERNAL: "ACTIVE",
       MODEL_TRAINING: "WITHDRAWN",
       CROSS_BORDER_AI: "ACTIVE",
+      WEB_ANALYTICS: "WITHDRAWN",
+      SESSION_REPLAY: "WITHDRAWN",
+      AI_CONTENT_DIAGNOSTICS: "WITHDRAWN",
     });
   });
 

@@ -1,6 +1,13 @@
+/**
+ * [INPUT]: depends on Next.js Link, Logo, nav config, contact icons and ConsentSettingsLink
+ * [OUTPUT]: exports SiteFooter with platform columns, contact details, legal/utility links and the privacy choices control
+ * [POS]: public layout footer; the public entry point for consent settings alongside navigation
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import Link from "next/link";
 import { Logo } from "./logo";
 import { POPULAR_AREA_LINKS, type NavItem } from "./nav-config";
+import { ConsentSettingsLink } from "./consent-settings-link";
 import { Phone, Mail, MapPin } from "lucide-react";
 
 /** Footer link columns, left to right. */
@@ -74,6 +81,7 @@ export function SiteFooter() {
               <Link href="/about-us" className="hover:text-white">About</Link>
               <Link href="/contact-us" className="hover:text-white">Contact</Link>
               <Link href="/blog" className="hover:text-white">Knowledge Hub</Link>
+              <ConsentSettingsLink />
               <Link href="/sitemap.xml" className="hover:text-white">Sitemap</Link>
             </div>
           </div>

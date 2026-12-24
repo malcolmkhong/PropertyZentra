@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on PortalSidebar, portal frame helpers, account section config and the ph-no-capture replay block class
+ * [OUTPUT]: exports AccountShell, the member area frame excluded from session replay
+ * [POS]: shared account route presentation; layouts load data and render this shell
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 /**
@@ -68,7 +74,7 @@ function accountSections(role: string, agentStatus: string | undefined, badges: 
 
 export function AccountShell({ user, badges, children }: { user: AccountShellUser; badges: AccountBadges; children: React.ReactNode }) {
   return (
-    <div {...PORTAL_FRAME_ATTR} className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 lg:flex-row lg:px-8">
+    <div {...PORTAL_FRAME_ATTR} className="ph-no-capture mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 lg:flex-row lg:px-8">
       <PortalSidebar
         label="Account navigation"
         name={user.name}

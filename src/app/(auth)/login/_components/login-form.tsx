@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on Better Auth client, portal landing rules and the client analytics gateway
+ * [OUTPUT]: exports LoginForm with email sign-in, portal switching and consent-gated sign-in event
+ * [POS]: login page client island; resolves the account role and routes to the correct portal
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -32,6 +38,7 @@ import {
 } from "@/lib/auth/permissions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/core/utils";
+import { captureClientEvent } from "@/lib/analytics/client";
 import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
 import { GoogleSignInGate, googleContinueUrl } from "../../_components/google-sign-in";
 
@@ -103,6 +110,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       }
 
       // Portal separation: the selected login method must admit this role.
+      void captureClientEvent("user_signed_in", { method: "email", portal });
       const landing = resolveLoginLanding(portal, role, callbackUrl);
       if (landing.switched) {
         const expected = landing.method;

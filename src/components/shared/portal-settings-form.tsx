@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on browser local storage, the dock language store and /api/account/consent
+ * [INPUT]: depends on browser local storage, the dock language store, /api/account/consent and shared consent labels
  * [OUTPUT]: exports PortalSettingsForm with language preference, consent labels and persisted portal settings
- * [POS]: shared member/agent settings island; labels AI memory consistently with the account consent screen
+ * [POS]: shared member/agent settings island; labels AI and analytics consent consistently with the account consent screen
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 "use client";
@@ -14,6 +14,7 @@ import { apiJson, errorMessage } from "@/lib/core/api-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDockStore } from "@/components/chat/dock-store";
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
+import { CONSENT_LABELS, CONSENT_POLICY_VERSION } from "@/features/consent/constants";
 
 type Settings = {
   language: ChatLanguage;
@@ -24,13 +25,6 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 type ConsentRow = { consentType: string; status: string };
-const CONSENT_LABELS: Record<string, string> = {
-  AI_MEMORY: "AI memory — let the assistant remember saved facts and preferences",
-  AI_PRODUCT_ANALYSIS: "Personalised answers — use past questions to improve replies",
-  AI_PROCESSING_INTERNAL: "Internal AI processing",
-  MODEL_TRAINING: "Model training",
-  CROSS_BORDER_AI: "Cross-border AI processing (required for the assistant)",
-};
 
 export function PortalSettingsForm({ userId, role }: { userId: string; role: "member" | "agent" }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -79,16 +73,25 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
     }
   }, []);
 
-  useEffect(() => { void loadConsents(); }, [loadConsents]);
+  useEffect(() => { queueMicrotask(() => void loadConsents()); }, [loadConsents]);
+
+  async function putConsent(consentType: string, active: boolean) {
+    const result = await apiJson<{ ok: boolean; error?: string }>("/api/account/consent", {
+      method: "PUT",
+      body: JSON.stringify({ consentType, active, policyVersion: CONSENT_POLICY_VERSION }),
+    });
+    if (!result.ok) throw new Error(result.error ?? "Could not update consent");
+  }
 
   async function updateConsent(consentType: string, active: boolean) {
     try {
-      const result = await apiJson<{ ok: boolean; error?: string }>("/api/account/consent", {
-        method: "PUT",
-        body: JSON.stringify({ consentType, active, policyVersion: "2026-12-13" }),
-      });
-      if (!result.ok) throw new Error(result.error ?? "Could not update consent");
+      await putConsent(consentType, active);
+      if (consentType === "WEB_ANALYTICS" && !active) await putConsent("SESSION_REPLAY", false);
+      if (consentType === "SESSION_REPLAY" && active) await putConsent("WEB_ANALYTICS", true);
+      if (consentType === "AI_PRODUCT_ANALYSIS" && !active) await putConsent("AI_CONTENT_DIAGNOSTICS", false);
+      if (consentType === "AI_CONTENT_DIAGNOSTICS" && active) await putConsent("AI_PRODUCT_ANALYSIS", true);
       await loadConsents();
+      window.dispatchEvent(new Event("pz:consent-changed"));
     } catch (e) {
       toast.error(errorMessage(e, "Could not update consent"));
     }
@@ -98,7 +101,7 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
     <Card>
       <CardHeader>
         <CardTitle>Settings</CardTitle>
-        <CardDescription>Language is saved on this device. AI consent settings sync to your account.</CardDescription>
+        <CardDescription>Language is saved on this device. AI and analytics consent settings sync to your account.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <label className="block max-w-sm">
@@ -124,7 +127,8 @@ export function PortalSettingsForm({ userId, role }: { userId: string; role: "me
                 className="mt-1 h-4 w-4"
               />
               <span>
-                <span className="block text-sm font-medium">{CONSENT_LABELS[consent.consentType] ?? consent.consentType.replaceAll("_", " ")}</span>
+                <span className="block text-sm font-medium">{CONSENT_LABELS[consent.consentType as keyof typeof CONSENT_LABELS]?.title ?? consent.consentType.replaceAll("_", " ")}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{CONSENT_LABELS[consent.consentType as keyof typeof CONSENT_LABELS]?.description}</span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">Status: {consent.status}</span>
               </span>
             </label>

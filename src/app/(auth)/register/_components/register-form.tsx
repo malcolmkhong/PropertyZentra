@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on Better Auth client, validation helpers and the client analytics gateway
+ * [OUTPUT]: exports RegisterForm with email sign-up, validation and consent-gated sign-up event
+ * [POS]: registration page client island; creates the account and sends the user to account onboarding
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useState } from "react";
@@ -11,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { captureClientEvent } from "@/lib/analytics/client";
 import { cn } from "@/lib/core/utils";
 import { GoogleSignInGate, googleContinueUrl } from "../../_components/google-sign-in";
 
@@ -80,6 +87,7 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
 
+      void captureClientEvent("user_signed_up", { method: "email", newsletter_opt_in: newsletter });
       toast.success("Account created", { description: "Welcome to PropertyZentra." });
       router.push("/account?welcome=1");
       router.refresh();

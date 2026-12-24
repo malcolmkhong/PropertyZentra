@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- one orchestration file owns the complete chat turn loop */
 /**
- * [INPUT]: depends on runtime completion, tool gate (fresh policy per call), prompt builder, prompt-safety helpers and chat history
+ * [INPUT]: depends on runtime completion, tool gate (fresh policy per call), prompt builder, prompt-safety helpers, chat history and PostHog AI span capture
  * [OUTPUT]: exports runChatTurn(), chat turn/event/result contracts; attachments use ChatAttachmentInput from chat-attachments.ts
  * [POS]: single orchestration loop for all three assistants; carries trusted system instructions plus fenced untrusted summary/memory/attachment blocks and delegates every tool call to the policy gate
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -50,6 +50,7 @@
  * reasoning as it is generated (`reasoning_delta`) — is reported through `onProgress`.
  */
 import { runAiCompletion, type AiCompletionResult, type RunAiCompletionOptions, type UsageLogRef } from "@/lib/ai/runtime";
+import { captureAiSpan, newAiTraceId } from "@/lib/analytics/observability";
 import { toolByName, toolsForRole } from "@/lib/ai/tools/catalog";
 import { runToolViaGate, type GateDecision, type GateInput } from "@/lib/ai/tools/gate";
 import { maskSecrets, type ActorRole, type ToolArgs } from "@/lib/ai/tools/executors";
@@ -249,6 +250,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = {}): Promise<ChatTurnResult> {
   const complete = deps.complete ?? runAiCompletion;
+  const traceId = newAiTraceId();
+  const accountRole = input.accountRole ?? input.role;
   const runTool = deps.runTool ?? runToolViaGate;
   const sleep = deps.sleep ?? wait;
   const language = replyLanguageFor(input.userMessage, input.history.filter((m) => m.role === "USER").map((m) => m.content), input.language);
@@ -324,7 +327,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       temperature: 0.4,
       maxTokens: 2048,
       ...(input.model ? { provider: input.model.provider, model: input.model.model } : {}),
-      usageContext: { assistant: input.assistant, chatSessionId: input.sessionId, userId: input.userId },
+      usageContext: { assistant: input.assistant, chatSessionId: input.sessionId, userId: input.userId, traceId, accountRole },
       signal: input.signal,
     },
     report,
@@ -394,10 +397,11 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
   };
 
   /** One call of a step: `ui_show` by the block builder, every other tool through the gate. */
-  const runCall = (tool: string, args: ToolArgs, step: number): Promise<GateDecision> => {
-    if (tool === UI_SHOW_TOOL) return Promise.resolve(blocks.uiShowDecision(step));
+  const runCall = async (tool: string, args: ToolArgs, step: number): Promise<GateDecision> => {
+    if (tool === UI_SHOW_TOOL) return blocks.uiShowDecision(step);
+    const callStartedAt = Date.now();
     // the gate refuses unknown tools in plain words (and says where a person does it)
-    return runTool({
+    const decision = await runTool({
       toolName: tool,
       args,
       ctx: { userId: input.userId, userName: input.userName, role: input.role },
@@ -408,6 +412,19 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       // the result's skeleton appears only once the gate runs the tool: never next to a card or a refusal
       onExecute: () => blocks.executing(step),
     });
+    void captureAiSpan({
+      traceId,
+      userId: input.userId,
+      chatSessionId: input.sessionId,
+      assistant: input.assistant,
+      accountRole,
+      tool,
+      input: args,
+      output: decision.outcome === "EXECUTED" ? decision.result.data ?? decision.result.summary : undefined,
+      latencyMs: Date.now() - callStartedAt,
+      error: decision.outcome === "ERROR" ? "tool_error" : decision.outcome === "FORBIDDEN" ? "tool_forbidden" : undefined,
+    });
+    return decision;
   };
 
   for (let i = 0; i < maxSteps; i++) {

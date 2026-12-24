@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on /api/admin/data/consent, shared consent type vocabulary and UI primitives
+ * [OUTPUT]: exports AdminConsentManager with consent-type filters covering all consent types and read-only table
+ * [POS]: admin consent audit view; reads and exports consent rows without mutating consent state
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 /** Read-only admin consent audit: search, filter, paginate and export. */
@@ -8,12 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
+import { CONSENT_TYPES as ALL_CONSENT_TYPES } from "@/features/consent/constants";
 
 type ConsentRow = { id: string; userId: string; consentType: string; status: string; policyVersion: string; source: string; grantedAt: string | null; withdrawnAt: string | null };
 type ConsentPayload = { consents?: ConsentRow[]; total?: number };
 
 const PAGE_SIZE = 50;
-const CONSENT_TYPES = ["", "AI_MEMORY", "AI_PRODUCT_ANALYSIS", "AI_PROCESSING_INTERNAL", "MODEL_TRAINING", "CROSS_BORDER_AI"];
+const CONSENT_TYPES = ["", ...ALL_CONSENT_TYPES];
 
 export function AdminConsentManager() {
   const [rows, setRows] = useState<ConsentRow[]>([]);

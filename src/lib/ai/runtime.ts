@@ -1,5 +1,6 @@
+/* eslint-disable max-lines -- central completion entry point owns ledger, routing and AI observability capture */
 /**
- * [INPUT]: depends on provider config store, gateway route resolver, wire adapters, Prisma usage ledger and custom sync status
+ * [INPUT]: depends on provider config store, gateway route resolver, wire adapters, Prisma usage ledger, PostHog AI observability and custom sync status
  * [OUTPUT]: exports runAiCompletion, syncAiModels, testAiConnection, usage/credit helpers and runtime config re-exports
  * [POS]: single server-only AI execution entry point for chat, copilots, tests and model sync
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -9,8 +10,12 @@
  * (OpenAI chat-completions / Anthropic messages); both read neutral contracts and the
  * effective gateway route. Provider errors are redacted before ledger/display writes. There is no implicit built-in
  * provider: an unconfigured platform fails with an admin-facing setup message.
+ * PostHog AI Observability receives metadata only unless the signed-in member has AI content consent; admin
+ * surfaces never send content.
  */
+import { randomUUID } from "node:crypto";
 import { db } from "@/lib/core/db";
+import { captureAiGeneration } from "@/lib/analytics/observability";
 import {
   estimateAiCost,
   conservativeAiCostUsd,
@@ -217,8 +222,8 @@ export type RunAiCompletionOptions = {
 /** Output token cap applied when a caller does not pass one (prevents provider-default runaway replies). */
 export const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
 
-/** Chat linkage of a ledger row (AiUsageLog.assistant / chatSessionId / userId). */
-export type UsageContext = { assistant?: string; chatSessionId?: string; userId?: string };
+/** Chat linkage of a ledger row (AiUsageLog.assistant / chatSessionId / userId); traceId joins one turn's generations and spans. */
+export type UsageContext = { assistant?: string; chatSessionId?: string; userId?: string; traceId?: string; accountRole?: string };
 
 /**
  * Run one chat completion through the centrally configured provider and
@@ -238,6 +243,7 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   config.ready = runtimeReady(config, config.runtimeMode);
   const model = config.model || "(unconfigured)";
   const started = Date.now();
+  const traceId = opts.usageContext?.traceId || randomUUID();
   let gatewayUsed: string | undefined = config.gatewayId;
   let egressMode = config.egressMode ?? null;
   let egressReason = config.egressReason ?? null;
@@ -306,6 +312,28 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
       },
       usageContext: opts.usageContext,
     });
+    void captureAiGeneration({
+      traceId,
+      userId: opts.usageContext?.userId,
+      chatSessionId: opts.usageContext?.chatSessionId,
+      assistant: opts.usageContext?.assistant,
+      accountRole: opts.usageContext?.accountRole,
+      operation: opts.operation,
+      provider: config.preset.vendor,
+      model,
+      system: opts.system,
+      prompt: opts.prompt,
+      messages: opts.messages,
+      output: text,
+      inputTokens: usage.promptTokens,
+      outputTokens: usage.completionTokens,
+      cachedTokens: usage.cachedTokens,
+      costUsd: cost.costUsd,
+      latencyMs,
+      temperature: opts.temperature,
+      maxTokens: opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+      httpStatus: upstreamMeta?.upstreamStatus ?? null,
+    });
     return {
       text,
       usage: { promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, estimated: usage.estimated, ...(usage.cachedTokens !== undefined ? { cachedTokens: usage.cachedTokens } : {}) },
@@ -343,6 +371,24 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
         ...opts.usageContext,
       },
       usageContext: opts.usageContext,
+    });
+    void captureAiGeneration({
+      traceId,
+      userId: opts.usageContext?.userId,
+      chatSessionId: opts.usageContext?.chatSessionId,
+      assistant: opts.usageContext?.assistant,
+      accountRole: opts.usageContext?.accountRole,
+      operation: opts.operation,
+      provider: config.preset.vendor,
+      model,
+      system: opts.system,
+      prompt: opts.prompt,
+      messages: opts.messages,
+      latencyMs: Date.now() - started,
+      temperature: opts.temperature,
+      maxTokens: opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+      errorCategory: classification.category,
+      httpStatus: classification.status ?? null,
     });
     throw e;
   }

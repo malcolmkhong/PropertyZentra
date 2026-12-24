@@ -21,9 +21,10 @@
   `src/lib/auth/client.ts` registers `sentinelClient()` with the project identify URL, sends browser
   fingerprint headers and solves PoW challenges automatically. Risk checks fail open when hosted
   Infra is unreachable or rejects the key; malformed enforcement responses still fail closed.
-- **Account lifecycle hooks** — Better Auth `databaseHooks.user.create` creates default AI consent rows
-  (optional consents `AI_MEMORY`, `AI_PRODUCT_ANALYSIS`, `MODEL_TRAINING` start withdrawn; operational
-  processing and cross-border consent start active) and copies Google profile images to `User.avatar`.
+- **Account lifecycle hooks** — Better Auth `databaseHooks.user.create` creates default consent rows
+  (optional consents `AI_MEMORY`, `AI_PRODUCT_ANALYSIS`, `MODEL_TRAINING`, `WEB_ANALYTICS`,
+  `SESSION_REPLAY` and `AI_CONTENT_DIAGNOSTICS` start withdrawn; operational processing and
+  cross-border AI consent start active) and copies Google profile images to `User.avatar`.
   Admin suspension and data-rights deletion requests revoke the user's `Session` rows. `databaseHooks.session.create` blocks accounts
   whose status is not `ACTIVE` and writes a `signin.blocked` WARN audit row. Email sign-up and Google
   OAuth both run through Better Auth; admin user creation mirrors the credential `Account` row.
@@ -58,8 +59,11 @@
   draft blog/news metadata is never returned.
 - Personal features (saves, alerts, searches) are strictly ownership-scoped: PATCH/DELETE
   verify `userId` before mutation.
-- Minimal collection: name/email/phone only; PDPA-conscious — no trackers, no third-party
-  analytics wired by default; contact form data is stored solely to respond to enquiries.
+- Minimal collection: name/email/phone only; PDPA-conscious — PostHog analytics is consent-gated
+  and off by default (`WEB_ANALYTICS` / anonymous cookie choice), session replay is public-route
+  only with masking, AI events send metadata unless `AI_CONTENT_DIAGNOSTICS` is active and never
+  capture admin chats, and the PostHog token stays empty until the consent flow is verified;
+  contact form data is stored solely to respond to enquiries.
 
 ## Platform hardening
 
