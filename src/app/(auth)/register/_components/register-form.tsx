@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { authClient } from "@/lib/auth/client";
 import { toast } from "sonner";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
@@ -80,6 +81,7 @@ export function RegisterForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
 
+      posthog.capture("user_signed_up", { method: "email", newsletter_opt_in: newsletter, has_phone: Boolean(phone.trim()) });
       toast.success("Account created", { description: "Welcome to PropertyZentra." });
       router.push("/account?welcome=1");
       router.refresh();

@@ -6,7 +6,8 @@
  * [POS]: browser auth boundary for UI; the app supplies the live session, tests supply their own
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import posthog from "posthog-js";
 import { authClient } from "@/lib/auth/client";
 
 export type SessionRole = "USER" | "AGENT" | "ADMIN";
@@ -54,6 +55,29 @@ export function SessionProvider({ children, session }: ProviderProps) {
   const live = authClient.useSession();
   const user = live.data?.user as { id?: string; name?: string; email?: string; role?: string } | undefined;
   const liveState = toState(user, live.isPending);
+
+  // Keep PostHog on the same person as the live Better Auth session. This covers every way in
+  // (password, Google OAuth redirect, registration, page refresh) from one place. Test-injected
+  // sessions are ignored.
+  const identifiedId = useRef<string | null>(null);
+  const liveUserId = user?.id || null;
+  const livePending = live.isPending;
+  const liveEmail = user?.email;
+  const liveName = user?.name;
+  const liveRole = user?.role;
+  useEffect(() => {
+    if (session !== undefined || !posthog.__loaded) return;
+    if (liveUserId) {
+      if (identifiedId.current && identifiedId.current !== liveUserId) posthog.reset();
+      posthog.identify(liveUserId, { email: liveEmail, name: liveName, role: liveRole });
+      identifiedId.current = liveUserId;
+    } else if (!livePending && identifiedId.current) {
+      // signed out: the next visitor starts with a clean anonymous identity
+      posthog.reset();
+      identifiedId.current = null;
+    }
+  }, [session, liveUserId, livePending, liveEmail, liveName, liveRole]);
+
   // an explicit session (even a signed-out one) wins over the live session
   const value = session === undefined ? liveState : session;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

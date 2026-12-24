@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import posthog from "posthog-js";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -84,6 +85,7 @@ export function ContactForm({ agentName, agentId }: { agentName?: string; agentI
         return;
       }
 
+      posthog.capture("contact_form_submitted", { topic, is_agent_contact: Boolean(agentId) });
       toast.success("Message sent — the team will get back to you within one business day.");
       setSent(true);
       setName("");

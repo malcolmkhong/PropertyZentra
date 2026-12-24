@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Image from "next/image";
+import posthog from "posthog-js";
 import { toast } from "sonner";
 import {
   BadgeCheck,
@@ -102,6 +103,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
           message: enquiryMessage.trim(),
         }),
       }, "Please try again shortly.");
+      posthog.capture("enquiry_submitted", { property_id: info.propertyId, listing_type: info.listingType, source: "property_agent_card" });
       toast.success("Enquiry sent", { description: `${info.name} will reply to your message.` });
       setEnquiryOpen(false);
       setEnquiryName(""); setEnquiryEmail(""); setEnquiryMessage("");
@@ -137,6 +139,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
         },
         "Please try again shortly."
       );
+      posthog.capture("viewing_requested", { property_id: info.propertyId, listing_type: info.listingType, preferred_date: viewingDate });
       toast.success("Viewing request sent", {
         description: `${info.name} will confirm your slot shortly.`,
       });
@@ -178,6 +181,7 @@ export function AgentCard({ info }: { info: AgentCardInfo }) {
         },
         "Please try again shortly."
       );
+      posthog.capture("listing_reported", { property_id: info.propertyId, listing_type: info.listingType });
       toast.success("Report submitted", {
         description: "Our moderation team will review this listing.",
       });

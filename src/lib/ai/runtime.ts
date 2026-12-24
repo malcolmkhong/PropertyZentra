@@ -37,6 +37,7 @@ import { resolveDiscoveryEgress, type EgressDecision } from "@/lib/ai/egress";
 import type { AiCompletionUsage } from "@/lib/ai/contracts";
 import { redactAiError } from "@/lib/ai/errors";
 import { classifyAiError } from "@/lib/ai/error-taxonomy";
+import { captureAiGeneration, newAiTraceId } from "@/lib/ai/observability";
 import { errorMessage } from "@/lib/core/api-client";
 import { parseObj } from "@/lib/core/format";
 import { setCustomProviderSyncResult } from "@/lib/ai/providers/custom";
@@ -212,6 +213,8 @@ export type RunAiCompletionOptions = {
   signal?: AbortSignal;
   /** receives the model's reasoning while it is generated (OpenAI-compatible providers stream the reply for it) */
   onReasoningDelta?: (text: string) => void;
+  /** PostHog AI Observability trace id shared by every call of one chat turn; absent → this call is its own trace */
+  traceId?: string;
 };
 
 /** Output token cap applied when a caller does not pass one (prevents provider-default runaway replies). */
@@ -242,6 +245,19 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   let egressMode = config.egressMode ?? null;
   let egressReason = config.egressReason ?? null;
   let routeCategory = config.routeCategory ?? null;
+  const traceId = opts.traceId ?? newAiTraceId();
+  const observed = {
+    traceId,
+    userId: opts.usageContext?.userId,
+    chatSessionId: opts.usageContext?.chatSessionId,
+    operation: opts.operation,
+    provider: config.preset.id,
+    model,
+    system: opts.system,
+    messages: opts.messages ?? [{ role: "user", content: opts.prompt }],
+    temperature: opts.temperature,
+    maxTokens: opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+  };
   try {
     if (!config.ready) {
       throw new AiSetupError(describeAiSetupProblem(config));
@@ -277,6 +293,16 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
     const cost = estimated.pricingKnown
       ? estimated
       : { ...estimated, costUsd: conservativeAiCostUsd(usage.promptTokens, usage.completionTokens), source: `${estimated.source}_conservative` };
+    void captureAiGeneration({
+      ...observed,
+      output: text,
+      inputTokens: usage.promptTokens,
+      outputTokens: usage.completionTokens,
+      cachedTokens: usage.cachedTokens,
+      costUsd: cost.costUsd,
+      latencyMs,
+      httpStatus: upstreamMeta?.upstreamStatus ?? null,
+    });
     const usageLogId = await logUsage({
       cfg: config,
       model,
@@ -323,6 +349,10 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
     const classification = opts.signal?.aborted
       ? { category: "cancelled" as const, retryable: false, status: undefined }
       : classifyAiError(e, message);
+    // a call the user stopped is not a provider failure
+    if (!opts.signal?.aborted && !isAiSetupError(e)) {
+      void captureAiGeneration({ ...observed, latencyMs: Date.now() - started, error: message.slice(0, 500), httpStatus: classification.status ?? null });
+    }
     await logUsage({
       cfg: config,
       model,

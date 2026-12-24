@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import posthog from "posthog-js";
 import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { BedDouble, Bath, Car, Ruler, Heart, ArrowLeftRight, BadgeCheck, MapPin } from "lucide-react";
@@ -64,6 +65,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
       if (!saved) {
         try {
           await apiJson("/api/saved-properties", { method: "POST", body: JSON.stringify({ propertyId: property.id }) });
+          posthog.capture("property_saved", { property_id: property.id, listing_type: property.listingType, property_type: property.propertyType, price: property.price });
           toast.success("Saved to your watchlist");
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 409)) throw error;
@@ -72,6 +74,7 @@ export function PropertyCard({ property, className, compact = false }: { propert
         setSaved(true);
       } else {
         await apiJson(`/api/saved-properties?propertyId=${property.id}`, { method: "DELETE" });
+        posthog.capture("property_unsaved", { property_id: property.id, listing_type: property.listingType });
         toast.success("Removed from saved properties");
         setSaved(false);
       }

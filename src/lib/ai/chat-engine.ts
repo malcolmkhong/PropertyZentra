@@ -70,6 +70,7 @@ import type { SpecIndex } from "@/lib/genui/present";
 import { ACTION_CARD_COMPONENT, UI_SHOW_TOOL, type BlockStreamEvent, type GenUiCheck } from "@/lib/genui/types";
 import type { ChatAttachmentInput } from "@/lib/ai/chat-attachments";
 import { formatPromptDataBlocks, promptDataBlock, type PromptDataBlock } from "@/lib/ai/prompt-safety";
+import { captureAiSpan, newAiTraceId } from "@/lib/ai/observability";
 
 export type { ChatLanguage } from "@/lib/ai/chat-language";
 export { ChatTurnError } from "@/lib/ai/chat-completion";
@@ -314,6 +315,8 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
   const priorBlocks = latestReplyWithBlocks(input.history)?.blocks ?? [];
   const blocks = createTurnBlocks({ role: input.role, language, report, onCheck: (check) => checks.push(check), secrets, priorBlocks, specs: deps.specs });
   const isStopped = () => input.signal?.aborted === true;
+  /** PostHog AI Observability: one trace per chat turn, shared by its completions and tool spans; the chat session is the AI session */
+  const traceId = newAiTraceId();
   const { completeStep, usage } = createStepCompleter({
     complete,
     sleep,
@@ -326,6 +329,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       ...(input.model ? { provider: input.model.provider, model: input.model.model } : {}),
       usageContext: { assistant: input.assistant, chatSessionId: input.sessionId, userId: input.userId },
       signal: input.signal,
+      traceId,
     },
     report,
     live: Boolean(input.onProgress),
@@ -474,6 +478,7 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
       blocks.started(first + k, record.tool, refusals[k] ? {} : (record.input ?? {}), refusals[k] || repeats[k] ? "none" : calls[k].view);
     });
     if (isStopped()) return stopped();
+    const stepsStartedAt = Date.now();
     const decisions = await Promise.all(
       calls.map((call, k) => {
         const repeat = repeats[k];
@@ -492,6 +497,10 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
     const resultLines: ((chars: number) => string)[] = [];
     records.forEach((record, k) => {
       recordDecision(record, decisions[k], secrets);
+      // a repeated look-up reuses an earlier result and a ui_show step only draws a block: neither ran a tool
+      if (!repeats[k] && !refusals[k] && record.tool !== UI_SHOW_TOOL) {
+        void captureAiSpan({ traceId, userId: input.userId, chatSessionId: input.sessionId, tool: record.tool, input: record.input, output: record.summary, error: record.error, latencyMs: Date.now() - stepsStartedAt });
+      }
       // another call that found exactly what an earlier step found ("Cheras" as text, then as area): told in one line (qa-genui c5_03)
       const sameAs = repeats[k] || !record.summary ? -1 : tools.findIndex((t) => t.tool === record.tool && !t.error && t.summary === record.summary && sameResultKey(t.output) === sameResultKey(record.output));
       tools.push(record);

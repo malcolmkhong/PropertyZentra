@@ -59,3 +59,4 @@ prompt
 # database backups (contain secrets)
 /db/backups/
 /db/*.bak*
+.env

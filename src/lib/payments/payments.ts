@@ -11,6 +11,8 @@
 import crypto from "crypto";
 import { db } from "@/lib/core/db";
 import { applyCreditEventInTransaction } from "@/lib/payments/credits";
+import { getPostHogClient } from "@/lib/posthog-server";
+import { postHogLog } from "@/lib/posthog-logs";
 
 async function getSetting(key: string): Promise<string> {
   const row = await db.setting.findUnique({ where: { key }, select: { value: true } });
@@ -74,7 +76,43 @@ export async function gatewayStatus(): Promise<{ stripe: boolean; ipay88: boolea
 // Fulfilment (shared by both gateways) — idempotent
 // ---------------------------------------------------------------------------
 
+/** Records a fulfilled order. Analytics must never fail or stall the payment callback. */
+async function captureCreditsPurchased(orderId: string): Promise<void> {
+  try {
+    const posthog = getPostHogClient();
+    if (!posthog) return;
+    const order = await db.paymentOrder.findUnique({
+      where: { id: orderId },
+      select: { userId: true, gateway: true, amountSen: true, creditsSen: true, currency: true },
+    });
+    if (!order) return;
+    posthog.capture({
+      distinctId: order.userId,
+      event: "credits_purchased",
+      properties: {
+        gateway: order.gateway,
+        amount_sen: order.amountSen,
+        credits_sen: order.creditsSen,
+        currency: order.currency,
+      },
+    });
+    await posthog.flush().catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+
 export async function fulfillOrder(orderId: string, providerRef: string): Promise<{ fulfilled: boolean; alreadyPaid: boolean }> {
+  const result = await fulfillOrderInTransaction(orderId, providerRef);
+  postHogLog(result.fulfilled ? "info" : "warn", result.fulfilled ? "Payment order fulfilled" : "Payment order not fulfilled", {
+    order_id: orderId,
+    already_paid: result.alreadyPaid,
+  });
+  if (result.fulfilled) await captureCreditsPurchased(orderId);
+  return result;
+}
+
+async function fulfillOrderInTransaction(orderId: string, providerRef: string): Promise<{ fulfilled: boolean; alreadyPaid: boolean }> {
   return db.$transaction(async (tx) => {
     const order = await tx.paymentOrder.findUnique({ where: { id: orderId } });
     if (!order) throw new Error("Order not found");

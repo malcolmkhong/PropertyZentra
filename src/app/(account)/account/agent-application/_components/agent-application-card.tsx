@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import posthog from "posthog-js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,6 +95,7 @@ export function AgentApplicationCard({
         toast.error(apiErrorMessage(error, "Could not submit your application."));
         return;
       }
+      posthog.capture("agent_application_submitted", { previous_status: agentStatus });
       toast.success("Application submitted", {
         description: "Our team will review your details and notify you.",
       });

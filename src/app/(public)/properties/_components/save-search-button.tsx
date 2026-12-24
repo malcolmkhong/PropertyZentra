@@ -10,6 +10,7 @@
  */
 import { useState } from "react";
 import Link from "next/link";
+import posthog from "posthog-js";
 import { useSession } from "@/lib/auth/client/use-session";
 import { toast } from "sonner";
 import { BookmarkPlus } from "lucide-react";
@@ -100,6 +101,7 @@ function SaveSearchDialog({ filters, suggested, onClose }: { filters: Record<str
     setError(null);
     try {
       await apiJson("/api/saved-searches", { method: "POST", body: JSON.stringify({ name: trimmed, query: JSON.stringify(filters), alertsEnabled: notify }) });
+      posthog.capture("search_saved", { alerts_enabled: notify, filter_count: Object.keys(filters).length, filter_keys: Object.keys(filters) });
       toast.success(notify ? "Saved — we'll notify you of new matches" : "Search saved", {
         action: { label: "Saved searches", onClick: () => (window.location.href = SAVED_SEARCHES_PAGE) },
       });

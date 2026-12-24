@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import posthog from "posthog-js";
 import { authClient } from "@/lib/auth/client";
 import { toast } from "sonner";
 import {
@@ -101,6 +102,8 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       } catch {
         // Non-blocking: treat as a plain user account.
       }
+
+      posthog.capture("user_signed_in", { method: "email", portal, role });
 
       // Portal separation: the selected login method must admit this role.
       const landing = resolveLoginLanding(portal, role, callbackUrl);
