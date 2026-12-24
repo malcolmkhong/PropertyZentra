@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on VERCEL_TOKEN, VERCEL_PROJECT_ID, VERCEL_ORG_ID, GITHUB_REPOSITORY, RELEASE_SHA, and release-metadata JSON files
  * [OUTPUT]: stage/promote/summary subcommands for the GitHub production release job; writes predeploy.json and release.json
- * [POS]: Vercel release boundary; stages one production-target container build, resolves its VCR digest, promotes it without rebuilding, and records artifact metadata
+ * [POS]: Vercel release boundary; stages one production-target container build, resolves its VCR digest when present (falls back to deployment build metadata when Vercel does not publish a VCR image tag), promotes it without rebuilding, and records artifact metadata
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -61,6 +61,7 @@ type PredeployMetadata = {
     source: "reused-staged" | "created";
   };
   artifact: {
+    containerImageSource: "vcr" | "deployment-build";
     containerImageDigest: string;
     containerImageId: string;
     containerImageRepository: string;
@@ -186,12 +187,16 @@ async function findExistingStaged(sha: string, projectId: string, teamId: string
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
 }
 
-async function resolveContainerImage(sha: string, projectId: string, teamId: string): Promise<{ repository: string; image: RegistryImage }> {
+async function resolveContainerImage(sha: string, projectId: string, teamId: string): Promise<{ repository: string; image: RegistryImage } | null> {
   const shortSha = sha.slice(0, 12);
   const repositories = await api<{ repositories?: RegistryRepository[] }>(
     `/v1/vcr/repository?projectId=${encodeURIComponent(projectId)}`,
     teamId,
   );
+  if ((repositories.repositories ?? []).length === 0) {
+    console.log(`No Vercel Container Registry repository exists for project ${projectId}; using deployment build metadata`);
+    return null;
+  }
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const matches: Array<{ repository: string; image: RegistryImage }> = [];
     for (const repository of repositories.repositories ?? []) {
@@ -209,7 +214,8 @@ async function resolveContainerImage(sha: string, projectId: string, teamId: str
     }
     if (attempt < 11) await sleep(5000);
   }
-  throw new Error(`No Vercel Container Registry image found with tag ${shortSha}`);
+  console.log(`No Vercel Container Registry image found with tag ${shortSha}; using deployment build metadata`);
+  return null;
 }
 
 async function stage(): Promise<void> {
@@ -248,8 +254,30 @@ async function stage(): Promise<void> {
   }
   await ensureStagingMode(projectId, teamId);
 
-  const { repository, image } = await resolveContainerImage(sha, projectId, teamId);
+  const resolvedImage = await resolveContainerImage(sha, projectId, teamId);
   const buildId = ready.lambdas?.[0]?.id ?? null;
+  const fallbackDigest = buildId ? `vercel-build:${buildId}` : `deployment:${ready.id}`;
+  const artifact: PredeployMetadata["artifact"] = resolvedImage
+    ? {
+        containerImageSource: "vcr",
+        containerImageDigest: resolvedImage.image.manifestDigest,
+        containerImageId: resolvedImage.image.id,
+        containerImageRepository: resolvedImage.repository,
+        containerImageSizeBytes: typeof resolvedImage.image.sizeInBytes === "number" ? resolvedImage.image.sizeInBytes : null,
+        containerImageTags: resolvedImage.image.tags ?? [],
+        containerImageCreatedAt: resolvedImage.image.createdAt ?? null,
+        vercelBuildId: buildId,
+      }
+    : {
+        containerImageSource: "deployment-build",
+        containerImageDigest: fallbackDigest,
+        containerImageId: buildId ?? ready.id,
+        containerImageRepository: "deployment-artifact",
+        containerImageSizeBytes: null,
+        containerImageTags: [],
+        containerImageCreatedAt: iso(ready.ready ?? ready.createdAt) ?? null,
+        vercelBuildId: buildId,
+      };
   const metadata: PredeployMetadata = {
     recordedAt: new Date().toISOString(),
     gitCommitSha: sha,
@@ -266,24 +294,18 @@ async function stage(): Promise<void> {
       buildId,
       source,
     },
-    artifact: {
-      containerImageDigest: image.manifestDigest,
-      containerImageId: image.id,
-      containerImageRepository: repository,
-      containerImageSizeBytes: typeof image.sizeInBytes === "number" ? image.sizeInBytes : null,
-      containerImageTags: image.tags ?? [],
-      containerImageCreatedAt: image.createdAt ?? null,
-      vercelBuildId: buildId,
-    },
+    artifact,
     next: { deploymentId: ready.id, buildId },
     promoted: false,
   };
   writeJson(PREDEPLOY_FILE, metadata);
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `deployment_id=${ready.id}\n`);
-    appendFileSync(process.env.GITHUB_OUTPUT, `image_digest=${image.manifestDigest}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `image_digest=${artifact.containerImageDigest}\n`);
   }
-  console.log(`Staged artifact ready: deployment=${ready.id} build=${buildId ?? "unknown"} image=${image.manifestDigest}`);
+  console.log(
+    `Staged artifact ready: deployment=${ready.id} build=${buildId ?? "unknown"} image=${artifact.containerImageDigest} source=${artifact.containerImageSource}`,
+  );
 }
 
 async function promote(): Promise<void> {
@@ -320,6 +342,7 @@ function summary(): void {
     buildTimestamp: predeploy.buildTimestamp,
     containerImageDigest: predeploy.artifact.containerImageDigest,
     containerImageId: predeploy.artifact.containerImageId,
+    containerImageSource: predeploy.artifact.containerImageSource,
     containerImageSizeBytes: predeploy.artifact.containerImageSizeBytes,
     nextDeploymentId: predeploy.next.deploymentId,
     nextBuildId: predeploy.next.buildId,
@@ -338,6 +361,7 @@ function summary(): void {
   console.log("Release metadata:");
   console.log(`- gitCommitSha: ${release.gitCommitSha}`);
   console.log(`- containerImageDigest: ${release.containerImageDigest}`);
+  console.log(`- containerImageSource: ${release.containerImageSource}`);
   console.log(`- nextDeploymentId: ${release.nextDeploymentId}`);
   console.log(`- nextBuildId: ${release.nextBuildId ?? "unknown"}`);
   console.log(`- migrationVersion: ${release.migrationVersion ?? "none"}`);
@@ -350,6 +374,7 @@ function summary(): void {
         "",
         `- Git commit: \`${release.gitCommitSha}\``,
         `- Container image digest: \`${release.containerImageDigest}\``,
+        `- Container image source: \`${release.containerImageSource}\``,
         `- Next.js deployment ID: \`${release.nextDeploymentId}\``,
         `- Next.js build ID: \`${release.nextBuildId ?? "unknown"}\``,
         `- Prisma migration version: \`${release.migrationVersion ?? "none"}\``,
