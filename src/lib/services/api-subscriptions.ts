@@ -8,7 +8,9 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 
 /** A refused change; message is safe to show, status is the HTTP status. */
-export class ApiSubscriptionError extends ServiceError {}
+export class ApiSubscriptionError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:public-api" }); }
+}
 
 export type SubscriptionActor = { id: string; email: string; name: string; via?: "ai_chat" };
 

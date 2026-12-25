@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireActiveUser } from "@/lib/auth/server/session";
@@ -94,7 +95,8 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json(publicUser(updated));
   } catch (e) {
-    if (e instanceof ProfileError) return bad(e.message);
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("[api/account] PATCH failed:", e);
     return NextResponse.json({ error: "Could not update your profile." }, { status: 500 });
   }

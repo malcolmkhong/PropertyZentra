@@ -11,7 +11,7 @@ import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
 import { updateArea } from "@/lib/services/areas";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 /** PATCH /api/admin/areas/[id] — partial update (rules in src/lib/services/areas.ts). */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

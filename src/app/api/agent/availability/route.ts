@@ -4,6 +4,7 @@
  * [POS]: agent availability settings boundary; profile UI edits working hours, slot length, notice and days off
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAgent } from "@/lib/auth/server/session";
 import { AppointmentError, getAgentAvailability, updateAgentAvailability, type AvailabilityConfig } from "@/lib/services/appointments";
@@ -17,7 +18,8 @@ export async function GET() {
   try {
     return NextResponse.json({ availability: await getAgentAvailability(user.id) });
   } catch (err) {
-    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     return NextResponse.json({ error: "Could not load availability." }, { status: 500 });
   }
 }
@@ -36,7 +38,8 @@ export async function PUT(req: NextRequest) {
     await auditLog({ source: "agent", action: "availability_update", message: "Agent updated viewing availability", meta: { agentId: user.id, availability } });
     return NextResponse.json({ availability });
   } catch (err) {
-    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PUT /api/agent/availability failed:", err);
     return NextResponse.json({ error: "Could not save availability." }, { status: 500 });
   }

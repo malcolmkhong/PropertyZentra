@@ -25,7 +25,9 @@ export const ENQUIRY_STATUS_FLOW: Readonly<Record<string, readonly string[]>> = 
 };
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class EnquiryError extends ServiceError {}
+export class EnquiryError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:enquiries" }); }
+}
 
 /** Who acts — recorded in the audit row ("ai_chat" when the AI assistant acted). */
 export type EnquiryActor = { id: string; name: string; role: "ADMIN" | "AGENT" | "USER"; via?: "ai_chat" };

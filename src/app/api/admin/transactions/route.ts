@@ -8,12 +8,11 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
-import { auditLog } from "@/lib/core/audit";
-import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { errorMessage } from "@/lib/core/api-client";
 import { readPagination } from "@/lib/core/pagination";
 import { malaysiaDayRange } from "@/lib/core/format";
-import { ALLOWED_PROPERTY_TYPES, ALLOWED_TENURE, DEFAULT_MARKET_DATA_SOURCE, intOrNull, numberOrNull, textOrNull } from "@/lib/property/server/listing-fields";
+import { createTransaction } from "@/lib/services/market-data";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 const TX_INCLUDE = {
   area: { select: { name: true, slug: true } },
@@ -64,74 +63,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAdminFresh();
   if (error) return error;
-
   try {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-
-    const dateValue = textOrNull(body.date);
-    const price = numberOrNull(body.price);
-    const size = numberOrNull(body.size);
-
-    const missing = [
-      !dateValue && "date",
-      price === null && "price",
-      size === null && "size",
-    ].filter(Boolean) as string[];
-    if (missing.length > 0) {
-      return NextResponse.json({ error: `Missing required fields: ${missing.join(", ")}` }, { status: 400 });
-    }
-
-    const date = new Date(dateValue!);
-    if (Number.isNaN(date.getTime())) {
-      return NextResponse.json({ error: "Invalid date — expected YYYY-MM-DD" }, { status: 400 });
-    }
-    if (price! < 0 || size! <= 0) {
-      return NextResponse.json({ error: "Price must be non-negative and size must be positive" }, { status: 400 });
-    }
-
-    const propertyType = textOrNull(body.propertyType) ?? "CONDOMINIUM";
-    if (!ALLOWED_PROPERTY_TYPES.includes(propertyType)) {
-      return NextResponse.json({ error: "Invalid property type" }, { status: 400 });
-    }
-    const tenure = textOrNull(body.tenure);
-    if (tenure && !ALLOWED_TENURE.includes(tenure)) {
-      return NextResponse.json({ error: "Invalid tenure" }, { status: 400 });
-    }
-
-    const areaId = textOrNull(body.areaId);
-    if (areaId && !(await db.area.findUnique({ where: { id: areaId } }))) {
-      return NextResponse.json({ error: "Area not found" }, { status: 400 });
-    }
-
-    const psf = size! > 0 ? price! / size! : 0;
-
-    const created = await db.transaction.create({
-      data: {
-        date,
-        price: price!,
-        psf,
-        size: size!,
-        propertyType,
-        tenure,
-        bedrooms: intOrNull(body.bedrooms),
-        address: textOrNull(body.address),
-        projectName: textOrNull(body.projectName),
-        areaId: areaId ?? null,
-        state: textOrNull(body.state),
-        source: textOrNull(body.source) ?? DEFAULT_MARKET_DATA_SOURCE,
-        isSample: body.isSample === undefined ? true : Boolean(body.isSample),
-      },
-      include: TX_INCLUDE,
-    });
-
-    await auditLog({ source: "admin", action: "create", message: `Transaction created by ${user.name}`, meta: { id: created.id, date: created.date.toISOString(), price: created.price } });
-    invalidatePublicCache(PUBLIC_CACHE_TAGS.market);
-    return NextResponse.json({ item: created }, { status: 201 });
+    if (!body) return NextResponse.json({ error: "Invalid JSON body", code: "INVALID_INPUT", stage: "input" }, { status: 400 });
+    const item = await createTransaction(body, { id: user.id, name: user.name });
+    return NextResponse.json({ item }, { status: 201 });
   } catch (err) {
-    return NextResponse.json(
-      { error: errorMessage(err, "Failed to create transaction") },
-      { status: 500 }
-    );
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
+    console.error("POST /api/admin/transactions", err);
+    return NextResponse.json({ error: errorMessage(err, "Failed to create transaction") }, { status: 500 });
   }
 }

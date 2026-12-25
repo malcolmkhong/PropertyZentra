@@ -48,6 +48,7 @@ import { setCustomProviderSyncResult } from "@/lib/ai/providers/custom";
 import { isCatalogModelAllowed, recordProviderDiscovery } from "@/lib/ai/model-catalog";
 import {
   aiRuntimeMode,
+  checkAiReadiness,
   describeAiSetupProblem,
   getSetting,
   readAiConfig,
@@ -57,6 +58,7 @@ import {
 } from "./runtime-config";
 
 export {
+  checkAiReadiness,
   describeAiSetupProblem,
   readAiConfig,
   runtimeReady,
@@ -231,16 +233,9 @@ export type UsageContext = { assistant?: string; chatSessionId?: string; userId?
  * failure (an ERROR ledger row is written before rethrowing; a call the user stopped is written as CANCELLED).
  */
 export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiCompletionResult> {
-  const config = await readAiConfig(opts.provider?.trim() || undefined);
   const modelOverride = (opts.model ?? "").trim();
-  if (modelOverride) {
-    // The adapters send config.model — an explicit override satisfies the "Model" requirement.
-    config.model = modelOverride;
-    config.missing = config.missing.filter((m) => m !== "Model");
-  }
-  // Re-evaluate with the same rule readAiConfig uses: an override must never
-  // bypass the production Gateway requirement.
-  config.ready = runtimeReady(config, config.runtimeMode);
+  const readiness = await checkAiReadiness(opts.provider?.trim() || undefined, modelOverride || undefined);
+  const config = readiness.config;
   const model = config.model || "(unconfigured)";
   const started = Date.now();
   const traceId = opts.usageContext?.traceId || randomUUID();
@@ -248,14 +243,11 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
   let egressMode = config.egressMode ?? null;
   let egressReason = config.egressReason ?? null;
   let routeCategory = config.routeCategory ?? null;
+  let setupFailure = false;
   try {
-    if (!config.ready) {
-      throw new AiSetupError(describeAiSetupProblem(config));
-    }
-    if (modelOverride && !(await isCatalogModelAllowed(config.preset.id, modelOverride))) {
-      throw new AiSetupError(
-        `The model "${modelOverride}" is disabled or unavailable. An admin can enable it in Admin → AI → Models or pick another model.`,
-      );
+    if (!readiness.ok) {
+      setupFailure = true;
+      throw new AiSetupError(readiness.message);
     }
     const effectiveCfg = await withGatewayRoute(config);
     egressMode = effectiveCfg.egressMode ?? egressMode;
@@ -350,8 +342,10 @@ export async function runAiCompletion(opts: RunAiCompletionOptions): Promise<AiC
     const message = redactAiError(errorMessage(e, "Unknown provider error"), 500);
     const classification = opts.signal?.aborted
       ? { category: "cancelled" as const, retryable: false, status: undefined }
-      : classifyAiError(e, message);
-    await logUsage({
+      : setupFailure
+        ? { category: "config" as const, retryable: false, status: undefined }
+        : classifyAiError(e, message);
+    if (!setupFailure) await logUsage({
       cfg: config,
       model,
       operation: opts.operation,

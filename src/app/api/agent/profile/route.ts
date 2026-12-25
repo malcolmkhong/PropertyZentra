@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAgent } from "@/lib/auth/server/session";
@@ -65,7 +66,8 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    if (err instanceof ProfileError) return NextResponse.json({ error: err.message }, { status: 400 });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PUT /api/agent/profile failed:", err);
     return NextResponse.json({ error: "Failed to update your profile. Please try again." }, { status: 500 });
   }

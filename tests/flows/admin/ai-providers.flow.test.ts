@@ -233,10 +233,13 @@ describe("custom AI provider admin workflow", () => {
 
     const diagnostics = await fetch(`${server.origin}/api/admin/ai/diagnostics`, { headers: adminHeaders() });
     expect(diagnostics.status).toBe(200);
-    const diagnostic = JSON.parse(await diagnostics.text()) as { ok: boolean; providerId: string; issues: unknown[] };
+    const diagnostic = JSON.parse(await diagnostics.text()) as { ok: boolean; providerId: string; issues: unknown[]; system?: { components?: Array<{ id: string; status: string }> } };
     expect(diagnostic.providerId).toBe(PROVIDER_ID);
     expect(diagnostic.ok).toBe(true);
     expect(diagnostic.issues).toEqual([]);
+    expect(diagnostic.system?.components?.some((item) => item.id === "ai:provider")).toBe(true);
+    expect(diagnostic.system?.components?.some((item) => item.id === "scheduler:worker")).toBe(true);
+    expect(diagnostic.system?.components?.some((item) => item.id === "storage:r2")).toBe(true);
   });
 
   test("model refresh reports connection failure and records sync/connection error", async () => {

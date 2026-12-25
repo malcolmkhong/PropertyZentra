@@ -3,7 +3,7 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { updateSource } from "@/lib/services/sources";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

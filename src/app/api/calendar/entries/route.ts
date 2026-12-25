@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { CalendarEntryError, createCalendarEntry, type CalendarEntryInput } from "@/lib/services/calendar-entries";
@@ -17,7 +18,8 @@ export async function POST(req: NextRequest) {
     const entry = await createCalendarEntry(body, { id: user.id });
     return NextResponse.json({ ok: true, id: entry.id }, { status: 201 });
   } catch (err) {
-    if (err instanceof CalendarEntryError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/calendar/entries failed:", err);
     return NextResponse.json({ error: "Failed to create the calendar entry." }, { status: 500 });
   }

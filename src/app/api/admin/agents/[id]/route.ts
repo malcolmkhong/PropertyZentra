@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { AgentLifecycleError, decideAgent, isAgentAction } from "@/lib/services/agents";
@@ -31,9 +32,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const result = await decideAgent(id, action, { id: admin.id, name: admin.name }, note);
     return NextResponse.json({ ok: true, agentStatus: result.agentStatus });
   } catch (err) {
-    if (err instanceof AgentLifecycleError) {
-      return NextResponse.json({ error: `${err.message}.` }, { status: err.message === "Agent not found" ? 404 : 400 });
-    }
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/admin/agents/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the agent." }, { status: 500 });
   }

@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { isAiProviderId } from "@/lib/ai/providers";
 import { removeProviderKey } from "@/lib/services/ai-provider-config";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

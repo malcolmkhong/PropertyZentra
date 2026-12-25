@@ -4,6 +4,7 @@
  * [POS]: admin recheck boundary on the Agents screen; writes audit rows through the verification service
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { LicenseVerificationError, reverifyUserLicense } from "@/lib/services/license-verification";
@@ -21,9 +22,8 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
     const result = await reverifyUserLicense(id, { id: admin.id, name: admin.name });
     return NextResponse.json({ ok: true, result });
   } catch (err) {
-    if (err instanceof LicenseVerificationError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/admin/agents/[id]/verify-license failed:", err);
     return NextResponse.json({ error: "Could not recheck the LPEPH registration." }, { status: 500 });
   }

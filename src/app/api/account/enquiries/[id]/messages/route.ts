@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { EnquiryError, customerReply } from "@/lib/services/enquiries";
@@ -20,7 +21,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const message = await customerReply(id, payload?.body, { id: user.id, name: user.name, role: user.role === "ADMIN" ? "ADMIN" : "USER" });
     return NextResponse.json({ id: message.id, createdAt: message.createdAt }, { status: 201 });
   } catch (err) {
-    if (err instanceof EnquiryError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/account/enquiries/[id]/messages failed:", err);
     return NextResponse.json({ error: "Failed to send your message." }, { status: 500 });
   }

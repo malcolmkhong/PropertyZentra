@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireActiveUser } from "@/lib/auth/server/session";
@@ -56,7 +57,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(await createSavedSearch(owner.id, body), { status: 201 });
   } catch (e) {
     if (e instanceof SavedSearchError) {
-      return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}), ...(e.existing ? { existing: e.existing } : {}) }, { status: e.status });
+      const refused = serviceErrorBody(e);
+      if (refused) return NextResponse.json({ ...refused.body, ...(e.existing ? { existing: e.existing } : {}) }, { status: refused.status });
     }
     console.error("[api/saved-searches] POST failed:", e);
     return NextResponse.json({ error: "Could not save this search." }, { status: 500 });
@@ -80,7 +82,8 @@ export async function PATCH(req: NextRequest) {
     // rules in src/lib/services/alerts.ts
     return NextResponse.json(await setSavedSearchAlerts(owner.id, body));
   } catch (e) {
-    if (e instanceof AlertError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("[api/saved-searches] PATCH failed:", e);
     return NextResponse.json({ error: "Could not update this search." }, { status: 500 });
   }

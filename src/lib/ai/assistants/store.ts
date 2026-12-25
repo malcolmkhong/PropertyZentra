@@ -28,7 +28,7 @@ import {
 /** A refused profile save (HTTP 400) with the field messages for the form. */
 export class AssistantProfileError extends ServiceError {
   constructor(readonly errors: AssistantFieldError[]) {
-    super(errors.map((error) => error.message).join(" · ") || "Invalid assistant settings");
+    super(errors.map((error) => error.message).join(" · ") || "Invalid assistant settings", 400, { component: "ai:provider" });
   }
 }
 

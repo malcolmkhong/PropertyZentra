@@ -18,8 +18,8 @@ const QUERY_MAX_CHARS = 2000;
 
 /** A refused save; `code` lets the button react (DUPLICATE_SEARCH, SEARCH_LIMIT). */
 export class SavedSearchError extends ServiceError {
-  constructor(message: string, status = 400, readonly code?: "DUPLICATE_SEARCH" | "SEARCH_LIMIT", readonly existing?: { id: string; name: string }) {
-    super(message, status);
+  constructor(message: string, status = 400, code?: "DUPLICATE_SEARCH" | "SEARCH_LIMIT", readonly existing?: { id: string; name: string }) {
+    super(message, status, { component: "domain:alerts", ...(code ? { code } : {}) });
   }
 }
 

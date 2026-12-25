@@ -29,6 +29,8 @@ import { chatSendWait } from "@/lib/ai/chat-throttle";
 import { trackRunningTurn } from "@/lib/ai/chat-stop";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
+import { fail as validationFailure, recordComponentStatus } from "@/lib/core/validation";
+import { checkAiReadiness } from "@/lib/ai/runtime-config";
 import { chatReplyMemoryMeta, loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 import { parseAttachments } from "@/lib/ai/chat-attachments";
 import { hasDurableMemorySignal, recordMemoryRetrieval, recordMemoryUsage, resolveMemoryCaller, type RetrievedMemory } from "@/features/memory";
@@ -40,13 +42,10 @@ import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLi
 /** Stored messages the engine sees (chat-history.ts replays the latest 14 of them). */
 const HISTORY_LOAD = 20;
 export const GENERIC_FAILURE = "Something went wrong while answering. Please try again.";
-
 /** Body of POST /api/ai/chat. */
 export type ChatTurnRequest = { sessionId?: unknown; message?: unknown; language?: unknown; assistant?: unknown; path?: unknown; model?: unknown; /** BlockTurnContext of a block's prompt action */ context?: unknown; /** structured text attachments [{ name, text }] */ attachments?: unknown };
-
 /** HTTP status and JSON body of a turn — the plain JSON reply, or the last event of the stream. */
 export type TurnOutcome = { status: number; body: Record<string, unknown> };
-
 export type PreparedTurn = {
   input: Omit<RunChatTurnInput, "onProgress">;
   account: ChatAccount;
@@ -102,7 +101,14 @@ function creditsLineFor(billing: AssistantBilling, balanceSen: number, modelLabe
   if (allowance && allowance.freeMessagesLeft > 0) return `This message is free (one of ${allowance.dailyFreeMessages} free messages per day; ${allowance.freeMessagesLeft - 1} left today after it), later ones cost credits. Keep answers efficient; avoid unnecessary tool calls.`;
   return `The user pays for AI usage with credits: ${billing.senPer1k} sen per 1,000 tokens on ${modelLabel} (balance ${balanceSen} sen ≈ RM ${(balanceSen / 100).toFixed(2)}). Keep answers efficient; avoid unnecessary tool calls.`;
 }
-
+function recordAiRuntime(status: "ok" | "failing", message: string, code?: string): Promise<void> {
+  return recordComponentStatus({ id: "ai:runtime", area: "AI", label: "AI live replies", stage: "execution", status, message, ...(code ? { code } : {}) });
+}
+async function aiGateFailure<T>(readiness: { code: string; message: string }, reply: (status: number, body: Record<string, unknown>) => T): Promise<Awaited<T>> {
+  const failure = validationFailure("config", readiness.code === "model" ? "AI_MODEL_UNAVAILABLE" : "AI_NOT_READY", readiness.message, "misconfigured", 503);
+  await recordComponentStatus({ id: "ai:provider", area: "AI", label: "AI provider configuration", stage: "config", status: "misconfigured", code: failure.code, message: failure.message });
+  return await reply(failure.httpStatus, { error: failure.message, code: failure.code, stage: failure.stage });
+}
 /** Everything before the engine runs; an early refusal comes back as `outcome` (plain JSON with its status). */
 export async function prepareChatTurn(account: ChatAccount, request: ChatTurnRequest): Promise<{ turn: PreparedTurn } | { outcome: TurnOutcome }> {
   const message = typeof request.message === "string" ? request.message.trim() : "";
@@ -116,7 +122,6 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   if (retryAfterMs > 0) return fail(429, { error: "Please wait a moment before sending the next message.", code: "TOO_FAST", retryAfterMs });
   // the dock's language setting: UI language and the fallback reply language (the engine follows the message)
   const language = parseLanguage(request.language);
-
   const requested = requestedAssistant(account, request);
   if (typeof requested !== "string") {
     return fail(400, { error: `Unknown assistant "${requested.invalid}" — use admin, agent or member`, code: "ASSISTANT_UNKNOWN" });
@@ -129,7 +134,6 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const { policy } = resolved;
   const key = policy.assistant;
   const profile = policy.profile;
-
   // Internal processing and cross-border transfer are both required before a provider call.
   if (!(await hasActiveConsent(account.id, "AI_PROCESSING_INTERNAL"))) {
     return fail(403, { error: "AI chat needs Internal AI processing consent. Enable it in Account → AI & data consent.", code: "AI_PROCESSING_CONSENT_REQUIRED" });
@@ -137,40 +141,25 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   if (!(await hasActiveConsent(account.id, "CROSS_BORDER_AI"))) {
     return fail(403, { error: "AI chat needs Cross-border AI consent. Enable it in Account → AI & data consent.", code: "CROSS_BORDER_CONSENT_REQUIRED" });
   }
-
-  // DB-backed tier quotas. The quota key comes from the fresh policy snapshot, so staff using
-  // the public assistant cannot inherit admin quota. Reserve before any provider call or billable work.
   const limitKey = policy.limitKey;
   const limits = await resolveLimits(limitKey);
-  const reserved = await reserveTurn({
-    userId: account.id,
-    assistant: key as AssistantKeyForLimits,
-    sessionId: typeof request.sessionId === "string" ? request.sessionId : "new",
-    limitKey,
-    limits,
-  });
-  if (!reserved.ok) return fail(429, { error: reserved.message, code: reserved.code });
-  const failReserved = async (status: number, body: Record<string, unknown>) => {
-    await releaseTurnReservation(reserved.reservationId, { restoreMessage: true });
-    return fail(status, body);
-  };
-
+  let reservationId: string | null = null;
   try {
   // Session: must belong to this user AND this assistant (another assistant's chat is "not found")
   const requestedSession = typeof request.sessionId === "string" ? request.sessionId.trim() : "";
   const existing = requestedSession ? await db.chatSession.findUnique({ where: { id: requestedSession }, select: { id: true, userId: true, assistant: true, model: true } }) : null;
-  if (requestedSession && (!existing || existing.userId !== account.id || existing.assistant !== key)) return failReserved(404, { error: "Chat session not found" });
-
+  if (requestedSession && (!existing || existing.userId !== account.id || existing.assistant !== key)) return fail(404, { error: "Chat session not found" });
   // A prompt action of a block (GenUI): the block must be in this chat; the model gets a platform line
   let context: { blockId: string; action: string; note: string } | undefined;
   if (request.context !== undefined && request.context !== null) {
-    if (!existing) return failReserved(400, { error: "A block action needs the chat it belongs to.", code: "INVALID_CONTEXT" });
+    if (!existing) return fail(400, { error: "A block action needs the chat it belongs to.", code: "INVALID_CONTEXT" });
     const resolved = await resolveBlockContext({ userId: account.id, sessionId: existing.id, context: request.context });
-    if (!resolved.ok) return failReserved(resolved.status, { error: resolved.error, code: "INVALID_CONTEXT" });
+    if (!resolved.ok) return fail(resolved.status, { error: resolved.error, code: "INVALID_CONTEXT" });
     const { blockId, action } = request.context as BlockTurnContext;
     context = { blockId, action, note: resolved.note };
   }
-
+  const readiness = await checkAiReadiness();
+  if (!readiness.ok) return aiGateFailure(readiness, fail);
   // History (with meta, so earlier steps are replayed as an action trace)
   const history: StoredChatMessage[] = existing
     ? (await db.chatMessage.findMany({ where: { sessionId: existing.id }, orderBy: { createdAt: "desc" }, take: HISTORY_LOAD, select: { id: true, role: true, content: true, meta: true } }))
@@ -180,7 +169,6 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   // GenUI: the latest reply's blocks give the model one "UI shown" line (chat-history.ts)
   const withBlocks = latestReplyWithBlocks(history);
   if (withBlocks?.id) withBlocks.blocks = await blocksForMessages([withBlocks.id]);
-
   // Model of this message: the user's choice, else this chat's / their latest chat's choice, else the default
   let selection: ModelSelection;
   try {
@@ -191,10 +179,12 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       previousTier: previousAutoTier(history),
     }, account.role);
   } catch (e) {
-    if (e instanceof ModelChoiceError) return failReserved(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
+    if (e instanceof ModelChoiceError) return fail(e.status, { error: e.message, code: "MODEL_NOT_ALLOWED" });
     throw e;
   }
-
+  const selected = splitModelRef(selection.model);
+  const selectedReadiness = await checkAiReadiness(selected.provider, selected.model);
+  if (!selectedReadiness.ok) return aiGateFailure(selectedReadiness, fail);
   // Credits: this assistant's price for this model; today's free messages first, then the balance
   // check before the turn (welcome grant on first use)
   const billing = await chatBilling(account, profile, selection.model);
@@ -208,15 +198,22 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       balanceSen = (await db.user.findUnique({ where: { id: account.id }, select: { credits: true } }))?.credits ?? 0;
     }
     if (!free && balanceSen < billing.minimumBalanceSen) {
-      return failReserved(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
+      return fail(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
     }
   }
-
+  // DB-backed tier quotas: reserved only after validation, session and AI readiness pass.
+  const reserved = await reserveTurn({
+    userId: account.id, assistant: key as AssistantKeyForLimits,
+    sessionId: existing?.id ?? (typeof request.sessionId === "string" ? request.sessionId : "new"),
+    limitKey, limits,
+  });
+  if (!reserved.ok) return fail(429, { error: reserved.message, code: reserved.code });
+  reservationId = reserved.reservationId;
+  const quotaReservationId = reserved.reservationId;
   const sessionId = existing
     ? existing.id
     : (await db.chatSession.create({ data: { userId: account.id, assistant: key, title: message.slice(0, 60), language, model: selection.requested } })).id;
   const actionStates = existing ? await historyActionStates(sessionId, history) : {};
-
   // Persist the user's message — counted right away, so a reply still being written shows up after a page reload.
   // The display content keeps a short attachment marker; the validated file text lives in meta and enters the
   // prompt only as its own fenced untrusted data block.
@@ -231,11 +228,9 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     },
   });
   await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
-
   const memoryCaller = await resolveMemoryCaller(account);
   const memoryScopes = resolveChatMemoryScopes({ assistant: key, account: memoryCaller, sessionId });
   const hasMemoryConsent = await hasActiveConsent(account.id, "AI_MEMORY");
-
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
   const { lines: memoryLines, usage: memoryUsage, unavailable: memoryUnavailable } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
@@ -286,14 +281,14 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       allowance,
       free,
       userMessageId: userMessage.id,
-      quotaReservationId: reserved.reservationId,
+      quotaReservationId,
       ...(memoryUsage ? { memoryUsage } : {}),
       memoryPostTurn,
       summaryPostTurn,
     },
   };
   } catch (error) {
-    await releaseTurnReservation(reserved.reservationId, { restoreMessage: true });
+    if (reservationId) await releaseTurnReservation(reservationId, { restoreMessage: true });
     throw error;
   }
 }
@@ -330,6 +325,7 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
   try {
     const result = await runChatTurn({ ...input, onProgress, signal: input.signal ?? controller.signal }, deps);
     await closeQuota(result);
+    if (result.usageLogs.length > 0 && !result.partial) void recordAiRuntime("ok", `Reply completed with ${selection.model}.`);
     // G14: the provider answered again — an open AI incident is closed (no read while none is open)
     if (result.usageLogs.length > 0 && !result.partial) await resolveAiIncident();
     // Credits: tokens × this model's price on this assistant (min 1 sen); exempt roles, free assistants
@@ -430,7 +426,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       select: { promptTokens: true, completionTokens: true, creditsSen: true, costUsd: true },
     });
     const session: SessionUsage = { ...totals, costUsd: Math.round(totals.costUsd * 1_000_000) / 1_000_000 };
-
     return {
       status: 200,
       body: {
@@ -463,7 +458,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
     stop?.removeEventListener("abort", abort);
   }
 }
-
 /**
  * Nothing could be done: a friendly message (the provider's own error only for admins), stored as
  * the reply so the conversation does not look like it is still being answered after a reload. A
@@ -475,6 +469,7 @@ async function failedTurn(turn: PreparedTurn, e: unknown): Promise<TurnOutcome> 
   if (!known) console.error("POST /api/ai/chat", e);
   const error = known?.message ?? GENERIC_FAILURE;
   const cause = known ? classifyAiFailure(known.detail, known.notSetUp) : null;
+  void recordAiRuntime("failing", (known?.detail ?? "Chat turn failed").slice(0, 300), known?.code ?? "CHAT_FAILED");
   if (known && cause) await recordAiFailure({ cause, userId: turn.account.id, detail: known.detail });
   else if (known) {
     // not an outage (empty completion, context too long, bad request, unknown): a normal error log, no incident

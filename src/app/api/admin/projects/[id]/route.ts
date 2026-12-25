@@ -9,7 +9,7 @@ import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
 import { errorMessage } from "@/lib/core/api-client";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 import { PROJECT_INCLUDE, PROJECT_MODERATION_FIELDS, checkProjectModeration, checkProjectUpdate, moderateProject, updateProjectDetails } from "@/lib/services/projects";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { WORKFLOW_INCLUDE, createWorkflow } from "@/lib/services/workflows";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

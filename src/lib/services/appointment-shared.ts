@@ -8,7 +8,9 @@ export const APPOINTMENT_STATUSES = [
 ] as const;
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class AppointmentError extends ServiceError {}
+export class AppointmentError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:appointments" }); }
+}
 
 /** Who acts — recorded in the audit row ("ai_chat" when the AI assistant acted). */
 export type AppointmentActor = { id: string; role?: "USER" | "AGENT" | "ADMIN"; via?: "ai_chat" };

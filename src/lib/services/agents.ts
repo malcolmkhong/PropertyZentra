@@ -30,7 +30,9 @@ export type AgentRole = "USER" | "AGENT" | "ADMIN";
 export type LifecycleActor = { id: string; name: string; via?: "ai_chat" };
 
 /** A refused transition; message is safe to show to the admin. */
-export class AgentLifecycleError extends ServiceError {}
+export class AgentLifecycleError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:agents" }); }
+}
 
 const TRANSITIONS: Record<AgentAction, { from: string[]; to: string; refusal: string }> = {
   approve: { from: ["PENDING", "REJECTED"], to: "APPROVED", refusal: "There is no pending application to approve — use reinstate for a suspended agent" },
@@ -68,7 +70,7 @@ export async function decideAgent(
       licenseVerificationStatus: true, licenseVerificationExpiresAt: true,
     },
   });
-  if (!target) throw new AgentLifecycleError("Agent not found");
+  if (!target) throw new AgentLifecycleError("Agent not found", 404);
   if (target.role === "ADMIN") throw new AgentLifecycleError("Administrators are not managed through the agent lifecycle");
   const rule = TRANSITIONS[action];
   if (!rule.from.includes(target.agentStatus)) throw new AgentLifecycleError(`${rule.refusal} (agent status: ${target.agentStatus})`);
@@ -112,7 +114,9 @@ export async function decideAgent(
 }
 
 /** A refused application; message is safe to show, status is the HTTP status. */
-export class AgentApplicationError extends ServiceError {}
+export class AgentApplicationError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:agents" }); }
+}
 
 /**
  * Submit an agent application for the applicant's OWN account (POST /api/agent/apply and the
@@ -169,7 +173,7 @@ export async function applyAsAgent(
  */
 export async function setUserRole(userId: string, role: AgentRole, actor: LifecycleActor, reason?: string | null): Promise<{ changed: boolean; agentStatus: string; listingsDeactivated: number }> {
   const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, role: true, agentStatus: true } });
-  if (!target) throw new AgentLifecycleError("User not found");
+  if (!target) throw new AgentLifecycleError("User not found", 404);
   if (target.role === role) return { changed: false, agentStatus: target.agentStatus, listingsDeactivated: 0 };
 
   let agentStatus = target.agentStatus;

@@ -4,6 +4,7 @@
  * [POS]: one-time admin backfill boundary for pre-verification approved agents; writes audit through the verification service
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { LicenseVerificationError } from "@/lib/services/license-verification";
@@ -22,9 +23,8 @@ export async function POST(req: NextRequest) {
     const summary = await backfillApprovedAgents({ id: admin.id, name: admin.name }, { limit, userIds });
     return NextResponse.json({ ok: true, summary });
   } catch (err) {
-    if (err instanceof LicenseVerificationError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/admin/agents/backfill-license-verification failed:", err);
     return NextResponse.json({ error: "Could not backfill LPEPH verification." }, { status: 500 });
   }

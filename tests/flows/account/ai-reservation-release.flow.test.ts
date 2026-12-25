@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on the local Next server, real Better Auth sign-up, real Prisma quota tables and POST /api/ai/chat
- * [OUTPUT]: proves an early chat refusal after quota reservation releases the reservation and restores the daily message count
+ * [OUTPUT]: proves an invalid-session refusal happens before quota reservation and never leaks or increments a daily message count
  * [POS]: chat quota lifecycle flow; prevents leaked reservations from blocking users for the 10-minute active window
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -37,7 +37,7 @@ afterAll(async () => {
 });
 
 describe("chat quota reservation release", () => {
-  test("an invalid session refusal releases the reservation and message count", async () => {
+  test("an invalid session refusal happens before quota reservation and leaves usage unchanged", async () => {
     const before = await db.aiQuotaUsage.findFirst({ where: { userId, assistant: "MEMBER" }, select: { messages: true } });
     const response = await fetch(`${server.origin}/api/ai/chat`, {
       method: "POST",
@@ -51,8 +51,7 @@ describe("chat quota reservation release", () => {
       orderBy: { createdAt: "desc" },
       select: { status: true, endedAt: true },
     });
-    expect(reservation?.status).toBe("RELEASED");
-    expect(reservation?.endedAt).toBeTruthy();
+    expect(reservation).toBeNull();
 
     const after = await db.aiQuotaUsage.findFirst({ where: { userId, assistant: "MEMBER" }, select: { messages: true } });
     expect(after?.messages ?? 0).toBe(before?.messages ?? 0);

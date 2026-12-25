@@ -41,6 +41,8 @@ const worker = {
         headers: {
           Authorization: `Bearer ${secret}`,
           "User-Agent": "propertyzentra-cron/1.0",
+          // Lets the app report the real Worker switch state without guessing from repo files.
+          "X-Scheduler-Enabled": env.SCHEDULER_TICK_ENABLED === "true" ? "true" : "false",
         },
       }).then(async (response) => {
         if (!response.ok) console.error(`job tick failed: ${response.status} ${await response.text()}`);

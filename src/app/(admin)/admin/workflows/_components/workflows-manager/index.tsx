@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on workflow/source API responses, apiJson, toast and scheduler gate props
+ * [OUTPUT]: WorkflowsManager shell with scheduler warning alert and workflow create/edit/run/delete actions
+ * [POS]: client manager for /admin/workflows; shows the central scheduler gate reason above the table
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 /** Workflows manager shell: state, API actions and page layout for /admin/workflows. */
@@ -19,10 +25,14 @@ export function WorkflowsManager({
   initialItems,
   agentOptions,
   sourceOptions,
+  schedulerStatus,
+  schedulerMessage,
 }: {
   initialItems: WorkflowRow[];
   agentOptions: { key: string; name: string }[];
   sourceOptions: string[];
+  schedulerStatus: string;
+  schedulerMessage: string;
 }) {
   const [items, setItems] = useState<WorkflowRow[]>(initialItems);
   const [editing, setEditing] = useState<"new" | WorkflowRow | null>(null);
@@ -170,8 +180,18 @@ export function WorkflowsManager({
 
   const editingRow = editing && editing !== "new" ? editing : null;
 
+  const schedulerWarning = schedulerStatus !== "ok";
+
   return (
     <div className="flex flex-col gap-4">
+      {schedulerWarning && (
+        <Alert variant={schedulerStatus === "disabled" ? "default" : "destructive"}>
+          <AlertDescription className="text-sm">
+            <strong>Scheduler: {schedulerStatus === "disabled" ? "OFF" : schedulerStatus === "unknown" ? "unknown" : schedulerStatus}.</strong>{" "}
+            {schedulerMessage} Manual Run still works when the AI provider is ready.
+          </AlertDescription>
+        </Alert>
+      )}
       <PageGuide
         storageKey="workflows"
         step={3}

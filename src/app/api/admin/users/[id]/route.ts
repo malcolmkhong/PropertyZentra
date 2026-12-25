@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -94,7 +95,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (err) {
-    if (err instanceof AgentLifecycleError) return NextResponse.json({ error: `${err.message}.` }, { status: 400 });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/admin/users/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the user." }, { status: 500 });
   }

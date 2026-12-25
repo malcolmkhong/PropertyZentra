@@ -9,7 +9,9 @@ import { db } from "@/lib/core/db";
 import { formatRM } from "@/lib/core/format";
 
 /** A refused change; message is safe to show, status is the HTTP status. */
-export class AlertError extends ServiceError {}
+export class AlertError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:alerts" }); }
+}
 
 export const ALERT_CONDITIONS = ["BELOW", "ABOVE"];
 

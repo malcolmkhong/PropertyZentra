@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { actionActorOf, actionStatuses, applyActionDecisions, listSessionActions, parseActionDecision } from "@/lib/ai/assistants/actions";
@@ -46,7 +47,8 @@ export async function POST(req: NextRequest) {
         : { id, ok: false, error: result.error, httpStatus: result.httpStatus })),
     });
   } catch (e) {
-    if (e instanceof ServiceError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/ai/chat/actions", e);
     return NextResponse.json({ error: "Failed to apply the decision" }, { status: 500 });
   }

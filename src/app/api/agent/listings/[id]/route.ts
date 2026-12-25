@@ -4,6 +4,7 @@
  * [POS]: agent listing route; invalidates the public properties cache after deletes
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAgent, requireVerifiedAgent } from "@/lib/auth/server/session";
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 function listingErrorResponse(err: unknown, fallback: string, label: string) {
-  if (err instanceof ListingError) return NextResponse.json({ error: err.message }, { status: err.status });
+  const refused = serviceErrorBody(err);
+  if (refused) return NextResponse.json(refused.body, { status: refused.status });
   console.error(`${label} failed:`, err);
   return NextResponse.json({ error: fallback }, { status: 500 });
 }

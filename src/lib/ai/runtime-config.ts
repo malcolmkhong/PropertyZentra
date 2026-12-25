@@ -12,6 +12,7 @@ import {
 } from "@/lib/ai/providers";
 import type { AiRuntimeConfig, AiRuntimeMode } from "@/lib/ai/contracts";
 import { resolveProviderRuntime } from "@/lib/ai/provider-config";
+import { isCatalogModelAllowed } from "@/lib/ai/model-catalog";
 import { getGatewayProviderPath } from "@/lib/services/ai-gateway-routes";
 import { decideCompletionEgress } from "@/lib/ai/egress";
 import {
@@ -131,6 +132,30 @@ export async function withGatewayRoute(config: AiRuntimeConfig): Promise<AiRunti
     egressReason: egress.reason,
     routeCategory: "gateway",
   };
+}
+
+export type AiReadiness =
+  | { ok: true; config: AiRuntimeConfig }
+  | { ok: false; code: "config" | "model"; message: string; config: AiRuntimeConfig };
+
+/**
+ * The single AI readiness gate reused by chat preflight, copilots, workflows, summaries and
+ * runAiCompletion. It applies the same provider/model override rules before any provider call,
+ * message write, quota reservation or usage-ledger row.
+ */
+export async function checkAiReadiness(providerId?: string, modelOverride?: string): Promise<AiReadiness> {
+  const config = await readAiConfig(providerId);
+  const model = (modelOverride ?? "").trim();
+  if (model) {
+    config.model = model;
+    config.missing = config.missing.filter((m) => m !== "Model");
+  }
+  config.ready = runtimeReady(config, config.runtimeMode);
+  if (!config.ready) return { ok: false, code: "config", message: describeAiSetupProblem(config), config };
+  if (model && !(await isCatalogModelAllowed(config.preset.id, model))) {
+    return { ok: false, code: "model", message: `The model "${model}" is disabled or unavailable. An admin can enable it in Admin → AI → Models or pick another model.`, config };
+  }
+  return { ok: true, config };
 }
 
 /** Read one Setting row (empty string when absent). */

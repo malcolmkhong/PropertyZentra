@@ -36,7 +36,9 @@ const BLOG_STATUS_WORDS: Record<string, string> = { REVIEW: "IN_REVIEW", PUBLISH
 const NEWS_STATUS_WORDS: Record<string, string> = { PUBLISH: "PUBLISHED", LIVE: "PUBLISHED", ARCHIVE: "ARCHIVED", DRAFT: "PENDING", UNPUBLISHED: "PENDING" };
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class ContentError extends ServiceError {}
+export class ContentError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:content" }); }
+}
 
 /** Who writes — recorded in the audit row ("ai_chat" when the AI assistant acted). */
 export type ContentActor = { id?: string; name: string; via?: "ai_chat" };

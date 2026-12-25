@@ -4,6 +4,7 @@
  * [POS]: admin property write route; invalidates the public properties cache after deletes
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -24,7 +25,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { item } = await adminUpdateListing(id, body, { id: user.id, name: user.name });
     return NextResponse.json({ item });
   } catch (err) {
-    if (err instanceof ListingError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     return NextResponse.json(
       { error: errorMessage(err, "Failed to update property") },
       { status: 500 }

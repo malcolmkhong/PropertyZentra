@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
@@ -36,7 +37,8 @@ export async function POST(req: NextRequest) {
     const { userId, balanceAfter } = await adminAdjustCredits({ userId: body.userId, delta: body.delta, note: body.note, actorId: user.id });
     return NextResponse.json({ ok: true, userId, balanceSen: balanceAfter });
   } catch (e) {
-    if (e instanceof CreditAdjustError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/admin/credits", e);
     return NextResponse.json({ error: "Adjustment failed" }, { status: 500 });
   }

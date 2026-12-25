@@ -14,7 +14,9 @@ import { db } from "@/lib/core/db";
 import { detachAgencyMembership } from "@/features/memory/agency";
 
 /** A refused update; message is safe to show (HTTP 400). */
-export class ProfileError extends ServiceError {}
+export class ProfileError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:account" }); }
+}
 
 export const NOTIFICATION_FLAGS = ["emailNotifications", "priceAlertEmails", "newsletter", "notifyEnquiry", "notifyAppointment", "notifyListing", "notifyAccount"] as const;
 

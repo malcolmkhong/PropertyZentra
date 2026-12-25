@@ -18,6 +18,7 @@
  */
 import type { ExecutorMap, ToolArgs, ToolContext, ToolResult } from "./types";
 import type { ToolAuthorization } from "@/lib/ai/policy";
+import { ServiceError, validateToolArgs } from "@/lib/core/validation";
 import { propertyReadExecutors } from "./property-reads";
 import { mapReadExecutors } from "./map-reads";
 import { listingsExecutors } from "./listings";
@@ -86,7 +87,9 @@ export const PREFLIGHT_TOOLS = new Set([
 async function runExecutor(name: string, args: ToolArgs, ctx: ToolContext): Promise<ToolResult> {
   const fn = EXECUTORS[name];
   if (!fn) throw new Error("The assistant has no way to do this — it is done by a person in the admin screens");
-  return fn(args, ctx);
+  const validated = validateToolArgs(args);
+  if (!validated.ok) throw new ServiceError(validated.message, validated.httpStatus, { stage: validated.stage, code: validated.code, stageStatus: validated.status, component: "ai:runtime" });
+  return fn(validated.value as ToolArgs, ctx);
 }
 
 /**
