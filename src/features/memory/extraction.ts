@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on provider-neutral runtime completion, strict candidate validation and prompt data fencing
+ * [INPUT]: depends on provider-neutral runtime completion, strict candidate validation, prompt data fencing and the local implicit-memory gate
  * [OUTPUT]: exports extractMemoryCandidates(), parseMemoryCandidates() and deterministicMemoryCandidates()
- * [POS]: provider-neutral extractor of src/features/memory; reads only user and assistant text, uses deterministic explicit-remember fallback when no provider is ready, and never reads tool results or instructions
+ * [POS]: provider-neutral extractor of src/features/memory; reads only user and assistant text, skips the provider unless the turn has a durable memory signal, uses deterministic explicit-remember fallback, and never reads tool results or instructions
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { runAiCompletion } from "@/lib/ai/runtime";
@@ -9,6 +9,7 @@ import { readAiConfig } from "@/lib/ai/runtime-config";
 import { promptDataBlock } from "@/lib/ai/prompt-safety";
 import type { MemoryCandidate } from "./types";
 import { MEMORY_CANDIDATE_LIMIT, sanitizeMemoryKey, validateMemoryCandidate } from "./candidate";
+import { shouldExtractImplicitMemory } from "./extraction-gate";
 
 export type ExtractionMode = "deterministic" | "provider";
 export type ExtractionResult = { candidates: MemoryCandidate[]; mode: ExtractionMode };
@@ -96,7 +97,7 @@ export function parseMemoryCandidates(
   return candidates;
 }
 
-/** Extract candidates from one completed chat turn; explicit remember skips the provider. */
+/** Extract candidates from one completed chat turn; explicit remember and non-durable turns skip the provider. */
 export async function extractMemoryCandidates(input: {
   userText: string;
   assistantText: string;
@@ -106,12 +107,16 @@ export async function extractMemoryCandidates(input: {
   chatSessionId: string;
   userId: string;
   allowProvider?: boolean;
+  forceProvider?: boolean;
 }): Promise<ExtractionResult> {
   const userText = String(input.userText ?? "").slice(0, 4000);
   const assistantText = String(input.assistantText ?? "").slice(0, 4000);
   const deterministic = deterministicMemoryCandidates(userText, input.userMessageId);
   if (deterministic.length > 0 || input.allowProvider === false) {
     return { candidates: deterministic, mode: "deterministic" };
+  }
+  if (!input.forceProvider && !shouldExtractImplicitMemory(userText)) {
+    return { candidates: [], mode: "deterministic" };
   }
   try {
     const config = await readAiConfig();

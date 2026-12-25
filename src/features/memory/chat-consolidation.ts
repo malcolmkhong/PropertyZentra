@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on chat message tables, AI_MEMORY consent, provider-neutral extraction and scoped consolidation
  * [OUTPUT]: exports consolidateChatTurn() and processLatestChatSessionMemory()
- * [POS]: post-turn orchestration of src/features/memory; reads only stored USER and ASSISTANT text, skips failed replies and withdrawn consent
+ * [POS]: post-turn orchestration of src/features/memory; reads only stored USER and ASSISTANT text, skips incomplete replies and withdrawn consent
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
@@ -22,10 +22,11 @@ function skipped(reason: string): ChatMemoryConsolidationResult {
   return { status: "skipped", reason, candidates: 0, outcomes: [] };
 }
 
-function failedReply(meta: string | null): boolean {
+function incompleteReply(meta: string | null): boolean {
   if (!meta) return false;
   try {
-    return JSON.parse(meta)?.failed === true;
+    const parsed = JSON.parse(meta) as { failed?: boolean; partial?: boolean; stopped?: boolean };
+    return parsed.failed === true || parsed.partial === true || parsed.stopped === true;
   } catch {
     return false;
   }
@@ -40,6 +41,7 @@ export async function consolidateChatTurn(input: {
   userMessageId: string;
   assistantMessageId: string;
   allowProvider?: boolean;
+  forceProvider?: boolean;
 }): Promise<ChatMemoryConsolidationResult> {
   if (!(await hasActiveConsent(input.accountId, "AI_MEMORY"))) return skipped("consent");
   const rows = await db.chatMessage.findMany({
@@ -48,7 +50,7 @@ export async function consolidateChatTurn(input: {
   });
   const user = rows.find((row) => row.id === input.userMessageId && row.role === "USER");
   const assistant = rows.find((row) => row.id === input.assistantMessageId && row.role === "ASSISTANT");
-  if (!user || !assistant || failedReply(assistant.meta)) return skipped("missing_turn");
+  if (!user || !assistant || incompleteReply(assistant.meta)) return skipped("missing_turn");
   const userText = user.content.trim();
   const assistantText = assistant.content.trim();
   if (!userText || !assistantText) return skipped("empty_text");
@@ -61,6 +63,7 @@ export async function consolidateChatTurn(input: {
     chatSessionId: input.sessionId,
     userId: input.accountId,
     allowProvider: input.allowProvider,
+    forceProvider: input.forceProvider,
   });
   if (extracted.candidates.length === 0) {
     return { status: "processed", extraction: extracted.mode, candidates: 0, outcomes: [] };
@@ -82,6 +85,7 @@ export async function processLatestChatSessionMemory(input: {
   sessionId: string;
   assistant: string;
   allowProvider?: boolean;
+  forceProvider?: boolean;
 }): Promise<ChatMemoryConsolidationResult> {
   const rows = await db.chatMessage.findMany({
     where: { sessionId: input.sessionId, role: { in: ["USER", "ASSISTANT"] } },
@@ -89,7 +93,7 @@ export async function processLatestChatSessionMemory(input: {
     take: 8,
     select: { id: true, role: true, meta: true },
   });
-  const assistantIndex = rows.findIndex((row) => row.role === "ASSISTANT" && !failedReply(row.meta));
+  const assistantIndex = rows.findIndex((row) => row.role === "ASSISTANT" && !incompleteReply(row.meta));
   if (assistantIndex < 0) return skipped("no_messages");
   const assistant = rows[assistantIndex];
   const user = rows.slice(assistantIndex + 1).find((row) => row.role === "USER");
@@ -102,5 +106,6 @@ export async function processLatestChatSessionMemory(input: {
     userMessageId: user.id,
     assistantMessageId: assistant.id,
     allowProvider: input.allowProvider,
+    forceProvider: input.forceProvider,
   });
 }

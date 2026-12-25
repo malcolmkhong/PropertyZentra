@@ -112,7 +112,7 @@ fixed attempt count. Dead-lettered work is visible to operators. A stale `RUNNIN
 jobs after a crash using an explicit age or heartbeat threshold.
 
 Handlers process a bounded number of items per tick. New cron work requires owner approval and follows
-`docs/CRON-JOB-DECISIONS.md`. In-process schedulers assume every instance starts them.
+`docs/CRON-JOB-DECISIONS.md`. In-process schedulers assume every instance starts them; guard them away from Vercel Container and local dev, and use the protected cron tick instead. An every-minute cron request keeps a Vercel Hobby Container instance warm (2 GB × 24/7 = 1,440 GB-hrs/month), so keep the Worker minute trigger disabled until the runtime or plan changes.
 
 Required evidence: claim guard, retry and dead-letter behavior, stale recovery behavior, and the
 restart or duplicate-instance scenario.

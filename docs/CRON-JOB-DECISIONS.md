@@ -174,7 +174,7 @@ Cloudflare Cron does not call feature handlers directly.
 
 ```text
 Cloudflare Cron
-  -> POST /api/jobs/tick
+  -> POST /api/jobs/tick (or ?run=scheduler for the automation tick)
   -> Authorization: Bearer CRON_SECRET
   -> claim due AiJobLedger rows
   -> job registry selects handler
@@ -308,5 +308,58 @@ Approved by:
 
 Approved on:
 - 2026-12-21
+
+### AUTOMATION_SCHEDULER_TICK
+
+Status: paused by owner on 2026-12-25 (stay on Vercel Hobby Container; `SCHEDULER_TICK_ENABLED=false`)
+
+Feature:
+- Minute automation tick moved out of Vercel Container instances
+
+Owner:
+- `src/lib/automation/`
+
+Run:
+- frequency: every minute
+- timezone: UTC
+- time: `* * * * *`
+
+Purpose:
+- Run due SCHEDULE workflows.
+- Publish blog posts whose scheduled time has passed.
+- Drain new-match notifications, run appointment lifecycle expiry/reminders/no-shows, recover stale workflow runs after each workflow's timeout plus a 5-minute grace window, write a heartbeat every 15 minutes and prune map caches hourly at minute 13 UTC.
+
+Why cron:
+- The tick must run once across all instances without a user session. Per-instance timers multiply with Vercel Container cold-start fan-out. One every-minute request keeps a 2 GB Container instance alive continuously (1,440 GB-hrs/month vs 360 GB-hrs on Hobby), so activation needs Vercel Pro or a non-Container runtime.
+
+Payload:
+- Query `?run=scheduler`; no body.
+
+Idempotency:
+- Workflow claim advances `nextRunAt` before start; active run check reads the DB `RUNNING` row and a per-workflow Postgres advisory lock serializes start; blog, new-match and appointment updates claim atomically; heartbeat and prune use time-window guards. Workflow execution has a total deadline and the cron route caps it at 240 seconds under the 300-second function limit.
+
+Retry:
+- Per-stage failures log `SystemLog` `scheduler` `run`; the next every-minute tick retries. Daily jobs keep `runDueJobs` retry/dead-letter policy.
+
+Failure:
+- Stages fail independently and return error text in the scheduler summary; workflow failures stay visible in `WorkflowRun` and `SystemLog`.
+
+Data:
+- `Workflow`, `WorkflowRun`, `BlogPost`, `Setting`, `Appointment`, `SystemLog`, map cache tables.
+
+External:
+- none.
+
+Privacy:
+- low — notifications and audit rows use existing service and consent boundaries.
+
+Activation:
+- Owner chose on 2026-12-25 to stay on Vercel Hobby and keep the minute scheduler paused (`SCHEDULER_TICK_ENABLED=false`). Scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks do not run on Vercel until activation. Daily retention jobs continue through the Worker's daily triggers. After moving to Vercel Pro or a non-Container runtime, set `SCHEDULER_TICK_ENABLED=true` and deploy the Worker; self-hosted production keeps the in-process timer.
+
+Approved by:
+- owner
+
+Approved on:
+- 2026-12-23
 
 No other cron jobs are approved.

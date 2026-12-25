@@ -1,22 +1,35 @@
 /**
+ * [INPUT]: depends on Prisma db, core formatters/error helper, notifications, automation copilots, and pure workflow timing policy
+ * [OUTPUT]: exports workflow run lifecycle helpers: startWorkflowRun, runWorkflow, requestWorkflowCancel, hasActiveWorkflowRun, recoverInterruptedRuns, claimScheduledRun and isWorkflowRunning
+ * [POS]: workflow execution core under src/lib/automation; the scheduler and admin/AI routes call it, and it owns the RUNNING state, cross-instance start lock, total run deadline and journal
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
+/**
  * Workflow engine — runs a workflow's steps (each step is one copilot, see
  * ./copilots) and journals the run in WorkflowRun.
  *
  * Reliability rules (the usual background-job pattern, built on our own tables):
  *  - Claim first: a scheduled run moves the workflow's nextRunAt forward before
  *    it starts, so the scheduler never picks the same occurrence twice.
- *  - One run at a time per workflow; a due occurrence that finds the previous
- *    run still going is skipped quietly.
- *  - Recovery: RUNNING rows left by a stopped server are closed as FAILED
- *    ("interrupted") when the scheduler starts.
- *  - Each step has a time limit and is retried once after a short pause.
+ *  - One run at a time per workflow across instances; a DB advisory lock guards
+ *    the active check + create, and the process set guards same-process calls.
+ *  - Recovery: RUNNING rows are closed only after the workflow timeout plus a
+ *    grace window, so a multi-instance scheduler never touches a live run.
+ *  - Each run has a total deadline; each step has a time limit and is retried once.
  *  - Cancel: requested between steps; the run ends CANCELLED.
  */
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { parseList } from "@/lib/core/format";
 import { notifyAdmins } from "@/lib/notifications/notify";
 import { runAgent, type RunLog } from "@/lib/automation/copilots";
 import { errorMessage } from "@/lib/core/api-client";
+import {
+  isWorkflowRunStale,
+  remainingWorkflowRunMs,
+  workflowRunDeadline,
+} from "@/lib/automation/workflow-policy";
 
 export type { RunLog } from "@/lib/automation/copilots";
 
@@ -24,8 +37,17 @@ export type { RunLog } from "@/lib/automation/copilots";
 const STEP_TIMEOUT_MS = 10 * 60_000;
 /** Pause before the single retry of a failed step. */
 const STEP_RETRY_DELAY_MS = 30_000;
+/** Copilot rows left RUNNING longer than this are reset to IDLE. */
+const AI_AGENT_STALE_AFTER_MS = 60 * 60_000;
 /** Failures that will not go away by trying again. */
 const NON_RETRYABLE = /paused|cost limit|not set up|not fully set up|Unknown agent|no executable implementation|licensed data agreement/i;
+
+type WorkflowRunStore = Pick<Prisma.TransactionClient, "workflowRun">;
+
+export type WorkflowRunOptions = {
+  /** Optional execution window cap (for example the cron route function lifetime). */
+  maxRuntimeMs?: number;
+};
 
 export type WorkflowRunResult = { id: string; status: string; itemsCreated: number; summary: string; error?: string };
 
@@ -92,26 +114,51 @@ export async function requestWorkflowCancel(workflowIdOrRunId: string): Promise<
   return { state: "CLOSED_STALE", workflowId, runId: stale.id };
 }
 
+type StuckRun = { id: string; startedAt: Date; logs: string | null; workflowId: string };
+
+async function closeInterruptedRun(store: WorkflowRunStore, run: StuckRun, now: Date): Promise<void> {
+  const logs = parseList<RunLog>(run.logs);
+  logs.push({ ts: now.toISOString(), agentKey: "orchestrator", level: "ERROR", message: "Run interrupted — the server stopped before it finished" });
+  await store.workflowRun.update({
+    where: { id: run.id },
+    data: { status: "FAILED", finishedAt: now, durationMs: now.getTime() - run.startedAt.getTime(), summary: "Interrupted (server restarted)", error: "Interrupted — the server stopped before the run finished", logs: JSON.stringify(logs) },
+  });
+}
+
 /**
- * Close runs (and copilots) left RUNNING by a server that stopped mid-run.
- * Called once when the scheduler starts — nothing is executing in this process yet.
+ * Close stale RUNNING rows left by a stopped server, plus stale copilots.
+ * Runs from the scheduler tick, so it must never close a live run owned by
+ * another instance; each workflow's own timeout and grace window are the guard.
  */
-export async function recoverInterruptedRuns(): Promise<number> {
-  const stuck = await db.workflowRun.findMany({ where: { status: "RUNNING" }, select: { id: true, startedAt: true, logs: true, workflowId: true } });
-  for (const run of stuck) {
-    if (runningSet().has(run.workflowId)) continue;
-    const logs = parseList<RunLog>(run.logs);
-    logs.push({ ts: new Date().toISOString(), agentKey: "orchestrator", level: "ERROR", message: "Run interrupted — the server stopped before it finished" });
-    await db.workflowRun.update({
-      where: { id: run.id },
-      data: { status: "FAILED", finishedAt: new Date(), durationMs: Date.now() - run.startedAt.getTime(), summary: "Interrupted (server restarted)", error: "Interrupted — the server stopped before the run finished", logs: JSON.stringify(logs) },
-    });
+export async function recoverInterruptedRuns(now = new Date()): Promise<number> {
+  const stuck = await db.workflowRun.findMany({
+    where: { status: "RUNNING" },
+    select: { id: true, startedAt: true, logs: true, workflowId: true, workflow: { select: { timeoutMinutes: true } } },
+  });
+  const stale = stuck.filter((run) => !runningSet().has(run.workflowId) && isWorkflowRunStale(run.startedAt, now, run.workflow?.timeoutMinutes));
+  for (const run of stale) {
+    await closeInterruptedRun(db, run, now);
   }
-  await db.aiAgent.updateMany({ where: { status: "RUNNING" }, data: { status: "IDLE" } });
-  if (stuck.length > 0) {
-    await db.systemLog.create({ data: { level: "WARN", source: "scheduler", action: "recover", message: `Closed ${stuck.length} workflow run(s) interrupted by a server restart` } }).catch(() => {});
+  const staleAgentBefore = new Date(now.getTime() - AI_AGENT_STALE_AFTER_MS);
+  await db.aiAgent.updateMany({ where: { status: "RUNNING", updatedAt: { lt: staleAgentBefore } }, data: { status: "IDLE" } });
+  if (stale.length > 0) {
+    await db.systemLog.create({ data: { level: "WARN", source: "scheduler", action: "recover", message: `Closed ${stale.length} stale workflow run(s)` } }).catch(() => {});
   }
-  return stuck.length;
+  return stale.length;
+}
+
+/**
+ * True when this workflow has a live RUNNING row in any process. Cron ticks
+ * run in fresh instances, so the DB is the cross-instance source of truth.
+ */
+export async function hasActiveWorkflowRun(workflowId: string, now = new Date()): Promise<boolean> {
+  if (runningSet().has(workflowId)) return true;
+  const active = await db.workflowRun.findFirst({
+    where: { workflowId, status: "RUNNING" },
+    orderBy: { startedAt: "desc" },
+    select: { startedAt: true, workflow: { select: { timeoutMinutes: true } } },
+  });
+  return Boolean(active && !isWorkflowRunStale(active.startedAt, now, active.workflow?.timeoutMinutes));
 }
 
 /**
@@ -135,11 +182,20 @@ export function isWorkflowRunning(workflowId: string): boolean {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One step with a time limit and one retry for failures that may be temporary. */
-async function runStep(step: { agentKey: string; params?: Record<string, unknown> }, logs: RunLog[]): Promise<number> {
+async function runStep(
+  step: { agentKey: string; params?: Record<string, unknown> },
+  logs: RunLog[],
+  deadlineAt: number,
+): Promise<number> {
   const attempt = () => {
+    const remaining = remainingWorkflowRunMs(deadlineAt);
+    if (remaining <= 0) {
+      return Promise.reject(new Error("Workflow timed out before the next step attempt"));
+    }
+    const limit = Math.min(STEP_TIMEOUT_MS, remaining);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Step timed out after ${STEP_TIMEOUT_MS / 60000} minutes`)), STEP_TIMEOUT_MS);
+      timer = setTimeout(() => reject(new Error(`Step timed out after ${Math.ceil(limit / 60000)} minutes`)), limit);
     });
     return Promise.race([runAgent(step.agentKey, step.params ?? {}, logs), timeout]).finally(() => clearTimeout(timer));
   };
@@ -148,6 +204,7 @@ async function runStep(step: { agentKey: string; params?: Record<string, unknown
   } catch (e) {
     const msg = errorMessage(e, "unknown error");
     if (NON_RETRYABLE.test(msg) || /timed out/.test(msg)) throw e;
+    if (remainingWorkflowRunMs(deadlineAt) <= STEP_RETRY_DELAY_MS) throw new Error("Workflow timed out before retry");
     logs.push({ ts: new Date().toISOString(), agentKey: "orchestrator", level: "WARN", message: `Step ${step.agentKey} failed (${msg}) — retrying once in ${STEP_RETRY_DELAY_MS / 1000}s` });
     await sleep(STEP_RETRY_DELAY_MS);
     return attempt();
@@ -155,29 +212,48 @@ async function runStep(step: { agentKey: string; params?: Record<string, unknown
 }
 
 /**
- * Start a workflow run: checks and creates the run row now, executes the steps
- * in the background. `done` settles with the outcome.
+ * Start a workflow run: checks and creates the run row atomically now, executes
+ * the steps in the background. `done` settles with the outcome.
  */
 export async function startWorkflowRun(
   workflowId: string,
   trigger: "MANUAL" | "SCHEDULE" = "MANUAL",
   hooks?: WorkflowRunHooks,
+  options: WorkflowRunOptions = {},
 ): Promise<{ runId: string; workflowName: string; done: Promise<WorkflowRunResult> }> {
   const set = runningSet();
   if (set.has(workflowId)) throw new Error("This workflow is already running — wait for the current run to finish");
-  const workflow = await db.workflow.findUnique({ where: { id: workflowId } });
-  if (!workflow) throw new Error("Workflow not found");
-  if (workflow.status !== "ACTIVE") throw new Error("Workflow is paused");
   set.add(workflowId);
-  const cancels = cancelSet();
-  cancels.delete(workflowId); // drop requests made before this run existed
-  let run: { id: string; startedAt: Date };
+  let created: { workflow: NonNullable<Awaited<ReturnType<typeof db.workflow.findUnique>>>; run: { id: string; startedAt: Date } };
   try {
-    run = await db.workflowRun.create({ data: { workflowId, status: "RUNNING", trigger } });
+    const now = new Date();
+    created = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`workflow-start:${workflowId}`}))`;
+      const workflow = await tx.workflow.findUnique({ where: { id: workflowId } });
+      if (!workflow) throw new Error("Workflow not found");
+      if (workflow.status !== "ACTIVE") throw new Error("Workflow is paused");
+      const active = await tx.workflowRun.findFirst({
+        where: { workflowId, status: "RUNNING" },
+        orderBy: { startedAt: "desc" },
+        select: { id: true, startedAt: true, logs: true, workflowId: true },
+      });
+      if (active) {
+        if (!isWorkflowRunStale(active.startedAt, now, workflow.timeoutMinutes)) {
+          throw new Error("This workflow is already running — wait for the current run to finish");
+        }
+        await closeInterruptedRun(tx, active, now);
+      }
+      const run = await tx.workflowRun.create({ data: { workflowId, status: "RUNNING", trigger } });
+      return { workflow, run };
+    });
   } catch (e) {
     set.delete(workflowId);
     throw e;
   }
+  const { workflow, run } = created;
+  const cancelSetForRun = cancelSet();
+  cancelSetForRun.delete(workflowId); // drop requests made before this run existed
+  const deadlineAt = workflowRunDeadline(run.startedAt, workflow.timeoutMinutes, options.maxRuntimeMs);
 
   const execute = async (): Promise<WorkflowRunResult> => {
     try {
@@ -201,19 +277,32 @@ export async function startWorkflowRun(
       let firstError: string | undefined;
       let executed = 0;
       let cancelled = false;
+      let timedOut = false;
 
       for (const [index, step] of steps.entries()) {
-        if (cancels.has(workflowId)) {
+        if (!cancelSetForRun.has(workflowId)) {
+          const current = await db.workflowRun.findUnique({ where: { id: run.id }, select: { status: true } }).catch(() => null);
+          if (current?.status === "CANCELLED") cancelSetForRun.add(workflowId);
+        }
+        if (cancelSetForRun.has(workflowId)) {
           cancelled = true;
           for (let i = index; i < steps.length; i++) states[i] = "skipped";
           logs.push({ ts: new Date().toISOString(), agentKey: "orchestrator", level: "WARN", message: `Run cancelled by request — ${steps.length - executed} remaining step(s) skipped` });
+          break;
+        }
+        if (remainingWorkflowRunMs(deadlineAt) <= 0) {
+          timedOut = true;
+          for (let i = index; i < steps.length; i++) states[i] = "skipped";
+          const msg = "Workflow timed out before the next step";
+          firstError = firstError ?? msg;
+          logs.push({ ts: new Date().toISOString(), agentKey: "orchestrator", level: "ERROR", message: msg });
           break;
         }
         executed++;
         states[index] = "running";
         progress();
         try {
-          items += await runStep(step, logs);
+          items += await runStep(step, logs, deadlineAt);
           states[index] = "done";
         } catch (e) {
           failures++;
@@ -227,11 +316,17 @@ export async function startWorkflowRun(
         await db.workflowRun.update({ where: { id: run.id }, data: { itemsCreated: items, logs: JSON.stringify(logs) } }).catch(() => {});
       }
 
-      const status = cancelled ? "CANCELLED" : failures === 0 ? "SUCCESS" : failures === steps.length ? "FAILED" : "PARTIAL";
+      const status = cancelled
+        ? "CANCELLED"
+        : timedOut
+          ? failures === steps.length || executed === 0 ? "FAILED" : "PARTIAL"
+          : failures === 0 ? "SUCCESS" : failures === steps.length ? "FAILED" : "PARTIAL";
       const durationMs = Date.now() - run.startedAt.getTime();
       const summary = cancelled
         ? `${items} item(s) produced · cancelled after ${executed}/${steps.length} steps (${executed - failures} ok)`
-        : `${items} item(s) produced · ${steps.length - failures}/${steps.length} steps ok`;
+        : timedOut
+          ? `${items} item(s) produced · timed out after ${executed}/${steps.length} steps (${steps.length - executed} skipped)`
+          : `${items} item(s) produced · ${steps.length - failures}/${steps.length} steps ok`;
 
       await db.workflowRun.update({
         where: { id: run.id },
@@ -270,7 +365,7 @@ export async function startWorkflowRun(
       return { id: run.id, status, itemsCreated: items, summary, error: firstError };
     } finally {
       set.delete(workflowId);
-      cancels.delete(workflowId);
+      cancelSetForRun.delete(workflowId);
     }
   };
 
