@@ -1,8 +1,20 @@
+/**
+ * [INPUT]: depends on property filter parser, property-search service and public-cache wrapper
+ * [OUTPUT]: GET /api/properties returning public property search results with shared 30-second cache entries
+ * [POS]: public property search API boundary; validates query params and caches identical filter reads by public properties tag
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { parsePropertyFilters } from "@/lib/property/client/property-filters";
 import { queryProperties } from "@/lib/services/property-search";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 export const dynamic = "force-dynamic";
+
+const queryPublicProperties = cachedPublicQuery(queryProperties, ["public-properties-api"], {
+  revalidate: 30,
+  tags: [PUBLIC_CACHE_TAGS.properties],
+});
 
 /**
  * GET /api/properties
@@ -26,7 +38,7 @@ export async function GET(req: NextRequest) {
     }
 
     const filters = parsePropertyFilters(raw);
-    const result = await queryProperties(filters);
+    const result = await queryPublicProperties(filters);
     return NextResponse.json(result);
   } catch (err) {
     console.error("GET /api/properties failed:", err);

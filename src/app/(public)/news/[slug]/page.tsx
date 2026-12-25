@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on request-deduped cached news lookup and related areas
+ * [INPUT]: depends on request-deduped cached news lookup and cached related areas
  * [OUTPUT]: news detail page and metadata
  * [POS]: public news detail; shares one cached article read between metadata and page
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -51,15 +51,22 @@ export async function generateMetadata({
   };
 }
 
+const getNewsRelatedAreas = cachedPublicQuery(
+  (areaSlugs: string[]) =>
+    areaSlugs.length
+      ? db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
+      : Promise.resolve([]),
+  ["public-news-related-areas"],
+  { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content, PUBLIC_CACHE_TAGS.areas] },
+);
+
 export default async function NewsDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const article = await getNewsArticle(slug);
   if (!article || article.status !== "PUBLISHED") notFound();
 
   const areaSlugs = parseList<string>(article.relatedAreas);
-  const areas = areaSlugs.length
-    ? await db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
-    : [];
+  const areas = await getNewsRelatedAreas(areaSlugs);
   const relatedCategories = parseList<string>(article.relatedCategories);
 
   return (

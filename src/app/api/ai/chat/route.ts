@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on active-user guard, chat-turn prepare/complete, memory turn consolidation and chat-summary refresh
- * [OUTPUT]: exports POST /api/ai/chat for JSON and NDJSON stream turns; schedules gated post-response memory consolidation and automatic rolling summary refresh with after()
- * [POS]: HTTP boundary for every assistant chat turn; post-turn work never runs inside the response path, and provider work is skipped unless memory or summary cadence requires it
+ * [OUTPUT]: exports POST /api/ai/chat for JSON and NDJSON stream turns; schedules after() only when PreparedTurn marks memory consolidation or automatic summary refresh as due
+ * [POS]: HTTP boundary for every assistant chat turn; normal chats return without registering after() work, while eligible turns run gated post-response tasks
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse, after } from "next/server";
@@ -33,15 +33,17 @@ export async function POST(req: NextRequest) {
     if ("outcome" in prepared) return NextResponse.json(prepared.outcome.body, { status: prepared.outcome.status });
     if (req.headers.get("accept")?.includes(STREAM_MEDIA_TYPE)) {
       const completed = Promise.withResolvers<string | null>();
-      after(async () => {
-        const assistantMessageId = await completed.promise;
-        if (assistantMessageId) await runPostTurnTasks(prepared.turn, assistantMessageId);
-      });
+      if (hasPostTurnWork(prepared.turn)) {
+        after(async () => {
+          const assistantMessageId = await completed.promise;
+          if (assistantMessageId) await runPostTurnTasks(prepared.turn, assistantMessageId);
+        });
+      }
       return streamTurn(prepared.turn, req.signal, (id) => completed.resolve(id));
     }
     const outcome = await completeChatTurn(prepared.turn, undefined, undefined, req.signal);
     const assistantMessageId = outcome.status === 200 ? String((outcome.body.message as { id?: string } | undefined)?.id ?? "") : "";
-    if (assistantMessageId) after(() => runPostTurnTasks(prepared.turn, assistantMessageId));
+    if (assistantMessageId && hasPostTurnWork(prepared.turn)) after(() => runPostTurnTasks(prepared.turn, assistantMessageId));
     return NextResponse.json(outcome.body, { status: outcome.status });
   } catch (e) {
     console.error("POST /api/ai/chat", e);
@@ -49,23 +51,31 @@ export async function POST(req: NextRequest) {
   }
 }
 
+function hasPostTurnWork(turn: PreparedTurn): boolean {
+  return turn.memoryPostTurn || turn.summaryPostTurn;
+}
+
 /** Memory consolidation and rolling summary refresh run after the response; failures stay contained. */
 async function runPostTurnTasks(turn: PreparedTurn, assistantMessageId: string): Promise<void> {
-  try {
-    await consolidateChatTurnMemory({
-      assistant: turn.key,
-      account: turn.account,
-      sessionId: turn.input.sessionId,
-      userMessageId: turn.userMessageId,
-      assistantMessageId,
-    });
-  } catch (e) {
-    console.error("chat memory consolidation", e);
+  if (turn.memoryPostTurn) {
+    try {
+      await consolidateChatTurnMemory({
+        assistant: turn.key,
+        account: turn.account,
+        sessionId: turn.input.sessionId,
+        userMessageId: turn.userMessageId,
+        assistantMessageId,
+      });
+    } catch (e) {
+      console.error("chat memory consolidation", e);
+    }
   }
-  try {
-    await ensureChatSummary(turn.input.sessionId, { allowProvider: true, automatic: true });
-  } catch (e) {
-    console.error("chat summary refresh", e);
+  if (turn.summaryPostTurn) {
+    try {
+      await ensureChatSummary(turn.input.sessionId, { allowProvider: true, automatic: true });
+    } catch (e) {
+      console.error("chat summary refresh", e);
+    }
   }
 }
 

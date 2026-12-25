@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on Prisma `db` from @/lib/core/db; reads ChatMessage/AiChatSummary/ChatSession rows; optional provider compaction uses runtime, consent, prompt-safety and cadence helpers
- * [OUTPUT]: exports the ChatSummary payload type, loadChatSummary / loadChatSummaryForPrompt / ensureChatSummary services, and deterministic extraction helpers
+ * [OUTPUT]: exports the ChatSummary payload type, loadChatSummary / loadChatSummaryPromptState / loadChatSummaryForPrompt / ensureChatSummary services, and deterministic extraction helpers
  * [POS]: server-only summary feature for one chat session; stores rolling digests in AiChatSummary, replays them as fenced history context, and applies automatic refresh cadence from ./cadence
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -190,15 +190,23 @@ export function buildSummary(messages: readonly MessageRow[], carried = ""): { s
   return { summary, facts };
 }
 
-/** The saved digest as fenced prompt data; null when no active digest exists yet. */
-export async function loadChatSummaryForPrompt(sessionId: string, maxChars = MAX_SUMMARY_CHARS): Promise<string | null> {
+/** Latest active digest plus its boundary message id for prompt replay and automatic cadence prediction. */
+export async function loadChatSummaryPromptState(
+  sessionId: string,
+  maxChars = MAX_SUMMARY_CHARS,
+): Promise<{ text: string | null; toMessageId: string | null }> {
   const row = await db.aiChatSummary.findFirst({
     where: { chatSessionId: sessionId, status: "active", summary: { not: "" } },
     orderBy: { createdAt: "desc" },
-    select: { summary: true },
+    select: { summary: true, toMessageId: true },
   });
-  if (!row) return null;
-  return row.summary.slice(0, Math.max(1, maxChars));
+  if (!row) return { text: null, toMessageId: null };
+  return { text: row.summary.slice(0, Math.max(1, maxChars)), toMessageId: row.toMessageId };
+}
+
+/** The saved digest as fenced prompt data; null when no active digest exists yet. */
+export async function loadChatSummaryForPrompt(sessionId: string, maxChars = MAX_SUMMARY_CHARS): Promise<string | null> {
+  return (await loadChatSummaryPromptState(sessionId, maxChars)).text;
 }
 
 /** Optional provider-neutral compaction; returns null on missing consent, setup or provider failure. */
