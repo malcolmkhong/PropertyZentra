@@ -297,7 +297,6 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     throw error;
   }
 }
-
 /**
  * Run the tool loop, charge credits and store the reply with its usage. Never throws.
  * `stop` (the request / stream abort) and POST /api/ai/chat/stop end the turn before its next AI
@@ -333,7 +332,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
     await closeQuota(result);
     // G14: the provider answered again — an open AI incident is closed (no read while none is open)
     if (result.usageLogs.length > 0 && !result.partial) await resolveAiIncident();
-
     // Credits: tokens × this model's price on this assistant (min 1 sen); exempt roles, free assistants
     // and today's free messages pay nothing (a free reply is stored with creditsSen 0 and usage.free)
     const totalTokens = result.promptTokens + result.completionTokens;
@@ -351,7 +349,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       balanceAfter = charge.balanceAfter;
       await recordUsageCredits(result.usageLogs, charge.chargedSen, billing.senPer1k);
     }
-
     const costUsd = Math.round(result.costUsd * 1_000_000) / 1_000_000;
     const usage: ChatUsage = {
       model: result.model || splitModelRef(selection.model).model,
