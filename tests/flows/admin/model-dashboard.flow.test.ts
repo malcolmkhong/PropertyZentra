@@ -51,6 +51,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (modelAId) await db.aiModelCatalogue.delete({ where: { id: modelAId } }).catch(() => undefined);
   if (modelBId) await db.aiModelCatalogue.delete({ where: { id: modelBId } }).catch(() => undefined);
+  await db.aiUsageLog.deleteMany({ where: { providerId: PROVIDER } }).catch(() => undefined);
   await db.$disconnect();
 });
 
@@ -134,5 +135,43 @@ describe("model dashboard controls", () => {
     const rows = await getModels();
     expect(rows.find((model) => model.id === modelAId)?.isDefaultFast).toBe(false);
     expect(rows.find((model) => model.id === modelBId)?.isDefaultFast).toBe(true);
+  });
+
+  test("model dashboard shows token usage aggregated by model", async () => {
+    await db.aiUsageLog.create({
+      data: {
+        providerId: PROVIDER,
+        providerLabel: "Workflow Models",
+        flavor: "openai",
+        model: MODEL_A,
+        operation: "chat-reply",
+        status: "SUCCESS",
+        promptTokens: 120,
+        completionTokens: 30,
+        totalTokens: 150,
+        costUsd: 0.02,
+        pricingKnown: true,
+      },
+    });
+    try {
+      const response = await fetch(`${server.origin}/api/admin/ai/usage`, { headers: adminHeaders() });
+      expect(response.status).toBe(200);
+      const body = await response.json() as {
+        byModel?: Array<{ providerId: string; model: string; requests: number; promptTokens: number; completionTokens: number; totalTokens: number; costUsd: number }>;
+      };
+      expect(body.byModel?.find((row) => row.providerId === PROVIDER && row.model === MODEL_A)).toMatchObject({
+        requests: 1,
+        promptTokens: 120,
+        completionTokens: 30,
+        totalTokens: 150,
+        costUsd: 0.02,
+      });
+
+      const page = await fetch(`${server.origin}/admin/ai/models`, { headers: { Cookie: adminCookie } });
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain("Token usage");
+    } finally {
+      await db.aiUsageLog.deleteMany({ where: { providerId: PROVIDER } });
+    }
   });
 });

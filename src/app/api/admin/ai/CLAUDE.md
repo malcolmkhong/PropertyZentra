@@ -11,6 +11,6 @@ Admin-only AI configuration API surface. Every route calls `requireAdminFresh()`
 - `models/route.ts`: GET canonical catalog rows; PATCH controls runtime enablement/availability/defaults/roles; POST with `{ providerId }` refreshes that provider's models into the catalog, POST without body syncs Cloudflare catalogue rows.
 - `test/route.ts`: runs `testAiConnection(providerId)` for the selected or supplied provider; returns `errorCategory` on failure.
 - `diagnostics/route.ts`: GET single AI configuration diagnostic — gateway, provider, credential, URL and selected-model readiness with safe issue codes.
-- `usage/route.ts`: AI usage ledger summary and recent rows including egress route, upstream request id and redacted error category.
+- `usage/route.ts`: AI usage ledger summary, per-provider and per-model token aggregation, and recent rows including egress route, upstream request id and redacted error category; consumed by Settings and the model dashboard.
 
 [PROTOCOL]: Update this header on change, then check CLAUDE.md

@@ -1,10 +1,12 @@
 /**
- * [INPUT]: depends on AiModelInfo type
- * [OUTPUT]: exports ProviderState, CustomProviderState, GlobalState, status maps and model hint helpers
- * [POS]: shared types/helpers for the AI provider settings section
+ * [INPUT]: depends on AiModelInfo from @/lib/ai/providers and re-exports UsagePayload from @/lib/ai/usage-types
+ * [OUTPUT]: exports ProviderState, CustomProviderState, GlobalState, UsagePayload, status maps and model hint helpers
+ * [POS]: shared types/helpers for the AI provider settings section; UsagePayload is owned by the shared AI usage type module
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { AiModelInfo } from "@/lib/ai/providers";
+
+export type { UsagePayload } from "@/lib/ai/usage-types";
 
 export type ConnectionStatus = "not_connected" | "connected" | "invalid_key" | "error";
 
@@ -70,22 +72,6 @@ export const FETCH_ERROR_LABEL: Record<FetchErrorKind, string> = {
   request: "Request rejected",
   config: "Configuration incomplete",
   empty: "Empty model list",
-};
-
-export type UsagePayload = {
-  totals: { requests: number; success: number; errors: number; cancelled?: number; promptTokens: number; completionTokens: number; costUsd: number; pricedRequests: number; creditsSen?: number };
-  recent: {
-    id: string; providerLabel: string; model: string; operation: string; status: string;
-    totalTokens: number | null; tokensEstimated: boolean; costUsd: number | null; pricingKnown: boolean;
-    durationMs: number | null; errorMessage: string | null; createdAt: string;
-    /** credits charged to the user for this completion (chat replies only; null when not charged) */
-    creditsSen?: number | null;
-    gatewayId?: string | null;
-    egressMode?: string | null;
-    routeCategory?: string | null;
-    upstreamRequestId?: string | null;
-    errorCategory?: string | null;
-  }[];
 };
 
 export type TestResult =

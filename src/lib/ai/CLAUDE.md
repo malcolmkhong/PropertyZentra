@@ -20,6 +20,7 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `error-taxonomy.ts`: canonical AI error categories (`config`, `auth`, `rate_limit`, `upstream`, `network`, `timeout`, `cancelled`, etc.) and retryability; shared by runtime ledger, discovery retry, connection test and UI.
 - `retry.ts`: bounded retry helper for safe idempotent discovery/read requests; completion POSTs stay parameter-only retry because they are non-idempotent.
 - `diagnostics.ts`: single AI configuration diagnostic (gateway, provider, credential, URL, selected model) behind `/api/admin/ai/diagnostics`.
+- `usage-types.ts`: client-safe AI usage payload contract (`UsagePayload`, `UsageModelPayload`); shared by `/api/admin/ai/usage`, Settings usage ledger and the model dashboard.
 - `url-safety.ts`: server-only public HTTPS URL guard with literal host blocking, DNS resolution checks, reserved test-domain handling and centralized `safeFetch` with bounded validated redirects.
 - `model-discovery.ts`: OpenAI/Anthropic-compatible model listing with pagination, bounded retry, classified errors, auth-strategy headers and optional gateway discovery egress.
 - `ai-incident.ts`: automatic outage classification and incident state.

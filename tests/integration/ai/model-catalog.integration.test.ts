@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on real Prisma DB, custom provider service, canonical model catalog service, runtime sync/read helpers and mocked model-listing HTTP transport
- * [OUTPUT]: verifies discovery sync upserts canonical catalog rows, admin controls change runtime availability/tiers/pricing, sync preserves admin controls, unavailability marking and provider deletion cleanup
+ * [INPUT]: depends on real Prisma DB, custom provider service, canonical model catalog service, runtime sync/read helpers, chat engine and mocked provider HTTP transport
+ * [OUTPUT]: verifies discovery sync upserts canonical catalog rows, admin controls change runtime availability/tiers/pricing, catalog tier changes affect the next chat reply, sync preserves admin controls, unavailability marking and provider deletion cleanup
  * [POS]: Phase 4 integration test for canonical model catalog wiring; no external provider network call is made
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -14,6 +14,7 @@ import { getAiConfigurationDiagnostic } from "@/lib/ai/diagnostics";
 import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-selection";
 import { listCatalogModels, updateCatalogModelById, getCatalogModelRuntime, isCatalogModelAllowed } from "@/lib/ai/model-catalog";
 import { listModelChoices, resolveModel } from "@/lib/ai/assistants/models";
+import { runChatTurn } from "@/lib/ai/chat-engine";
 import type { AssistantProfile } from "@/lib/ai/assistants/types";
 import { creditPriceFor } from "@/lib/payments/credits";
 
@@ -223,6 +224,86 @@ describe("canonical model catalog", () => {
     const choices = await listModelChoices();
     expect(choices.some((choice) => choice.ref === `${PROVIDER_ID}:beta-strong`)).toBe(false);
     expect((await getCatalogModelRuntime(PROVIDER_ID, "beta-strong"))?.isAvailable).toBe(false);
+  });
+
+  test("catalog model tier change affects the next assistant reply without code edits", async () => {
+    const alpha = await catalogRow("alpha-fast");
+    const beta = await catalogRow("beta-strong");
+    await updateCatalogModelById(alpha.id, { isEnabled: true, isAvailable: true, assignedRoles: null, isDefaultFast: true, isDefaultStrong: false });
+    await updateCatalogModelById(beta.id, { isEnabled: true, isAvailable: true, assignedRoles: null, isDefaultFast: false, isDefaultStrong: true });
+
+    const profile = {
+      key: "ADMIN",
+      enabled: true,
+      name: "Catalog Reply",
+      greeting: "",
+      instructions: "",
+      starters: [],
+      tools: [],
+      models: [
+        { ref: `${PROVIDER_ID}:alpha-fast`, label: "Alpha Fast", creditSenPer1k: null },
+        { ref: `${PROVIDER_ID}:beta-strong`, label: "Beta Strong", creditSenPer1k: null },
+      ],
+      defaultModel: "auto",
+      maxSteps: 1,
+      timeBudgetSec: 30,
+      chargeCredits: false,
+      confirmChanges: "when_required",
+    } as AssistantProfile;
+    const prompt = "Analyze and compare these two properties for investment";
+    const requestedModels: string[] = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+      requestedModels.push(String(body.model ?? ""));
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "Compared." } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as unknown as typeof fetch;
+
+    const replyModel = async () => {
+      const selection = await resolveModel(profile, { message: prompt }, "ADMIN");
+      const separator = selection.model.indexOf(":");
+      const result = await runChatTurn({
+        assistant: "ADMIN",
+        profile: {
+          name: profile.name,
+          instructions: profile.instructions,
+          tools: [],
+          maxSteps: 1,
+          timeBudgetSec: 30,
+          confirmChanges: profile.confirmChanges,
+        },
+        role: "ADMIN",
+        model: { provider: selection.model.slice(0, separator), model: selection.model.slice(separator + 1) },
+        language: "en",
+        history: [],
+        userMessage: prompt,
+        userId: "catalog-reply-user",
+        userName: "Catalog Reply",
+        sessionId: `catalog-reply-${Math.random().toString(36).slice(2)}`,
+        creditsLine: "Credit billing is disabled — usage is free.",
+        now: new Date("2026-12-25T00:00:00Z"),
+      }, { sleep: async () => {} });
+      return { selection, result };
+    };
+
+    try {
+      const first = await replyModel();
+      expect(first.selection.model).toBe(`${PROVIDER_ID}:beta-strong`);
+      expect(first.result.model).toBe("beta-strong");
+      expect(requestedModels.at(-1)).toBe("beta-strong");
+
+      await updateCatalogModelById(alpha.id, { isDefaultFast: false, isDefaultStrong: true });
+      await updateCatalogModelById(beta.id, { isDefaultFast: true, isDefaultStrong: false });
+      const second = await replyModel();
+      expect(second.selection.model).toBe(`${PROVIDER_ID}:alpha-fast`);
+      expect(second.result.model).toBe("alpha-fast");
+      expect(requestedModels.at(-1)).toBe("alpha-fast");
+    } finally {
+      await updateCatalogModelById(alpha.id, { isDefaultFast: false, isDefaultStrong: false, assignedRoles: null }).catch(() => undefined);
+      await updateCatalogModelById(beta.id, { isDefaultFast: false, isDefaultStrong: false, assignedRoles: null }).catch(() => undefined);
+    }
   });
 
   test("deleting a custom provider removes its catalog rows", async () => {

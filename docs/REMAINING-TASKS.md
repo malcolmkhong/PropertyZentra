@@ -140,17 +140,15 @@ Reference: old plan Phase 0.5, §5.6
 
 ## R2 — Complete model dashboard controls
 
-Status: mostly complete (catalog runtime wiring done 2026-12-24; dashboard usage metrics and explicit next-reply test remain)  
-Completed: 2026-12-16 (custom-provider CRUD/UI/discovery/encrypted credentials/runtime wiring); 2026-12-24 (canonical catalog runtime controls, gateway routes, egress/diagnostics)  
-Verification: 2026-12-24 — `tests/integration/ai/model-catalog.integration.test.ts` 8 pass (sync upsert, gateway discovery route, runtime enablement/availability/direct blocking, fast/strong pricing tiers, role filtering, diagnostics, sync preservation and provider cleanup); `tests/flows/admin/model-dashboard.flow.test.ts` 4 pass; `tests/flows/admin/ai-providers.flow.test.ts` 10 pass; `tests/integration/ai/custom-provider-runtime.integration.test.ts` 9 pass; `tests/phase0/ai-provider-upgrade.test.ts` + parity + egress-security pass. Migration preflight/verify reports 0 issues; isolated-schema rehearsal passes.
+Status: mostly complete (catalog runtime wiring done 2026-12-24; model dashboard token usage and next-reply runtime test added 2026-12-25; staging/copy migration rehearsal and post-deploy live verification remain)
+Completed: 2026-12-16 (custom-provider CRUD/UI/discovery/encrypted credentials/runtime wiring); 2026-12-24 (canonical catalog runtime controls, gateway routes, egress/diagnostics); 2026-12-25 (model dashboard token usage + next-reply catalog test)
+Verification: 2026-12-25 — `bunx tsc --noEmit`, `bun run lint`, `bun run build`; `tests/phase0/ai-provider-upgrade.test.ts` + parity + egress-security 23 pass; local DB run: `tests/flows/admin/model-dashboard.flow.test.ts` 5 pass, `tests/integration/ai/model-catalog.integration.test.ts` 9 pass (including the catalog next-reply proof); prior 2026-12-24 run — `tests/flows/admin/ai-providers.flow.test.ts` 10 pass, `tests/integration/ai/custom-provider-runtime.integration.test.ts` 9 pass; migration preflight/verify reports 0 issues; isolated-schema rehearsal passes.
 Priority: high  
 Reference: old plan §5.6.2, `/admin/ai/models`, `/admin/ai/providers`
 
 ### Remaining
 
-- add token usage metrics to the `/admin/ai/models` dashboard (usage ledger is on Settings → AI provider, not the model dashboard);
-- add an explicit runtime-behavior test proving a catalog model change affects the next assistant reply without a code edit;
-- run the staging/copy migration rehearsal with a real pre-upgrade snapshot and post-deploy live gateway/usage verification before removing the temporary upgrade tracker.
+- run the staging/copy migration rehearsal with a real pre-upgrade snapshot and post-deploy live gateway/usage verification before removing the temporary upgrade tracker (the model dashboard token usage and next-reply catalog test are now implemented).
 
 ### Acceptance
 
