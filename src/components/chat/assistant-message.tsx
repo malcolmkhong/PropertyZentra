@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]: depends on dock context, markdown/GenUI renderers, reply feedback API, usage display and MemoryChip
- * [OUTPUT]: exports AssistantAvatar and AssistantMessage for one stored reply with steps, blocks, links, memory chip, feedback and usage
+ * [OUTPUT]: exports AssistantAvatar and AssistantMessage for one stored reply with steps, blocks, links, memory chip, knowledge-unavailable badge, feedback, usage and context split
  * [POS]: reply renderer of the AI dock; renders safe meta.memory through MemoryChip and never resolves fact values from chat metadata
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -143,6 +143,12 @@ export function AssistantMessage({ message, isNewest, outcomes }: {
           </SystemMessage>
         )}
 
+        {message.meta?.knowledge?.unavailable && (
+          <p role="status" className="rounded-md border border-amber-300/60 bg-amber-50/50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-200">
+            {language === "zh" ? "知识库暂时不可用" : language === "ms" ? "Pengetahuan tidak tersedia sementara" : "Knowledge temporarily unavailable"}
+          </p>
+        )}
+
         {/* Related links */}
         {links.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -165,7 +171,7 @@ export function AssistantMessage({ message, isNewest, outcomes }: {
           {message.meta?.memory?.used?.length ? <MemoryChip memory={message.meta.memory} actorRole={actorRole} /> : null}
           <MessageCopyButton text={copyText} t={t} />
           <ReplyFeedback messageId={message.id} saved={message.meta?.feedback ?? null} t={t} />
-          {usage && <MessageUsage usage={usage} steps={tools.length} />}
+          {usage && <MessageUsage usage={usage} steps={tools.length} context={message.meta?.contextMeta} />}
         </MessageActions>
       </div>
     </Message>

@@ -20,6 +20,8 @@ export type RankedKnowledgeChunk = {
   sourcePath: string | null;
   sourceUrl: string | null;
   version: number;
+  scope: string;
+  date: string | null;
   score: number;
 };
 
@@ -57,6 +59,8 @@ export function rankChunks(sources: KnowledgeSource[], input: KnowledgeSearchInp
         sourcePath: source.sourcePath ?? null,
         sourceUrl: source.sourceUrl ?? null,
         version: source.version,
+        scope: source.scope,
+        date: source.effectiveAt ?? null,
         score,
       });
     }
@@ -64,7 +68,7 @@ export function rankChunks(sources: KnowledgeSource[], input: KnowledgeSearchInp
   return ranked.sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
-/** Database-backed search arrives with the KB import/publish services. This pure version is test-ready. */
+/** Pure lexical ranking kept for contract tests and offline fallbacks; runtime search uses db-search.ts. */
 export async function searchKnowledge(sources: KnowledgeSource[], input: KnowledgeSearchInput): Promise<RankedKnowledgeChunk[]> {
   return rankChunks(sources, input);
 }

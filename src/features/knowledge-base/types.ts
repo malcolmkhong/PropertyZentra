@@ -34,5 +34,8 @@ export type KnowledgeSource = {
   agencyId?: string | null;
   sourcePath?: string | null;
   sourceUrl?: string | null;
+  effectiveAt?: string | null;
+  reviewAt?: string | null;
+  expiresAt?: string | null;
   chunks: KnowledgeChunk[];
 };

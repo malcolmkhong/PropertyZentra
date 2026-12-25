@@ -76,6 +76,7 @@ const NAV_SECTIONS: { title: string; links: NavLink[] }[] = [
       { label: "AI Models", href: "/admin/ai/models", icon: Bot },
       { label: "Memory Governance", href: "/admin/data/memory", icon: Database },
       { label: "Knowledge Base", href: "/admin/data/knowledge", icon: Database },
+      { label: "Chat Summaries", href: "/admin/data/summaries", icon: Database },
       { label: "Chat Archives", href: "/admin/data/archive", icon: Archive },
       { label: "Consent Audit", href: "/admin/data/consent", icon: ShieldCheck },
       { label: "Deletion Requests", href: "/admin/data/deletion-requests", icon: UserX },

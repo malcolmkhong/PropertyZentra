@@ -2,8 +2,8 @@
 
 /**
  * [INPUT]: depends on the chat summary API, ContextMemoryTab and the shared Button
- * [OUTPUT]: exports ContextPanel and ContextTab; renders summary and memory tabs for the open chat, with memory edit/forget/chat-forget delegated to ContextMemoryTab
- * [POS]: compact context entry of the chat dock's history panel; owns summary loading and tab state, never calls a provider
+ * [OUTPUT]: exports ContextPanel and ContextTab; renders Memory, Knowledge, Usage and Summary tabs, delegating memory/knowledge/usage bodies to their tabs
+ * [POS]: compact context entry of the chat dock's history panel; owns tab state and summary loading, never calls a provider
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,9 @@ import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/core/utils";
 import { ContextMemoryTab } from "./context-memory-tab";
+import { ContextKnowledgeTab } from "./context-knowledge-tab";
+import { ContextUsageTab } from "./context-usage-tab";
+import type { ChatContextMeta } from "@/lib/ai/chat-context";
 
 /** The summary payload of GET/POST /api/ai/chat/sessions/[id]/summary. */
 export type ChatSummaryPayload = {
@@ -24,7 +27,7 @@ export type ChatSummaryPayload = {
   messageCount: number;
 };
 
-export type ContextTab = "summary" | "memory";
+export type ContextTab = "memory" | "knowledge" | "usage" | "summary";
 
 const LABELS: Record<ChatLanguage, {
   title: string;
@@ -36,6 +39,8 @@ const LABELS: Record<ChatLanguage, {
   manage: string;
   summaryTab: string;
   memoryTab: string;
+  knowledgeTab: string;
+  usageTab: string;
   openChat: string;
 }> = {
   en: {
@@ -48,6 +53,8 @@ const LABELS: Record<ChatLanguage, {
     manage: "Manage memory",
     summaryTab: "Summary",
     memoryTab: "Memory",
+    knowledgeTab: "Knowledge",
+    usageTab: "Usage",
     openChat: "Open a chat to see its summary.",
   },
   zh: {
@@ -60,6 +67,8 @@ const LABELS: Record<ChatLanguage, {
     manage: "管理记忆",
     summaryTab: "摘要",
     memoryTab: "记忆",
+    knowledgeTab: "知识库",
+    usageTab: "用量",
     openChat: "打开一段对话以查看其摘要。",
   },
   ms: {
@@ -72,6 +81,8 @@ const LABELS: Record<ChatLanguage, {
     manage: "Urus memori",
     summaryTab: "Ringkasan",
     memoryTab: "Memori",
+    knowledgeTab: "Pengetahuan",
+    usageTab: "Penggunaan",
     openChat: "Buka perbualan untuk melihat ringkasannya.",
   },
 };
@@ -100,6 +111,7 @@ export function ContextPanel({
   tab: controlledTab,
   onTabChange,
   onMemoryChanged,
+  latestContext,
 }: {
   sessionId: string | null;
   language: ChatLanguage;
@@ -108,6 +120,8 @@ export function ContextPanel({
   tab?: ContextTab;
   onTabChange?: (tab: ContextTab) => void;
   onMemoryChanged?: () => void;
+  /** stored context metadata of the newest assistant reply (for the Usage tab) */
+  latestContext?: ChatContextMeta | null;
 }) {
   const t = LABELS[language] ?? LABELS.en;
   const [innerOpen, setInnerOpen] = useState(false);
@@ -188,7 +202,7 @@ export function ContextPanel({
       {open && (
         <div className="max-h-64 space-y-2 overflow-y-auto px-2 pb-2 text-xs scrollbar-thin">
           <div role="tablist" aria-label={t.title} className="flex gap-1 rounded-md border bg-muted/30 p-0.5">
-            {(["memory", "summary"] as const).map((option) => (
+            {(["memory", "knowledge", "usage", "summary"] as const).map((option) => (
               <button
                 key={option}
                 type="button"
@@ -196,11 +210,11 @@ export function ContextPanel({
                 aria-selected={tab === option}
                 onClick={() => selectTab(option)}
                 className={cn(
-                  "flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors",
+                  "flex-1 rounded px-1.5 py-1 text-[11px] font-medium transition-colors",
                   tab === option ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {option === "memory" ? t.memoryTab : t.summaryTab}
+                {option === "memory" ? t.memoryTab : option === "knowledge" ? t.knowledgeTab : option === "usage" ? t.usageTab : t.summaryTab}
               </button>
             ))}
           </div>
@@ -241,6 +255,10 @@ export function ContextPanel({
           {tab === "memory" && (
             <ContextMemoryTab sessionId={sessionId} language={language} onMemoryChanged={onMemoryChanged} />
           )}
+
+          {tab === "knowledge" && <ContextKnowledgeTab sessionId={sessionId} language={language} />}
+
+          {tab === "usage" && <ContextUsageTab context={latestContext ?? null} language={language} />}
 
           <Link
             href="/account/home-search"

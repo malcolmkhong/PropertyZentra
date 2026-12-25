@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]: depends on dock stores, chat session/turn hooks, chat UI parts, memory notice helper, activity discard client and capability memory status
- * [OUTPUT]: AssistantDock with optional hidden launcher; owns header memory badge state, context panel tab state, memory notice undo callback and capability refresh
+ * [OUTPUT]: AssistantDock with optional hidden launcher; owns header memory badge state, context panel tab state, latest reply context metadata and memory notice undo callback
  * [POS]: chat dock window; mounted lazily and preserves state while hidden after first open; wires session memory controls into HistoryPanel/ContextPanel
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -125,6 +125,13 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
     return [...found, ...(turn.liveTurn?.actions ?? []), ...blockProposals(session.blocks)];
   }, [messages, turn.liveTurn, session.blocks]);
   const actions = useActionStatuses({ open, proposals, storedActions: session.storedActions, onDecided: () => void session.refresh() });
+  const latestContext = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const meta = messages[index]?.meta;
+      if (messages[index]?.role === "ASSISTANT" && meta?.contextMeta) return meta.contextMeta;
+    }
+    return null;
+  }, [messages]);
 
   const prefill = useCallback((text: string) => {
     setInput(text);
@@ -252,6 +259,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
           contextTab={contextTab}
           onContextTabChange={setContextTab}
           onMemoryChanged={handleMemoryChanged}
+          latestContext={latestContext}
         />
       )}
       <div className="relative min-h-0 flex-1 overflow-hidden">

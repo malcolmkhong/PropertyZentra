@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on chat protocol helpers, GenUI replay contracts, assistant action states and prompt-safety fencing
  * [OUTPUT]: exports buildWireHistory(), toolResultLine(), uiShownLine(), latestReplyWithBlocks(), historyActionIds() and wire message types
- * [POS]: stored conversation replay into provider wire messages; tool results and stored attachments are always fenced as untrusted data blocks
+ * [POS]: stored conversation replay into provider wire messages; starts at USER boundaries, preserves the latest tool/approval exchange and always fences tool results/attachments
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * Conversation history as the model sees it. A stored reply is replayed as what really happened:
@@ -175,14 +175,21 @@ function normalise(messages: WireMessage[]): WireMessage[] {
  * user's new message. `states`: the current state of the history's cards (see historyActionIds).
  */
 export function buildWireHistory(history: StoredChatMessage[], userMessage: string, states: ActionStates = {}, tokenCap?: number): WireMessage[] {
-  const recent = history.slice(-HISTORY_MESSAGES);
+  let recent = history.slice(-HISTORY_MESSAGES);
+  // A replayed exchange starts at its USER message: never leave an orphaned tool result at the head.
+  const firstUser = recent.findIndex((message) => message.role === "USER");
+  if (firstUser > 0) recent = recent.slice(firstUser);
   const latestReplyIndex = recent.map((m) => m.role).lastIndexOf("ASSISTANT");
   const replayed = recent.map((message, index) => replay(message, index === latestReplyIndex, states));
-  // drop the oldest stored messages until the replay fits the budget
+  // drop the oldest stored messages until the replay fits the budget; keep the latest exchange intact
   const budget = tokenCap ? Math.min(HISTORY_CHAR_BUDGET, Math.max(1000, Math.floor(tokenCap * 4))) : HISTORY_CHAR_BUDGET;
+  const lastUserId = recent.map((message) => message.role).lastIndexOf("USER");
   let start = 0;
   const size = (from: number) => replayed.slice(from).flat().reduce((sum, m) => sum + m.content.length, 0);
-  while (start < replayed.length - 1 && size(start) > budget) start++;
+  while (start < replayed.length - 1 && size(start) > budget && start < lastUserId) {
+    start++;
+    while (start < lastUserId && recent[start]?.role !== "USER") start++;
+  }
   return normalise([...replayed.slice(start).flat(), { role: "user", content: userMessage }]);
 }
 

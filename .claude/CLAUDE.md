@@ -82,6 +82,7 @@ feature details live in the linked source-of-truth documents.
 | Cron decision protocol and approvals | `docs/CRON-JOB-DECISIONS.md` |
 | Active implementation tracker | `docs/REMAINING-TASKS.md` |
 | AI memory upgrade tracker, lifecycle gaps, staged plan | `docs/AI-MEMORY-UPGRADE.md` |
+| Knowledge base, citations, admin review and context knowledge tab | `docs/KNOWLEDGE-BASE.md` |
 | LPEPH verification plan, backfill and handoff notes | `docs/LPEPH-VERIFICATION-PLAN.md` |
 | AI assistants, providers/gateways, tool policy, copilots, engine modules | `docs/AI-ASSISTANTS.md` |
 | AI tool count and screen coverage | `docs/AI-TOOL-COVERAGE.md` |

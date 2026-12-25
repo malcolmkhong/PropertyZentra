@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services plus resolveMemoryCaller, chat-summary replay, attachment validation, prompt screening and chat engine
- * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome
+ * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome; stores reply contextMeta/knowledge metadata and retrieval failure flags
  * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, stores screened user messages, and stores safe reply memory ids/layer/source metadata (never values) for the dock chip
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -230,8 +230,14 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
 
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
-  const { lines: memoryLines, usage: memoryUsage } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
-  const summaryText = await loadChatSummaryForPrompt(sessionId);
+  const { lines: memoryLines, usage: memoryUsage, unavailable: memoryUnavailable } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
+  let summaryText: string | null = null;
+  let summaryUnavailable = false;
+  try {
+    summaryText = await loadChatSummaryForPrompt(sessionId);
+  } catch {
+    summaryUnavailable = true;
+  }
   return {
     turn: {
       input: {
@@ -254,6 +260,9 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
         actionStates,
         siteName,
         memoryLines,
+        memoryTokens: memoryUsage?.totalTokens ?? 0,
+        ...(memoryUnavailable ? { memoryUnavailable: true } : {}),
+        ...(summaryUnavailable ? { summaryUnavailable: true } : {}),
         ...(summaryText ? { summaryText } : {}),
       },
       account,
@@ -353,6 +362,8 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       model: usage.model,
       language: result.language,
       usage,
+      contextMeta: result.context,
+      ...(result.knowledge ? { knowledge: result.knowledge } : {}),
       ...(memory ? { memory } : {}),
       ...(result.checks.length > 0 ? { engineChecks: result.checks } : {}),
       ...(result.partial ? { partial: true } : {}),
