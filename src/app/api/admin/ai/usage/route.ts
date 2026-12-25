@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on admin session, Prisma AiUsageLog aggregates and ledger meta JSON
- * [OUTPUT]: exports dynamic GET /api/admin/ai/usage with totals, per-provider and recent ledger rows including egress/error/upstream metadata
- * [POS]: admin usage observability API boundary; redacted ledger data only, never raw secrets or URLs
+ * [OUTPUT]: exports dynamic GET /api/admin/ai/usage with totals, per-provider, per-model and recent ledger rows including egress/error/upstream metadata
+ * [POS]: admin usage observability API boundary; shared by Settings and the model dashboard, redacted ledger data only, never raw secrets or URLs
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextResponse } from "next/server";
@@ -16,9 +16,14 @@ export async function GET() {
   const { error } = await requireAdminFresh();
   if (error) return error;
   try {
-    const [statusGroups, providerGroups, aggregate, pricedRequests, recentRows] = await Promise.all([
+    const [statusGroups, providerGroups, modelGroups, aggregate, pricedRequests, recentRows] = await Promise.all([
       db.aiUsageLog.groupBy({ by: ["status"], _count: { _all: true } }),
       db.aiUsageLog.groupBy({ by: ["providerId", "providerLabel", "status"], _count: { _all: true }, _sum: { totalTokens: true, costUsd: true } }),
+      db.aiUsageLog.groupBy({
+        by: ["providerId", "providerLabel", "model", "status"],
+        _count: { _all: true },
+        _sum: { promptTokens: true, completionTokens: true, totalTokens: true, costUsd: true },
+      }),
       db.aiUsageLog.aggregate({ _count: { _all: true }, _sum: { promptTokens: true, completionTokens: true, costUsd: true } }),
       db.aiUsageLog.count({ where: { costUsd: { not: null } } }),
       db.aiUsageLog.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
@@ -59,6 +64,31 @@ export async function GET() {
       byProviderMap.set(g.providerId, entry);
     }
 
+    const byModelMap = new Map<string, { providerId: string; providerLabel: string; model: string; requests: number; errors: number; promptTokens: number; completionTokens: number; totalTokens: number; costUsd: number }>();
+    for (const g of modelGroups) {
+      const key = `${g.providerId}\u0000${g.model}`;
+      const entry = byModelMap.get(key) ?? {
+        providerId: g.providerId,
+        providerLabel: g.providerLabel,
+        model: g.model,
+        requests: 0,
+        errors: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+      };
+      const promptTokens = g._sum.promptTokens ?? 0;
+      const completionTokens = g._sum.completionTokens ?? 0;
+      entry.requests += g._count._all;
+      entry.promptTokens += promptTokens;
+      entry.completionTokens += completionTokens;
+      entry.totalTokens += g._sum.totalTokens ?? promptTokens + completionTokens;
+      entry.costUsd += g._sum.costUsd ?? 0;
+      if (g.status === "ERROR" || g.status === "FAILED") entry.errors += g._count._all;
+      byModelMap.set(key, entry);
+    }
+
     const metaOf = (meta: string | null) => parseObj<Record<string, unknown>>(meta, {});
     const stringField = (meta: Record<string, unknown>, key: string): string | null => {
       const value = meta[key];
@@ -87,6 +117,7 @@ export async function GET() {
     return NextResponse.json({
       totals,
       byProvider: [...byProviderMap.values()].sort((a, b) => b.requests - a.requests),
+      byModel: [...byModelMap.values()].sort((a, b) => b.totalTokens - a.totalTokens || b.requests - a.requests),
       recent,
     });
   } catch (e) {
