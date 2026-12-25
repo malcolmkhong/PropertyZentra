@@ -29,7 +29,7 @@ When a task is completed here:
 |---|---|---|
 | Phase 0 — Contracts, consent, schema | mostly done | Models, services, scope guards and consent rows exist; memory/feature-flag settings keys and non-mutating default-inactive test coverage are missing. |
 | Phase 0.5 — Cloudflare AI Gateway and model dashboard | mostly complete (2026-12-24) | R1/R2: gateway adapter separation, canonical catalog runtime controls, gateway routes, egress/security/observability done; remaining post-deploy live verification, compatibility cleanup, `/admin/ai/models` token usage metrics. |
-| Phase 1 — Member home-search memory | done locally (2026-12-25) | Backend memory lifecycle, post-turn extraction/consolidation, M3 retrieval/Sources feedback, header memory badge, suggestion notice with Undo, context-panel Memory/Summary tabs with edit/forget and chat forget are implemented and verified locally against the real local app and DB. No commit/ship yet; production verification remains owner-side. |
+| Phase 1 — Member home-search memory | done locally (2026-12-25) | Backend memory lifecycle, post-turn extraction/consolidation, M3 retrieval/Sources feedback, header memory badge, suggestion notice with Undo, context-panel Memory/Summary tabs with edit/forget and chat forget are implemented and verified locally against the real local app and DB. Commit `7513405`; production verification remains owner-side. |
 | Phase 2 — Knowledge base and citations | partial | KB search tool, role filter, source-list block and fail-soft exist; no FTS5, no seed doc imports, admin archive/rollback/stale review missing, citation date and KB-unavailable/context-tab UI missing. |
 | Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; M3 replays rolling summaries into chat as fenced history data and supports optional provider-neutral compaction; no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
 | Phase 4 — Full admin data governance | done (2026-12-21) | Deletion fulfilment queue/purge/anonymisation, memory tombstone relearning block, `AI_PROCESSING_INTERNAL`/`MODEL_TRAINING` consent gates, admin search/pagination/CSV exports, cost metrics, and owner-approved daily `DATA_GOVERNANCE_RETENTION` cleanup are implemented and verified. |
@@ -65,7 +65,7 @@ When a task is completed here:
 
 - Implemented: `capabilities` memory status; `dock-header` memory badge and context open; `memory-notice` / `chat-scroll` Undo; `activity` DELETE; `session` GET/DELETE; `context-panel` Summary/Memory tabs; `context-memory-tab` fact edit/forget and chat forget; `countActiveMemory` / `listActiveMemory` / `forgetSessionMemory`; L2/L3 and source-of-truth docs.
 - Verified locally: `bunx tsc --noEmit`; targeted ESLint for changed files; real local flows `memory-ui` 6/6, `home-search-memory` 6/6, `memory-consolidation` 2/2, `memory-sources` 2/2, `ai-input-boundaries` 8/8, `memory-isolation` 4/4.
-- Not verified: browser visual/animation E2E and production deployment; no commit/ship requested.
+- Not verified: browser visual/animation E2E and production deployment; commit `7513405` pushed through the release workflow.
 - Invariant kept: automatic extraction writes drafts only; header badge and session memory reads require active `AI_MEMORY` consent; all routes verify session ownership server-side and never accept client scopes.
 
 ### Verification run (2026-12-21 retention job)
