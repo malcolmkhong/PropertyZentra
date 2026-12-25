@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services plus resolveMemoryCaller, chat-summary replay, attachment validation, prompt screening and chat engine
- * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome; PreparedTurn carries post-turn memory/summary eligibility flags and the reply body reports memoryPending
+ * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome; PreparedTurn carries post-turn memory/summary eligibility flags, the reply body reports memoryPending, and assistant reply metadata stores contextMeta/knowledge plus retrieval failure flags
  * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, stores screened user messages, and stores safe reply memory ids/layer/source metadata (never values) for the dock chip
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -238,10 +238,19 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
 
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
-  const { lines: memoryLines, usage: memoryUsage } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
-  const summaryState = await loadChatSummaryPromptState(sessionId);
+  const { lines: memoryLines, usage: memoryUsage, unavailable: memoryUnavailable } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
+  let summaryText: string | null = null;
+  let summaryToMessageId: string | null = null;
+  let summaryUnavailable = false;
+  try {
+    const summaryState = await loadChatSummaryPromptState(sessionId);
+    summaryText = summaryState.text;
+    summaryToMessageId = summaryState.toMessageId;
+  } catch {
+    summaryUnavailable = true;
+  }
   const memoryPostTurn = hasMemoryConsent && hasDurableMemorySignal(message);
-  const summaryPostTurn = summaryMayBeDueAfterTurn(history, summaryState.toMessageId);
+  const summaryPostTurn = summaryMayBeDueAfterTurn(history, summaryToMessageId);
   return {
     turn: {
       input: {
@@ -264,7 +273,10 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
         actionStates,
         siteName,
         memoryLines,
-        ...(summaryState.text ? { summaryText: summaryState.text } : {}),
+        memoryTokens: memoryUsage?.totalTokens ?? 0,
+        ...(memoryUnavailable ? { memoryUnavailable: true } : {}),
+        ...(summaryUnavailable ? { summaryUnavailable: true } : {}),
+        ...(summaryText ? { summaryText } : {}),
       },
       account,
       key,
@@ -285,7 +297,6 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
     throw error;
   }
 }
-
 /**
  * Run the tool loop, charge credits and store the reply with its usage. Never throws.
  * `stop` (the request / stream abort) and POST /api/ai/chat/stop end the turn before its next AI
@@ -321,7 +332,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
     await closeQuota(result);
     // G14: the provider answered again — an open AI incident is closed (no read while none is open)
     if (result.usageLogs.length > 0 && !result.partial) await resolveAiIncident();
-
     // Credits: tokens × this model's price on this assistant (min 1 sen); exempt roles, free assistants
     // and today's free messages pay nothing (a free reply is stored with creditsSen 0 and usage.free)
     const totalTokens = result.promptTokens + result.completionTokens;
@@ -339,7 +349,6 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       balanceAfter = charge.balanceAfter;
       await recordUsageCredits(result.usageLogs, charge.chargedSen, billing.senPer1k);
     }
-
     const costUsd = Math.round(result.costUsd * 1_000_000) / 1_000_000;
     const usage: ChatUsage = {
       model: result.model || splitModelRef(selection.model).model,
@@ -365,6 +374,8 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
       model: usage.model,
       language: result.language,
       usage,
+      contextMeta: result.context,
+      ...(result.knowledge ? { knowledge: result.knowledge } : {}),
       ...(memory ? { memory } : {}),
       ...(result.checks.length > 0 ? { engineChecks: result.checks } : {}),
       ...(result.partial ? { partial: true } : {}),

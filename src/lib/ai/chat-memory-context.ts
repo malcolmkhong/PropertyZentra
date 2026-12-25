@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on scope types, retrieval and consolidation services from @/features/memory
- * [OUTPUT]: exports resolveChatMemoryScope(), resolveChatMemoryScopes(), factsToPromptLines(), loadChatMemoryForPrompt(), chatReplyMemoryMeta() and consolidateChatTurnMemory()
+ * [OUTPUT]: exports resolveChatMemoryScope(), resolveChatMemoryScopes(), factsToPromptLines(), loadChatMemoryForPrompt() with unavailable flag, chatReplyMemoryMeta() and consolidateChatTurnMemory()
  * [POS]: bridge between chat preparation/post-turn and src/features/memory; agent chats read private plus membership-resolved agency scopes, facts become fenced data, reply chip metadata carries ids/layer/source only, and extraction runs after the response
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -93,7 +93,7 @@ export async function loadChatMemoryForPrompt(
   scopeOrScopes: MemoryScope | readonly MemoryScope[] | null,
   hasConsent: boolean,
   query = "",
-): Promise<{ lines: string[]; usage?: { items: RetrievedMemory[]; totalTokens: number } }> {
+): Promise<{ lines: string[]; usage?: { items: RetrievedMemory[]; totalTokens: number }; unavailable?: boolean }> {
   if (!scopeOrScopes || !hasConsent) return { lines: [] };
   const scopes = Array.isArray(scopeOrScopes) ? scopeOrScopes : [scopeOrScopes as MemoryScope];
   if (scopes.length === 0) return { lines: [] };
@@ -103,7 +103,7 @@ export async function loadChatMemoryForPrompt(
       ? { lines: result.lines, usage: { items: result.items, totalTokens: result.totalTokens } }
       : { lines: [] };
   } catch {
-    return { lines: [] };
+    return { lines: [], unavailable: true };
   }
 }
 

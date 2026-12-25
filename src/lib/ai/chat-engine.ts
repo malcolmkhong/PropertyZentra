@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- one orchestration file owns the complete chat turn loop */
 /**
  * [INPUT]: depends on runtime completion, tool gate (fresh policy per call), prompt builder, prompt-safety helpers, chat history and PostHog AI span capture
- * [OUTPUT]: exports runChatTurn(), chat turn/event/result contracts; attachments use ChatAttachmentInput from chat-attachments.ts
+ * [OUTPUT]: exports runChatTurn(), chat turn/event/result contracts with context token split, retrieval failure flags and knowledge citation metadata; attachments use ChatAttachmentInput from chat-attachments.ts
  * [POS]: single orchestration loop for all three assistants; carries trusted system instructions plus fenced untrusted summary/memory/attachment blocks and delegates every tool call to the policy gate
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -71,6 +71,7 @@ import type { SpecIndex } from "@/lib/genui/present";
 import { ACTION_CARD_COMPONENT, UI_SHOW_TOOL, type BlockStreamEvent, type GenUiCheck } from "@/lib/genui/types";
 import type { ChatAttachmentInput } from "@/lib/ai/chat-attachments";
 import { formatPromptDataBlocks, promptDataBlock, type PromptDataBlock } from "@/lib/ai/prompt-safety";
+import { estimatePromptTokens, type ChatContextMeta, type ChatKnowledgeMeta, type ChatKnowledgeSource } from "@/lib/ai/chat-context";
 
 export type { ChatLanguage } from "@/lib/ai/chat-language";
 export { ChatTurnError } from "@/lib/ai/chat-completion";
@@ -178,6 +179,10 @@ export type ChatTurnResult = {
   mentionedListings?: string[];
   /** the GenUI blocks of this reply (seq order; ready / empty) — chat-turn.ts stores them with the reply */
   blocks: TurnBlock[];
+  /** context token split and retrieval failure flags stored in reply meta.context */
+  context: ChatContextMeta;
+  /** knowledge-base citations and unavailable state stored in reply meta.knowledge */
+  knowledge?: ChatKnowledgeMeta;
 };
 
 /** Progress of a running turn, reported as it happens (the dock's live view). Records are secret-masked. */
@@ -227,6 +232,12 @@ export type RunChatTurnInput = {
   summaryText?: string;
   /** optional user-provided memory data lines; fenced as an untrusted data block, never system instructions */
   memoryLines?: string[];
+  /** memory tokens used by retrieval (stored in reply context metadata) */
+  memoryTokens?: number;
+  /** memory retrieval failed; proceed without memory and expose the failure in context metadata */
+  memoryUnavailable?: boolean;
+  /** rolling summary read failed; proceed without summary and expose the failure in context metadata */
+  summaryUnavailable?: boolean;
   /** validated file attachments; each becomes a fenced untrusted data block */
   attachments?: ChatAttachmentInput[];
   /** optional tier cap on tool steps; profile cap and hard ceiling still apply */
@@ -247,6 +258,46 @@ export type ChatTurnDeps = {
 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function toolContextText(record: ChatToolRecord): string {
+  let output = "";
+  try {
+    output = typeof record.output === "string" ? record.output : JSON.stringify(record.output ?? "");
+  } catch {
+    output = "";
+  }
+  return `${record.tool}\n${record.summary ?? ""}\n${output.slice(0, 4000)}`;
+}
+
+function knowledgeMetaOf(tools: readonly ChatToolRecord[]): { meta: ChatKnowledgeMeta | null; tokens: number } {
+  const steps = tools.filter((tool) => tool.tool === "knowledge_search");
+  if (steps.length === 0) return { meta: null, tokens: 0 };
+  const byKey = new Map<string, ChatKnowledgeSource>();
+  let unavailable = false;
+  for (const step of steps) {
+    const output = step.output as { results?: unknown; unavailable?: boolean } | undefined;
+    if (output?.unavailable === true) unavailable = true;
+    const results = Array.isArray(output?.results) ? output.results : [];
+    for (const raw of results) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as Record<string, unknown>;
+      if (typeof item.title !== "string" || typeof item.version !== "number") continue;
+      const source: ChatKnowledgeSource = {
+        sourceNumber: typeof item.sourceNumber === "number" ? item.sourceNumber : byKey.size + 1,
+        title: item.title,
+        version: item.version,
+        scope: typeof item.scope === "string" ? item.scope : null,
+        date: typeof item.date === "string" ? item.date : null,
+        sourcePath: typeof item.sourcePath === "string" ? item.sourcePath : null,
+        sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
+      };
+      const key = `${source.title}\u0000${source.version}\u0000${source.date ?? ""}\u0000${source.sourcePath ?? ""}`;
+      if (!byKey.has(key)) byKey.set(key, source);
+    }
+  }
+  const tokens = estimatePromptTokens(steps.map(toolContextText).join("\n"));
+  return { meta: { sources: [...byKey.values()], unavailable, queries: steps.length }, tokens };
+}
 
 export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = {}): Promise<ChatTurnResult> {
   const complete = deps.complete ?? runAiCompletion;
@@ -297,6 +348,9 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
   const untrustedContext = formatPromptDataBlocks(dataBlocks);
   const latestMessage = `${input.userMessage}${untrustedContext ? `\n\n${untrustedContext}` : ""}${input.platformNote ? `\n\n${input.platformNote}` : ""}\n\n${languageReminder(language)}`;
   const messages: WireMessage[] = buildWireHistory(input.history, latestMessage, input.actionStates, input.contextTokenCap);
+  /** history token estimate before this turn's tool chatter grows; summary replay counts as history context. */
+  const historyTokens = estimatePromptTokens(messages.slice(0, -1).map((message) => message.content).join("\n"))
+    + estimatePromptTokens(input.summaryText ?? "");
 
   const tools: ChatToolRecord[] = [];
   const checks: ChatTurnCheck[] = [];
@@ -347,8 +401,24 @@ export async function runChatTurn(input: RunChatTurnInput, deps: ChatTurnDeps = 
     const { costUsd, promptTokens, completionTokens, cachedTokens, model, usageLogs } = usage;
     // the turn's confirmation cards are drawn above the answer, never at an anchor; "the calculator below" needs a calculator
     const anchored = withBlockAnchors(withoutMissingBlockRefs(answer, turnBlocks), turnBlocks.filter((block) => block.component !== ACTION_CARD_COMPONENT));
+    const knowledge = knowledgeMetaOf(tools);
+    const nonKnowledgeTools = tools.filter((tool) => tool.tool !== "knowledge_search");
+    const context: ChatContextMeta = {
+      systemTokens: estimatePromptTokens(system),
+      historyTokens,
+      memoryTokens: input.memoryTokens ?? estimatePromptTokens((input.memoryLines ?? []).join("\n")),
+      knowledgeTokens: knowledge.tokens,
+      toolsTokens: estimatePromptTokens(nonKnowledgeTools.map(toolContextText).join("\n")),
+      promptTokens,
+      cachedTokens,
+      summaryUsed: Boolean(input.summaryText?.trim()),
+      memoryUnavailable: input.memoryUnavailable === true,
+      knowledgeUnavailable: knowledge.meta?.unavailable === true,
+      summaryUnavailable: input.summaryUnavailable === true,
+    };
     return {
-      text: withBlockPlacement(anchored, turnBlocks, actions.length > 0), tools, costUsd, promptTokens, completionTokens, cachedTokens, model, secrets, language, usageLogs, actions, checks, blocks: turnBlocks,
+      text: withBlockPlacement(anchored, turnBlocks, actions.length > 0), tools, costUsd, promptTokens, completionTokens, cachedTokens, model, secrets, language, usageLogs, actions, checks, blocks: turnBlocks, context,
+      ...(knowledge.meta ? { knowledge: knowledge.meta } : {}),
       ...(extra.reasoning ? { reasoning: extra.reasoning } : {}),
       ...(extra.partial ? { partial: true } : {}),
       ...(extra.stopped ? { stopped: true } : {}),

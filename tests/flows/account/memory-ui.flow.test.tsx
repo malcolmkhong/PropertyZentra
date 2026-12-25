@@ -1,16 +1,19 @@
 /**
  * [INPUT]: depends on local Next server, real Better Auth agent/member users, real consent/memory rows, rendered HomeSearchMemoryForm and ChatScroll memory chip/notice
- * [OUTPUT]: proves role-scoped memory tabs, agency proposal confirmation with audit rows, agent/agency chat badges, reply chip owned-fact resolution with removed rows and gold shimmer, and session-scoped activity notice API
- * [POS]: real user-flow test for memory update UI and activity boundaries
+ * [OUTPUT]: proves role-scoped memory tabs, agency proposal confirmation with audit rows, agent/agency chat badges, reply chip owned-fact resolution with removed rows and gold shimmer, session-scoped activity notice Undo, context-panel memory tab edit/forget/chat-forget, capabilities memory status and dock-header badge
+ * [POS]: real user-flow test for memory update UI, context panel controls and session memory boundaries
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import "../../setup/dom";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db } from "@/lib/core/db";
 import type { ChatMessage } from "@/components/chat/chat-types";
 import { ChatScroll } from "@/components/chat/chat-scroll";
+import { ContextPanel } from "@/components/chat/context-panel";
+import { DockHeader } from "@/components/chat/dock-header";
+import { CHAT_STRINGS } from "@/lib/chat/chat-i18n";
 import { DockProvider } from "@/components/chat/dock-context";
 import { MemoryChip } from "@/components/chat/memory-chip";
 import { withMemoryNotice } from "@/components/chat/memory-notice";
@@ -21,6 +24,17 @@ import { connectLocalApp, installAppFetch, restoreAppFetch, signInWithPassword, 
 const PASSWORD = "workflow-admin-pass-2026";
 const STAMP = Date.now();
 const WAIT = { timeout: 20_000, interval: 250 };
+
+/** Poll a DOM/DB condition outside RTL act so async mutation continuations can flush. */
+async function until<T>(read: () => T | Promise<T>, ok: (value: T) => boolean, timeout = 20_000): Promise<T> {
+  const started = Date.now();
+  for (;;) {
+    const value = await read();
+    if (ok(value)) return value;
+    if (Date.now() - started >= timeout) throw new Error("Timed out waiting for condition");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
 const AGENCY = `Memory UI Agency ${STAMP}`;
 const AGENT_EMAIL = `memory-ui-agent-${STAMP}@gmail.com`;
 const MEMBER_EMAIL = `memory-ui-member-${STAMP}@gmail.com`;
@@ -31,10 +45,22 @@ let agencyId = "";
 let agentCookie = "";
 let memberId = "";
 let memberCookie = "";
+const extraUserIds: string[] = [];
 
 async function setMemoryConsent(userId: string, active: boolean) {
   const { setConsent } = await import("@/features/consent");
   await setConsent(userId, "AI_MEMORY", active, "2026-12-22", "flow-test");
+}
+
+/** Dedicated member for concurrent-safe context-panel and capability assertions. */
+async function createMemoryUser(label: string): Promise<{ userId: string; cookie: string }> {
+  const email = `memory-ui-${label}-${STAMP}@gmail.com`;
+  const user = await signUpWithPassword({ origin: server.origin, name: `Memory UI ${label}`, email, password: PASSWORD });
+  extraUserIds.push(user.userId);
+  await db.user.update({ where: { id: user.userId }, data: { role: "USER", status: "ACTIVE" } });
+  const cookie = await signInWithPassword(email, PASSWORD);
+  await setMemoryConsent(user.userId, true);
+  return { userId: user.userId, cookie };
 }
 
 beforeAll(async () => {
@@ -64,7 +90,7 @@ beforeAll(async () => {
 afterAll(async () => {
   cleanup();
   restoreAppFetch();
-  for (const userId of [agentId, memberId].filter(Boolean)) {
+  for (const userId of [agentId, memberId, ...extraUserIds].filter(Boolean)) {
     const sessions = await db.chatSession.findMany({ where: { userId }, select: { id: true } }).catch(() => []);
     const sessionIds = sessions.map((session) => session.id);
     await db.chatMessage.deleteMany({ where: { sessionId: { in: sessionIds } } }).catch(() => undefined);
@@ -83,10 +109,10 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-function scrollMessages(messages: ChatMessage[], role: "USER" | "AGENT" = "USER") {
+function scrollMessages(messages: ChatMessage[], role: "USER" | "AGENT" = "USER", onUndoMemoryNotice?: (sessionId: string) => void | Promise<void>) {
   return (
     <DockProvider value={dockContextStub("en", role)}>
-      <ChatScroll messages={messages} liveTurn={null} waitingForReply={false} stopping={false} newestId={null} outcomes={new Map()} greeting="Looking for a home?" starters={[]} onSuggestion={() => {}} />
+      <ChatScroll messages={messages} liveTurn={null} waitingForReply={false} stopping={false} newestId={null} outcomes={new Map()} greeting="Looking for a home?" starters={[]} onSuggestion={() => {}} onUndoMemoryNotice={onUndoMemoryNotice} />
     </DockProvider>
   );
 }
@@ -224,14 +250,176 @@ describe("memory UI transparency flows", () => {
       expect(noticeMessages[0]?.meta?.notice).toBe("memory_suggestion");
       expect(noticeMessages[0]?.meta?.memoryDraftCount).toBe(2);
       expect(withMemoryNotice(noticeMessages, session.id, 0)).toEqual([]);
-      const view = render(scrollMessages(noticeMessages));
+      let undoInFlight: Promise<void> | null = null;
+      const undoNotice = (id: string) => {
+        undoInFlight = (async () => {
+          const response = await fetch("/api/account/memory/activity", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: id }),
+          });
+          expect(response.status).toBe(200);
+        })();
+        return undoInFlight;
+      };
+      const view = render(scrollMessages(noticeMessages, "USER", undoNotice));
       expect(view.baseElement.textContent).toContain("2 memory suggestions ready");
       const link = view.getByRole("link", { name: "Review memory" });
       expect(link.getAttribute("href")).toBe("/account/home-search");
+      await userEvent.click(view.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(undoInFlight).not.toBeNull(), WAIT);
+      await undoInFlight;
+      await waitFor(async () => {
+        const row = await db.aiMemory.findUnique({ where: { id: draft.id } });
+        expect(row?.status).toBe("deleted");
+      }, WAIT);
       cleanup();
     } finally {
       await db.aiMemory.deleteMany({ where: { scopeId: memberId } });
       await db.aiMemoryEvent.deleteMany({ where: { scopeId: memberId } });
+    }
+  }, 60_000);
+
+  test("context panel memory tab loads active facts, edits, forgets one fact and forgets chat-derived facts", async () => {
+    const { userId, cookie } = await createMemoryUser("context");
+    installAppFetch({ origin: server.origin, cookie });
+    const { commitMemory, proposeMemory } = await import("@/features/memory");
+    const { resolveChatMemoryScope } = await import("@/lib/ai/chat-memory-context");
+    const scope = resolveChatMemoryScope({ assistant: "MEMBER", account: { id: userId, role: "USER" }, sessionId: "context-memory-flow" })!;
+    const session = await db.chatSession.create({ data: { userId, assistant: "MEMBER", title: "Context memory" } });
+    const otherSession = await db.chatSession.create({ data: { userId, assistant: "MEMBER", title: "Other chat" } });
+    const chatFact = await commitMemory({ scope, key: "home_search.context_budget", value: "RM 650,000", category: "preference", confidence: 0.9, actorId: userId });
+    const otherFact = await commitMemory({ scope, key: "home_search.context_area", value: "Puchong", category: "preference", confidence: 0.8, actorId: userId });
+    await db.aiMemory.update({ where: { id: chatFact.id }, data: { sourceChatId: session.id } });
+    await db.aiMemory.update({ where: { id: otherFact.id }, data: { sourceChatId: otherSession.id } });
+    const draft = await proposeMemory({ scope, key: "home_search.context_draft", value: "near LRT", category: "preference", confidence: 0.5, actorId: userId, chatSessionId: session.id });
+    try {
+      const read = await fetch(`${server.origin}/api/account/memory/session?sessionId=${session.id}`, { headers: { Cookie: cookie, Origin: server.origin } });
+      expect(read.status).toBe(200);
+      const payload = (await read.json()) as { enabled?: boolean; facts?: Array<{ id: string; key: string }>; forgetChatCount?: number };
+      expect(payload.enabled).toBe(true);
+      expect(payload.facts?.map((fact) => fact.key).sort()).toEqual(["home_search.context_area", "home_search.context_budget"]);
+      expect(payload.forgetChatCount).toBe(2);
+      expect(payload.facts?.some((fact) => fact.id === draft.id)).toBe(false);
+
+      const foreign = await fetch(`${server.origin}/api/account/memory/session?sessionId=${session.id}`, { headers: { Cookie: server.cookie, Origin: server.origin } });
+      expect(foreign.status).toBe(404);
+      const foreignForget = await fetch(`${server.origin}/api/account/memory/session?sessionId=${session.id}`, { method: "DELETE", headers: { Cookie: server.cookie, Origin: server.origin } });
+      expect(foreignForget.status).toBe(404);
+
+      await setMemoryConsent(userId, false);
+      const withdrawn = await fetch(`${server.origin}/api/account/memory/session?sessionId=${session.id}`, { headers: { Cookie: cookie, Origin: server.origin } });
+      const withdrawnBody = (await withdrawn.json()) as { enabled?: boolean; facts?: unknown[]; forgetChatCount?: number; canWriteAgency?: boolean };
+      expect(withdrawnBody).toEqual({ enabled: false, facts: [], forgetChatCount: 0, canWriteAgency: false });
+      await setMemoryConsent(userId, true);
+
+      let memoryChanged = 0;
+      const view = render(<ContextPanel sessionId={session.id} language="en" open tab="memory" onMemoryChanged={() => { memoryChanged += 1; }} />);
+      await waitFor(() => expect(view.getByText("RM 650,000")).toBeTruthy(), WAIT);
+      expect(view.getByText("Puchong")).toBeTruthy();
+      expect(view.queryByText("near LRT")).toBeNull();
+      expect(view.getByRole("button", { name: /Forget what you told me in this chat/ })).toBeTruthy();
+
+      const budgetRow = view.getByText("RM 650,000").closest("li")!;
+      await userEvent.click(within(budgetRow).getByRole("button", { name: /Edit/ }));
+      const input = view.getByLabelText("Edit memory value");
+      await userEvent.clear(input);
+      await userEvent.type(input, "RM 700,000");
+      await userEvent.click(view.getByRole("button", { name: /Save/ }));
+      await until(
+        async () => JSON.parse((await db.aiMemory.findUnique({ where: { id: chatFact.id } }))?.value ?? '""') as unknown,
+        (value) => value === "RM 700,000",
+      );
+      await until(() => view.queryByText("RM 700,000"), (node) => node !== null);
+
+      const areaRow = view.getByText("Puchong").closest("li")!;
+      await userEvent.click(within(areaRow).getByRole("button", { name: /Forget/ }));
+      await until(
+        async () => (await db.aiMemory.findUnique({ where: { id: otherFact.id } }))?.status,
+        (status) => status === "deleted",
+      );
+      await until(() => view.queryByText("Puchong"), (node) => node === null);
+
+      await userEvent.click(view.getByRole("button", { name: /Forget what you told me in this chat/ }));
+      await until(
+        async () => {
+          const [chatRow, draftRow, otherRow] = await Promise.all([
+            db.aiMemory.findUnique({ where: { id: chatFact.id } }),
+            db.aiMemory.findUnique({ where: { id: draft.id } }),
+            db.aiMemory.findUnique({ where: { id: otherFact.id } }),
+          ]);
+          return [chatRow?.status, draftRow?.status, otherRow?.status];
+        },
+        (statuses) => statuses.every((status) => status === "deleted"),
+      );
+      await until(
+        () => (view.getByRole("button", { name: /Forget what you told me in this chat/ }) as HTMLButtonElement).disabled,
+        (disabled) => disabled,
+      );
+      await until(() => memoryChanged, (count) => count >= 3);
+      cleanup();
+    } finally {
+      await db.aiMemory.deleteMany({ where: { id: { in: [chatFact.id, otherFact.id, draft.id] } } });
+      await db.aiMemoryEvent.deleteMany({ where: { scopeId: userId, key: { in: ["home_search.context_budget", "home_search.context_area", "home_search.context_draft"] } } });
+    }
+  }, 90_000);
+
+  test("capabilities expose memory status and dock header memory badge reflects on/off and opens context", async () => {
+    const { userId, cookie } = await createMemoryUser("capability");
+    installAppFetch({ origin: server.origin, cookie });
+    const { commitMemory } = await import("@/features/memory");
+    const { resolveChatMemoryScope } = await import("@/lib/ai/chat-memory-context");
+    const scope = resolveChatMemoryScope({ assistant: "MEMBER", account: { id: userId, role: "USER" }, sessionId: "capability-memory-flow" })!;
+    const fact = await commitMemory({ scope, key: "home_search.context_bedrooms", value: "3", category: "preference", confidence: 0.8, actorId: userId });
+    try {
+      const response = await fetch(`${server.origin}/api/ai/chat/capabilities?assistant=member`, { headers: { Cookie: cookie, Origin: server.origin } });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { memory?: { enabled?: boolean; activeCount?: number } };
+      expect(body.memory?.enabled).toBe(true);
+      expect(body.memory?.activeCount).toBeGreaterThanOrEqual(1);
+
+      await setMemoryConsent(userId, false);
+      const off = await fetch(`${server.origin}/api/ai/chat/capabilities?assistant=member`, { headers: { Cookie: cookie, Origin: server.origin } });
+      const offBody = (await off.json()) as { memory?: { enabled?: boolean; activeCount?: number } };
+      expect(offBody.memory).toEqual({ enabled: false, activeCount: 0 });
+      await setMemoryConsent(userId, true);
+
+      let opened = 0;
+      const props = {
+        assistantName: "PropertyZentra Assistant",
+        models: [],
+        model: "" as const,
+        onModelChange: () => {},
+        free: true,
+        meter: { promptTokens: 0, completionTokens: 0, creditsSen: 0, costUsd: 0, replies: 0, models: [] },
+        balanceSen: null,
+        lowCredits: false,
+        freeToday: null,
+        historyOpen: false,
+        onToggleHistory: () => {},
+        onNewChat: () => {},
+        onClose: () => {},
+        toolTitles: [],
+        language: "en" as const,
+        onLanguage: () => {},
+        onClearHistory: () => {},
+        isDesktop: false,
+        t: CHAT_STRINGS.en,
+      };
+      const onView = render(<DockHeader {...props} memory={{ enabled: true, activeCount: 3 }} onOpenMemory={() => { opened += 1; }} />);
+      const onBadge = onView.getByRole("button", { name: /Memory on — 3 saved facts/ });
+      expect(onView.getByText("Memory on · 3")).toBeTruthy();
+      await userEvent.click(onBadge);
+      expect(opened).toBe(1);
+      cleanup();
+
+      const offView = render(<DockHeader {...props} memory={{ enabled: false, activeCount: 0 }} />);
+      expect(offView.getByText("Memory off")).toBeTruthy();
+      expect(offView.getByRole("button", { name: "Memory off — open assistant context." })).toBeTruthy();
+      cleanup();
+    } finally {
+      await db.aiMemory.deleteMany({ where: { id: fact.id } });
+      await db.aiMemoryEvent.deleteMany({ where: { scopeId: userId, key: "home_search.context_bedrooms" } });
     }
   }, 60_000);
 });

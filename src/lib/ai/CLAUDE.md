@@ -39,7 +39,8 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `chat-engine.ts`: chat turn tool loop; creates one trace id per turn and emits `$ai_span` events for tool steps with metadata-only content unless `AI_CONTENT_DIAGNOSTICS` is active.
 - `chat-facts.ts`: platform fact lookup.
 - `chat-guards.ts`: chat guards.
-- `chat-history.ts`: chat history handling.
+- `chat-history.ts`: chat history handling; starts at USER boundaries, preserves the latest tool/approval exchange and fences stored attachments/tool results.
+- `chat-context.ts`: pure reply context/citation contracts (`ChatContextMeta`, `ChatKnowledgeMeta`, `ChatKnowledgeSource`) and shared prompt-token estimate.
 - `chat-language.ts`: language detection and labels.
 - `chat-live-reasoning.ts`: live reasoning stream wiring.
 - `chat-memory-context.ts`: membership-resolved memory scope, retrieval and prompt context.

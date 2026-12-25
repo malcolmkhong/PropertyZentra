@@ -7,6 +7,7 @@
 export * from "./types";
 export * from "./permissions";
 export * from "./read-memory";
+export * from "./active-memory";
 export * from "./retrieval";
 export * from "./feedback";
 export * from "./maintenance";

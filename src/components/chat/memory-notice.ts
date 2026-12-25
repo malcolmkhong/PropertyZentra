@@ -18,7 +18,7 @@ export function withMemoryNotice(messages: ChatMessage[], sessionId: string, cou
     id,
     role: "SYSTEM",
     content: "",
-    meta: { notice: "memory_suggestion", memoryDraftCount: count },
+    meta: { notice: "memory_suggestion", memoryDraftCount: count, memorySessionId: sessionId },
     createdAt: new Date().toISOString(),
   };
   return messages.some((message) => message.id === id)

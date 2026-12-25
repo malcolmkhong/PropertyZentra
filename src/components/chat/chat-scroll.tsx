@@ -2,14 +2,14 @@
 
 /**
  * [INPUT]: depends on dock context, chat message types and reply renderers, including assistant-message, action cards and GenUI blocks
- * [OUTPUT]: exports ChatScroll for the dock conversation body, live reply, card result lines and memory suggestion notice
+ * [OUTPUT]: exports ChatScroll for the dock conversation body, live reply, card result lines and memory suggestion notice with Undo
  * [POS]: message stream view of the AI dock; renders system notices locally and delegates replies to AssistantMessage
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * Conversation body of the AI dock: empty-state greeting and starters, messages, notices and the live progress of the reply being worked on.
  */
 import Link from "next/link";
-import { CornerDownRight, Sparkles } from "lucide-react";
+import { CornerDownRight, Sparkles, Undo2 } from "lucide-react";
 import { Message, MessageAvatar } from "@/components/ui/message";
 import { ChatContainerRoot, ChatContainerContent, ChatContainerScrollAnchor } from "@/components/ui/chat-container";
 import { ThinkingBar } from "@/components/ui/thinking-bar";
@@ -32,7 +32,7 @@ import { ResultText } from "./result-text";
 import { resetLine } from "./dock-format";
 import { WelcomeBack, type WelcomeBackOffer } from "./welcome-back";
 
-export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newestId, outcomes, greeting, starters, onSuggestion, welcomeBack }: {
+export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newestId, outcomes, greeting, starters, onSuggestion, welcomeBack, onUndoMemoryNotice }: {
   messages: ChatMessage[];
   /** the reply being worked on right now (null when idle) */
   liveTurn: LiveTurn | null;
@@ -47,6 +47,8 @@ export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newe
   onSuggestion: (suggestion: string) => void;
   /** a returning member's earlier chat: "Welcome back" instead of the greeting (G13) */
   welcomeBack?: WelcomeBackOffer | null;
+  /** Undo action for the local memory suggestion notice (dismisses pending session drafts) */
+  onUndoMemoryNotice?: (sessionId: string) => void | Promise<void>;
 }) {
   const { t, blocks, language } = useDock();
   return (
@@ -92,7 +94,7 @@ export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newe
               <MessageAvatar src="" alt="You" fallback="You" className="order-2" />
             </Message>
           ) : message.role === "SYSTEM" ? (
-            <Notice key={message.id} message={message} />
+            <Notice key={message.id} message={message} onUndoMemoryNotice={onUndoMemoryNotice} />
           ) : (
             <AssistantMessage key={message.id} message={message} isNewest={message.id === newestId} outcomes={outcomes} />
           ),
@@ -113,7 +115,7 @@ export function ChatScroll({ messages, liveTurn, waitingForReply, stopping, newe
 }
 
 /** A SYSTEM row: the model-switch divider, credits warning, memory suggestion notice, or a message posted by the platform. */
-function Notice({ message }: { message: ChatMessage }) {
+function Notice({ message, onUndoMemoryNotice }: { message: ChatMessage; onUndoMemoryNotice?: (sessionId: string) => void | Promise<void> }) {
   const { t, freeResetsAt } = useDock();
   if (message.meta?.notice === "model_switch") {
     return (
@@ -139,6 +141,7 @@ function Notice({ message }: { message: ChatMessage }) {
   if (message.meta?.notice === "memory_suggestion") {
     const count = message.meta.memoryDraftCount ?? 1;
     const text = count > 1 ? fillText(t.memorySuggestionsReady, { count }) : t.memorySuggestionReady;
+    const sessionId = message.meta.memorySessionId;
     return (
       <SystemMessage className="border-[#d4af6a]/40 bg-[#f7e7ce]/20 text-xs text-[#6b532d] dark:text-[#e8d2aa]">
         <span className="flex flex-wrap items-center gap-1.5">
@@ -147,6 +150,19 @@ function Notice({ message }: { message: ChatMessage }) {
           <Link href="/account/home-search" className="font-semibold text-bronze-dark underline underline-offset-2 dark:text-[#e8d2aa]">
             {t.reviewMemory}
           </Link>
+          {onUndoMemoryNotice && sessionId && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                onClick={() => void onUndoMemoryNotice(sessionId)}
+                className="inline-flex items-center gap-1 font-semibold text-bronze-dark underline underline-offset-2 hover:text-bronze dark:text-[#e8d2aa]"
+              >
+                <Undo2 className="size-3" aria-hidden />
+                {t.memoryNoticeUndo}
+              </button>
+            </>
+          )}
         </span>
       </SystemMessage>
     );

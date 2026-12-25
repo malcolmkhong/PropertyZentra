@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on assistant, GenUI and chat i18n contract types only
- * [OUTPUT]: exports dock message, attachment, live-turn, session and capability types
+ * [OUTPUT]: exports dock message, attachment, live-turn, session and capability types, including memory status, reply contextMeta/knowledge metadata and notice session metadata
  * [POS]: client-side contract mirror for /api/ai/chat responses, stream events and stored message meta
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -9,6 +9,7 @@
 import type { ChatLanguage } from "@/lib/chat/chat-i18n";
 import type { ActionProposal, ActionState, ActionStatus, CapabilitiesAssistant, ChatUsage, MessageFeedback, SessionUsage } from "@/lib/ai/assistants/types";
 import type { BlockStreamEvent, ReplyUiMeta, SessionBlocksPayload, UiBlock } from "@/lib/genui/types";
+import type { ChatContextMeta, ChatKnowledgeMeta } from "@/lib/ai/chat-context";
 
 // ---------------------------------------------------------------------------
 // Messages and steps
@@ -72,6 +73,10 @@ export type ChatMessage = {
     usage?: ChatUsage;
     /** saved facts used in this answer: ids, layer and source only */
     memory?: ChatMemoryMeta;
+    /** context token split and retrieval failure flags of this reply */
+    contextMeta?: ChatContextMeta;
+    /** knowledge-base citations and unavailable state of this reply */
+    knowledge?: ChatKnowledgeMeta;
     /** the model stopped answering; the reply lists the finished steps */
     partial?: boolean;
     /** slugs of the found listings the answer names (newer replies): only they get the listing card and photos */
@@ -90,6 +95,8 @@ export type ChatMessage = {
     notice?: DockNotice;
     /** number of pending memory drafts suggested by a chat turn (memory_suggestion notice) */
     memoryDraftCount?: number;
+    /** session whose pending memory suggestions the notice belongs to */
+    memorySessionId?: string;
     /** the reply's GenUI blocks, in order (replies without it render through the legacy adapter) */
     ui?: ReplyUiMeta;
     /** a background run's result post: the run (`owner.ref` of its progress block) and that block's id when known */
@@ -110,6 +117,8 @@ export type Capabilities = {
   /** absent until the assistants API is live: the dock then uses its built-in names and starters */
   assistant?: CapabilitiesAssistant;
   tools: { name: string; title: string; catalogId: string; description: string; argsHint: string }[];
+  /** memory status for the dock header badge (server-derived scope and consent) */
+  memory?: { enabled: boolean; activeCount: number };
   /** `charged`: this user pays credits on this assistant (credits on, role not exempt, the assistant charges) */
   credits: {
     enabled: boolean; exempt: boolean; charged?: boolean; balanceSen: number; priceSenPer1k?: number | null;

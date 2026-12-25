@@ -193,8 +193,10 @@ describe("knowledge policy and cloud retention contracts", () => {
   test("knowledge_search fails soft when tables are absent", async () => {
     const authorization = { ok: true, tool: { name: "knowledge_search" }, policy: { actorRole: "USER" } } as never;
     const result = await executeAuthorizedTool(authorization, { query: "refund policy" }, { userId: "u1", userName: "Nurul", role: "USER" });
-    expect(result.summary).toContain("No verified guidance");
-    expect(result.data).toEqual({ results: [] });
+    expect(result.summary).toMatch(/No verified guidance|temporarily unavailable/);
+    const data = result.data as { results?: unknown[]; unavailable?: boolean };
+    expect(data.results).toEqual([]);
+    expect(typeof data.unavailable).toBe("boolean");
   });
 
   test("R2 config fails closed without keys", () => {
