@@ -3,7 +3,7 @@
 /**
  * [INPUT]: depends on POST /api/ai/chat and shared chat/GenUI contract types
  * [OUTPUT]: exports sendChatTurn(), TurnPayload, TurnReply and TurnResult
- * [POS]: client transport for one chat turn; sends attachments as a structured file array, never as concatenated prompt text
+ * [POS]: client transport for one chat turn; sends attachments as a structured file array, reads the server's memoryPending hint, and never concatenates attachment text into the prompt
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * Sends one message to POST /api/ai/chat and reads the reply as it is worked on
@@ -27,6 +27,8 @@ export type TurnReply = {
   /** `free`: this reply was one of the free messages of the day; `freeMessagesLeft`: left after it */
   /** `freeResetsAt`: when the daily free messages reset (next Malaysia midnight, ISO) */
   credits?: { balanceAfter: number | null; free?: boolean; dailyFreeMessages?: number; freeMessagesLeft?: number; freeResetsAt?: string };
+  /** true only when post-turn memory extraction may create drafts for this reply */
+  memoryPending?: boolean;
 };
 
 export type TurnResult =

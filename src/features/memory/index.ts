@@ -16,6 +16,7 @@ export * from "./revisions";
 export * from "./candidate";
 export * from "./consolidation";
 export * from "./extraction";
+export * from "./extraction-gate";
 export * from "./chat-consolidation";
 export * from "./metrics";
 export * from "./evals";

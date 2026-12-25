@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]: depends on dock chat transport, chat types, stream events and shared chat limits
- * [OUTPUT]: exports useDockTurn(), which sends messages with structured attachments, tracks live turns, stop, credits and errors, and polls memory activity for the quiet draft notice
+ * [OUTPUT]: exports useDockTurn(), which sends messages with structured attachments, tracks live turns, stop, credits and errors, and polls memory activity only when the reply reports memoryPending
  * [POS]: hook orchestrating one dock turn; checks message plus attachment length client-side and leaves server-side validation/screening authoritative
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -199,7 +199,7 @@ export function useDockTurn({ assistant, language, model, live, conversation, t,
       setLowCredits(false);
       if (result.message.meta?.tools?.some((toolCall) => toolCall.pending || toolCall.running)) watchFromNow();
       onReplied(result);
-      watchMemoryActivity(result.sessionId);
+      if (result.memoryPending) watchMemoryActivity(result.sessionId);
       return true;
     }
     if (result.interrupted && result.sessionId) {

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on cached property detail lookup from public-cache, view counter after(), and property detail sections
+ * [INPUT]: depends on cached property detail lookup from public-cache, view counter after(), and detail sections whose companion queries use public-cache
  * [OUTPUT]: renders one listing detail page with shared metadata/page lookup and deferred view counting
  * [POS]: public property detail route; metadata and page share one cached request so each navigation performs one property read
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md

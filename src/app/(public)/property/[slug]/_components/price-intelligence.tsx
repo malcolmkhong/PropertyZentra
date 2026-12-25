@@ -1,15 +1,39 @@
+/**
+ * [INPUT]: depends on cached public area market statistics and transaction rows from @/lib/core/db and public-cache
+ * [OUTPUT]: exports the PriceIntelligence streamed server component
+ * [POS]: streamed section of the public property detail page; renders asking price history, area median comparison and recent area transactions from a shared 60-second cache entry
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { db } from "@/lib/core/db";
+import { cachedPublicQuery, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 import { parseList, formatDate, formatRM, formatPsf, formatSqft, labelize } from "@/lib/core/format";
 
 type PricePoint = { price: number; date: string };
 
-/**
- * Price intelligence (streamed server component):
- * 1. asking price history timeline
- * 2. asking psf vs latest area median psf comparison
- * 3. recent transactions in the area (sample-labelled)
- */
+const loadPriceIntelligence = cachedPublicQuery(
+  async (areaId: string | null, areaSlug: string | null) => {
+    const [areaStat, transactions] = await Promise.all([
+      areaSlug
+        ? db.marketStatistic.findFirst({
+            where: { scope: "AREA", scopeValue: areaSlug },
+            orderBy: { period: "desc" },
+          })
+        : Promise.resolve(null),
+      areaId
+        ? db.transaction.findMany({
+            where: { areaId },
+            orderBy: { date: "desc" },
+            take: 8,
+          })
+        : Promise.resolve([]),
+    ]);
+    return { areaStat, transactions };
+  },
+  ["public-property-price-intelligence"],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAGS.market, PUBLIC_CACHE_TAGS.areas] },
+);
+
 export async function PriceIntelligence({
   areaId,
   areaSlug,
@@ -23,21 +47,7 @@ export async function PriceIntelligence({
   psf: number | null;
   priceHistoryJson: string | null;
 }) {
-  const [areaStat, transactions] = await Promise.all([
-    areaSlug
-      ? db.marketStatistic.findFirst({
-          where: { scope: "AREA", scopeValue: areaSlug },
-          orderBy: { period: "desc" },
-        })
-      : Promise.resolve(null),
-    areaId
-      ? db.transaction.findMany({
-          where: { areaId },
-          orderBy: { date: "desc" },
-          take: 8,
-        })
-      : Promise.resolve([]),
-  ]);
+  const { areaStat, transactions } = await loadPriceIntelligence(areaId, areaSlug ?? null);
 
   const history = parseList<PricePoint>(priceHistoryJson)
     .filter((point) => point && typeof point.price === "number")

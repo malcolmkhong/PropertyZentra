@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on request-deduped cached area lookup and related public queries
+ * [INPUT]: depends on request-deduped cached area lookup and cached companion sections for listings, transactions, projects and market statistics
  * [OUTPUT]: area detail page and metadata
  * [POS]: public area detail; shares one cached area read between metadata and page
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -75,23 +75,33 @@ const AMENITY_SECTIONS: { key: keyof Pick<
 
 const MAP_LEGEND: { kind: MarkerKind; label: string }[] = [{ kind: "area", label: "Area" }, ...AMENITY_SECTIONS];
 
+const getAreaSections = cachedPublicQuery(
+  (areaId: string, slug: string) =>
+    Promise.all([
+      db.property.findMany({
+        where: { areaId, status: "ACTIVE" },
+        orderBy: { postedAt: "desc" },
+        take: 6,
+      }),
+      db.property.count({ where: { areaId, status: "ACTIVE" } }),
+      db.transaction.findMany({ where: { areaId }, orderBy: { date: "desc" }, take: 10 }),
+      db.transaction.count({ where: { areaId } }),
+      db.project.findMany({ where: { areaId, status: "ACTIVE" }, orderBy: { name: "asc" } }),
+      db.marketStatistic.findMany({ where: { scope: "AREA", scopeValue: slug }, orderBy: { period: "asc" } }),
+    ]),
+  ["public-area-detail-sections"],
+  {
+    revalidate: 60,
+    tags: [PUBLIC_CACHE_TAGS.areas, PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.projects, PUBLIC_CACHE_TAGS.market],
+  },
+);
+
 export default async function AreaDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const area = await getAreaDetail(slug);
   if (!area) notFound();
 
-  const [listings, listingCount, transactions, transactionCount, projects, stats] = await Promise.all([
-    db.property.findMany({
-      where: { areaId: area.id, status: "ACTIVE" },
-      orderBy: { postedAt: "desc" },
-      take: 6,
-    }),
-    db.property.count({ where: { areaId: area.id, status: "ACTIVE" } }),
-    db.transaction.findMany({ where: { areaId: area.id }, orderBy: { date: "desc" }, take: 10 }),
-    db.transaction.count({ where: { areaId: area.id } }),
-    db.project.findMany({ where: { areaId: area.id, status: "ACTIVE" }, orderBy: { name: "asc" } }),
-    db.marketStatistic.findMany({ where: { scope: "AREA", scopeValue: slug }, orderBy: { period: "asc" } }),
-  ]);
+  const [listings, listingCount, transactions, transactionCount, projects, stats] = await getAreaSections(area.id, slug);
 
   const trendPoints: MedianPsfPoint[] = stats
     .slice(-12)

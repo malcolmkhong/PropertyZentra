@@ -1,9 +1,12 @@
 /**
- * Credits system — balance is held in sen (RM 0.01 units) on User.credits
- * with an append-only CreditTransaction ledger written in the same DB
- * transaction as every balance change. AI chat usage deducts from it
- * (tokens × the model's price per 1,000 tokens); admin allocation and
- * payment gateways top it up.
+ * [INPUT]: depends on Prisma User/CreditTransaction/Setting/ChatMessage rows, AI provider pricing and catalog runtime lookup
+ * [OUTPUT]: exports credit pricing, balance charge/adjust/grant helpers, daily free allowance and credit package settings
+ * [POS]: single server ledger for credit balances and AI chat charging; skips welcome-grant setup when credits already exist and reads daily free settings in one query
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *
+ * Balance is held in sen (RM 0.01 units) on User.credits with an append-only CreditTransaction
+ * ledger written in the same DB transaction as every balance change. AI chat usage deducts from it
+ * (tokens × the model's price per 1,000 tokens); admin allocation and payment gateways top it up.
  */
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
@@ -158,6 +161,8 @@ export async function adminAdjustCredits(input: { userId?: string | null; delta:
 
 /** Grant welcome credits once per account (first-time users) — never again after the balance is spent. */
 export async function ensureWelcomeGrant(userId: string): Promise<void> {
+  const current = await db.user.findUnique({ where: { id: userId }, select: { credits: true } });
+  if (!current || current.credits > 0) return;
   const grantRow = await db.setting.findUnique({ where: { key: "creditsWelcomeGrantSen" } });
   const grantSen = Math.max(0, Math.round(Number(grantRow?.value ?? "500")));
   if (grantSen === 0) return;
@@ -208,12 +213,10 @@ export const DAILY_BONUS_KEY = "creditsDailyBonus";
 /** One member's extra daily messages: `until` is the last Malaysia day (inclusive), null = permanent. */
 export type DailyBonusEntry = { extra: number; until: string | null; note?: string; by?: string; at?: string };
 
-/** The member's active extra daily messages (an expired or malformed entry counts as none). */
-export async function readDailyBonus(userId: string, now = new Date()): Promise<{ extra: number; until: string | null } | null> {
-  const row = await db.setting.findUnique({ where: { key: DAILY_BONUS_KEY }, select: { value: true } });
-  if (!row?.value) return null;
+function parseDailyBonusValue(value: string | undefined, userId: string, now: Date): { extra: number; until: string | null } | null {
+  if (!value) return null;
   try {
-    const entry = (JSON.parse(row.value) as Record<string, Partial<DailyBonusEntry> | undefined>)[userId];
+    const entry = (JSON.parse(value) as Record<string, Partial<DailyBonusEntry> | undefined>)[userId];
     const extra = entry?.extra;
     if (typeof extra !== "number" || !Number.isInteger(extra) || extra <= 0) return null;
     const until = typeof entry?.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(entry.until) ? entry.until : null;
@@ -222,6 +225,12 @@ export async function readDailyBonus(userId: string, now = new Date()): Promise<
   } catch {
     return null;
   }
+}
+
+/** The member's active extra daily messages (an expired or malformed entry counts as none). */
+export async function readDailyBonus(userId: string, now = new Date()): Promise<{ extra: number; until: string | null } | null> {
+  const row = await db.setting.findUnique({ where: { key: DAILY_BONUS_KEY }, select: { value: true } });
+  return parseDailyBonusValue(row?.value, userId, now);
 }
 
 /** The next midnight in Malaysia (ISO): when today's free messages start again. */
@@ -237,10 +246,14 @@ export function nextFreeReset(now = new Date()): string {
  * admin's extra daily messages for the member (DAILY_BONUS_KEY, G11) are added while active.
  */
 export async function dailyFreeAllowance(userId: string, now = new Date()): Promise<DailyFreeAllowance> {
-  const row = await db.setting.findUnique({ where: { key: DAILY_FREE_MESSAGES_KEY }, select: { value: true } });
-  const raw = row?.value?.trim();
+  const rows = await db.setting.findMany({
+    where: { key: { in: [DAILY_FREE_MESSAGES_KEY, DAILY_BONUS_KEY] } },
+    select: { key: true, value: true },
+  });
+  const values = new Map(rows.map((row) => [row.key, row.value]));
+  const raw = values.get(DAILY_FREE_MESSAGES_KEY)?.trim();
   const configured = raw === undefined || raw === "" ? DEFAULT_DAILY_FREE_MESSAGES : Number(raw);
-  const bonus = await readDailyBonus(userId, now);
+  const bonus = parseDailyBonusValue(values.get(DAILY_BONUS_KEY), userId, now);
   const bonusMessages = bonus?.extra ?? 0;
   const dailyFreeMessages = (Number.isInteger(configured) && configured > 0 ? configured : 0) + bonusMessages;
   const common = { freeResetsAt: nextFreeReset(now), bonusMessages, bonusUntil: bonus?.until ?? null };

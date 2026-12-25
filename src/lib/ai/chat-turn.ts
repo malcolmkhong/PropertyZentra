@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services plus resolveMemoryCaller, chat-summary replay, attachment validation, prompt screening and chat engine
- * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome; stores reply contextMeta/knowledge metadata and retrieval failure flags
+ * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome; PreparedTurn carries post-turn memory/summary eligibility flags, the reply body reports memoryPending, and assistant reply metadata stores contextMeta/knowledge plus retrieval failure flags
  * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, stores screened user messages, and stores safe reply memory ids/layer/source metadata (never values) for the dock chip
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -31,8 +31,9 @@ import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
 import { chatReplyMemoryMeta, loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 import { parseAttachments } from "@/lib/ai/chat-attachments";
-import { recordMemoryRetrieval, recordMemoryUsage, resolveMemoryCaller, type RetrievedMemory } from "@/features/memory";
-import { loadChatSummaryForPrompt } from "@/features/chat-summary";
+import { hasDurableMemorySignal, recordMemoryRetrieval, recordMemoryUsage, resolveMemoryCaller, type RetrievedMemory } from "@/features/memory";
+import { loadChatSummaryPromptState } from "@/features/chat-summary";
+import { summaryMayBeDueAfterTurn } from "@/features/chat-summary/cadence";
 import { hasActiveConsent } from "@/features/consent";
 import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
 
@@ -62,6 +63,10 @@ export type PreparedTurn = {
   quotaReservationId: string;
   /** active memory facts placed in this turn's prompt; counters bump after a reply is stored */
   memoryUsage?: { items: RetrievedMemory[]; totalTokens: number };
+  /** true when memory consent and the local signal gate allow post-turn consolidation */
+  memoryPostTurn: boolean;
+  /** true when the automatic summary cadence can be due after this reply */
+  summaryPostTurn: boolean;
 };
 
 const fail = (status: number, body: Record<string, unknown>): { outcome: TurnOutcome } => ({ outcome: { status, body } });
@@ -197,8 +202,11 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const allowance = billing.charged ? await dailyFreeAllowance(account.id) : null;
   const free = (allowance?.freeMessagesLeft ?? 0) > 0;
   if (billing.charged) {
-    await ensureWelcomeGrant(account.id);
     balanceSen = (await db.user.findUnique({ where: { id: account.id }, select: { credits: true } }))?.credits ?? 0;
+    if (balanceSen <= 0) {
+      await ensureWelcomeGrant(account.id);
+      balanceSen = (await db.user.findUnique({ where: { id: account.id }, select: { credits: true } }))?.credits ?? 0;
+    }
     if (!free && balanceSen < billing.minimumBalanceSen) {
       return failReserved(402, { error: "Your AI credits are running low. Top up on the AI Credits page to continue.", code: "INSUFFICIENT_CREDITS", balanceSen, priceSenPer1k: billing.senPer1k, freeMessagesLeft: 0, dailyFreeMessages: allowance?.dailyFreeMessages ?? 0, freeResetsAt: allowance?.freeResetsAt ?? nextFreeReset() });
     }
@@ -232,12 +240,17 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   const siteName = (await db.setting.findUnique({ where: { key: "siteName" }, select: { value: true } }))?.value ?? "";
   const { lines: memoryLines, usage: memoryUsage, unavailable: memoryUnavailable } = await loadChatMemoryForPrompt(memoryScopes?.read ?? null, hasMemoryConsent, message);
   let summaryText: string | null = null;
+  let summaryToMessageId: string | null = null;
   let summaryUnavailable = false;
   try {
-    summaryText = await loadChatSummaryForPrompt(sessionId);
+    const summaryState = await loadChatSummaryPromptState(sessionId);
+    summaryText = summaryState.text;
+    summaryToMessageId = summaryState.toMessageId;
   } catch {
     summaryUnavailable = true;
   }
+  const memoryPostTurn = hasMemoryConsent && hasDurableMemorySignal(message);
+  const summaryPostTurn = summaryMayBeDueAfterTurn(history, summaryToMessageId);
   return {
     turn: {
       input: {
@@ -275,6 +288,8 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
       userMessageId: userMessage.id,
       quotaReservationId: reserved.reservationId,
       ...(memoryUsage ? { memoryUsage } : {}),
+      memoryPostTurn,
+      summaryPostTurn,
     },
   };
   } catch (error) {
@@ -440,6 +455,7 @@ export async function completeChatTurn(turn: PreparedTurn, onProgress?: (event: 
         },
         model: { requested: selection.requested, used: selection.model, auto: selection.auto, tier: selection.tier, reasons: selection.reasons, ...(selection.fallback ? { fallback: selection.fallback } : {}) },
         actions: result.actions,
+        memoryPending: turn.memoryPostTurn,
       },
     };
   } catch (e) {

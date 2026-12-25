@@ -38,9 +38,20 @@ Tag writers:
   content ordering.
 - Detail pages define one `cache(cachedPublicQuery(...))` loader per slug. `generateMetadata`
   and the page share it: one lookup per request and one cached value across requests.
-  Related queries on blog detail run in parallel.
+- Detail companion reads use tagged `cachedPublicQuery` entries too: property price intelligence and
+  similar listings, area/project listings/transactions/market/project sections, and blog/news
+  related rows each serve from a 60–120 second cache instead of querying on every view.
+- `GET /api/properties` caches identical filter results for 30 seconds; `GET /api/properties/[slug]`
+  caches its property read for 60 seconds and runs the view counter with `after()`. Public map
+  reads carry matching tags for writes.
 - `recordPropertyView` and `recordBlogPostView` run through `after()` so the write happens after
-  the response starts.
+  the response starts. Normal chat turns register no `after()` work; memory consolidation runs
+  only when consent and the local durable-signal gate allow it, and automatic summary refresh runs
+  only when the pre-response cadence check predicts it is due. The dock polls
+  `/api/account/memory/activity` only when the reply carries `memoryPending`.
+- Map POI/traffic cache waiters poll at most eight times over 3.2 seconds. An existing stale
+  traffic row or POI payload returns immediately while another instance refreshes, and POI loads
+  share an in-process singleflight promise.
 - Public layout performs no database work. `MapStyleProvider` renders the default immediately and
   fetches admin-selected settings through the cached `GET /api/map/style` endpoint.
 - Homepage returns its shell synchronously; hero and CTA data stream through Suspense with

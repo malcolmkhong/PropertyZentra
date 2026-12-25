@@ -51,7 +51,7 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `chat-steps.ts`: chat step orchestration.
 - `chat-stop.ts`: stop/cancel handling.
 - `chat-throttle.ts`: chat throttling.
-- `chat-turn.ts`: one chat request lifecycle.
+- `chat-turn.ts`: one chat request lifecycle; `PreparedTurn` carries `memoryPostTurn` and `summaryPostTurn` flags, and the reply body reports `memoryPending`.
 - `page-links.ts`: admin page links used in chat responses.
 - `prompt-safety.ts`: untrusted-data boundary screening and fencing.
 

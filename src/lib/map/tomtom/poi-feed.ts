@@ -1,10 +1,11 @@
 /**
- * Property-area POIs from TomTom Category Search. Nine practical groups, not
- * the full 610-category catalogue.
+ * [INPUT]: depends on Prisma PoiFeedCache/PoiSnapshot rows and TomTom category search through ./server
+ * [OUTPUT]: exports POI_GROUPS, PROPERTY_POI_RADIUS_KM, PoiFeed/PoiItem types and getPropertyPois()
+ * [POS]: load-once POI feed for public maps; one row per coarse area, in-process singleflight shares one load, and cross-instance waiters poll at most 8 times over 3.2 seconds before returning empty
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * Load-once behaviour: one shared database row per property area. If that row
- * exists, every later visitor reads it — no TomTom call and no expiry timer.
- * The same result is also written to PoiSnapshot for future business insight.
+ * Nine practical groups, not the full 610-category catalogue. The same result is also written to
+ * PoiSnapshot for future business insight.
  */
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/core/db";
@@ -52,8 +53,8 @@ type RawResult = {
 };
 
 const LOCK_TIMEOUT_MS = 45 * 1000;
-const WAIT_SLICES = 40;
-const WAIT_SLICE_MS = 250;
+const WAIT_SLICES = 8;
+const WAIT_SLICE_MS = 400;
 
 function scopeFor(near: { lat: number; lng: number }): string {
   return `poi:${near.lat.toFixed(3)},${near.lng.toFixed(3)}`;
@@ -115,7 +116,7 @@ async function loadGroup(
 
 async function loadAllGroups(near: { lat: number; lng: number }): Promise<PoiItem[]> {
   const groups: PoiItem[][] = [];
-  // Sequential calls: nine searches once per property, never per visitor.
+  // Sequential calls respect TomTom search rate limits: nine searches once per area, never per visitor.
   for (const group of POI_GROUPS) {
     groups.push(await loadGroup(group, near));
   }
@@ -172,11 +173,28 @@ async function releaseFailedLoad(scope: string, startedAt: Date) {
   });
 }
 
+// In-process singleflight: concurrent visitors on one server instance share one load and never poll for it.
+const globalPoiLoads = globalThis as typeof globalThis & { __propertyzentraPoiLoads?: Map<string, Promise<PoiFeed>> };
+const inflightPoiLoads = globalPoiLoads.__propertyzentraPoiLoads ?? new Map<string, Promise<PoiFeed>>();
+globalPoiLoads.__propertyzentraPoiLoads = inflightPoiLoads;
+
 /** Cached POIs for the property radius. The first load is the only API load. */
 export async function getPropertyPois(near: { lat: number; lng: number }): Promise<PoiFeed> {
   const scope = scopeFor(near);
+  const existing = inflightPoiLoads.get(scope);
+  if (existing) return existing;
+  const task = getPropertyPoisUnshared(near, scope);
+  inflightPoiLoads.set(scope, task);
+  try {
+    return await task;
+  } finally {
+    inflightPoiLoads.delete(scope);
+  }
+}
+
+async function getPropertyPoisUnshared(near: { lat: number; lng: number }, scope: string): Promise<PoiFeed> {
   const cached = await db.poiFeedCache.findUnique({ where: { scope } });
-  if (cached && cached.payload !== "[]" && !cached.refreshing) {
+  if (cached && cached.payload !== "[]") {
     return {
       point: near,
       pois: parsePois(cached.payload),
