@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireActiveUser } from "@/lib/auth/server/session";
@@ -12,7 +13,7 @@ async function resolveUser(idOrEmail: { id: string; email: string }) {
   );
 }
 
-const alertError = (e: AlertError) => NextResponse.json({ error: e.message }, { status: e.status });
+const alertError = (e: AlertError) => { const refused = serviceErrorBody(e); return NextResponse.json(refused?.body ?? { error: e.message }, { status: refused?.status ?? e.status }); };
 
 /**
  * GET /api/alerts -> { items } with property { slug,title,price } / area { name,slug } includes.

@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireVerifiedAgent } from "@/lib/auth/server/session";
@@ -46,7 +47,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const { lead } = await updateLead(id, body, { id: user.id, email: user.email, role: "AGENT" });
     return NextResponse.json({ lead });
   } catch (err) {
-    if (err instanceof LeadError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/agent/leads/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the lead." }, { status: 500 });
   }

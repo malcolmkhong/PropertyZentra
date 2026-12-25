@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { revokeApiKey } from "@/lib/services/api-keys";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

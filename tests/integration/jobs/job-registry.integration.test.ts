@@ -12,10 +12,13 @@ const SCOPE = `workflow-${JOB_KEY}`;
 
 let server: LocalApp;
 let jobId = "";
+let previousPipelineStatus: string | null = null;
 
 beforeAll(async () => {
   if (!CRON_SECRET_VALUE) throw new Error("CRON_SECRET is required for job-registry integration tests");
   server = await connectLocalApp();
+  const statusRow = await db.setting.findUnique({ where: { key: "pipelineStatus" }, select: { value: true } });
+  previousPipelineStatus = statusRow?.value ?? null;
   const created = await db.aiJobLedger.create({
     data: {
       jobKey: JOB_KEY,
@@ -29,7 +32,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (jobId) await db.aiJobLedger.delete({ where: { id: jobId } }).catch(() => undefined);
-    await db.$disconnect();
+  if (previousPipelineStatus === null) await db.setting.deleteMany({ where: { key: "pipelineStatus" } }).catch(() => undefined);
+  else await db.setting.update({ where: { key: "pipelineStatus" }, data: { value: previousPipelineStatus } }).catch(() => undefined);
+  await db.$disconnect();
 });
 
 describe("cron job runner", () => {
@@ -60,6 +65,35 @@ describe("cron job runner", () => {
     expect(row?.status).toBe("DEAD_LETTER");
     expect(row?.attempts).toBe(1);
     expect(row?.error).toContain("No approved handler");
+  });
+
+  test("a scheduler tick with the Worker switch OFF is skipped before scheduler work", async () => {
+    const response = await fetch(`${server.origin}/api/jobs/tick?run=scheduler`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${CRON_SECRET_VALUE}`, "X-Scheduler-Enabled": "false" },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { ok?: boolean; skipped?: boolean; reason?: string; scheduler?: unknown };
+    expect(body.ok).toBe(true);
+    expect(body.skipped).toBe(true);
+    expect(body.reason).toContain("SCHEDULER_TICK_ENABLED=false");
+    expect(body.scheduler).toBeUndefined();
+
+    const status = await db.setting.findUnique({ where: { key: "pipelineStatus" }, select: { value: true } });
+    const parsed = JSON.parse(status?.value ?? "{}") as Record<string, { status?: string; enabled?: boolean }>;
+    expect(parsed["scheduler:worker"]?.status).toBe("disabled");
+    expect(parsed["scheduler:worker"]?.enabled).toBe(false);
+
+    const { collectSystemStatus } = await import("@/lib/core/pipeline-status");
+    const report = await collectSystemStatus();
+    const byId = new Map(report.components.map((item) => [item.id, item]));
+    expect(byId.get("scheduler:worker")?.status).toBe("disabled");
+    expect(byId.has("ai:provider")).toBe(true);
+    expect(byId.has("storage:r2")).toBe(true);
+    expect(byId.has("payments:stripe")).toBe(true);
+    expect(byId.has("jobs:retention")).toBe(true);
+    expect(byId.has("workflows")).toBe(true);
+    expect(byId.get("integration:turnstile")?.status).toBe("disabled");
   });
 
   test("a second tick does not rerun the dead-lettered job", async () => {

@@ -1,6 +1,13 @@
+/**
+ * [INPUT]: depends on Prisma workflows/copilots/sources and collectSystemStatus()
+ * [OUTPUT]: renders /admin/workflows with the current scheduler component status passed to WorkflowsManager
+ * [POS]: admin workflows page; makes scheduler OFF/unknown/failing visible above the workflow table
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import type { Metadata } from "next";
 import { db } from "@/lib/core/db";
 import { WorkflowsManager } from "./_components/workflows-manager";
+import { collectSystemStatus } from "@/lib/core/pipeline-status";
 
 export const metadata: Metadata = {
   title: "Workflows",
@@ -9,14 +16,16 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminWorkflowsPage() {
-  const [workflows, agents, sources] = await Promise.all([
+  const [workflows, agents, sources, system] = await Promise.all([
     db.workflow.findMany({
       orderBy: { createdAt: "asc" },
       include: { runs: { orderBy: { startedAt: "desc" }, take: 5 }, _count: { select: { runs: true } } },
     }),
     db.aiAgent.findMany({ select: { key: true, name: true }, orderBy: { createdAt: "asc" } }),
     db.researchSource.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    collectSystemStatus(),
   ]);
+  const scheduler = system.components.find((item) => item.id === "scheduler:worker");
 
   const items = workflows.map((workflow) => ({
     id: workflow.id,
@@ -52,6 +61,8 @@ export default async function AdminWorkflowsPage() {
       initialItems={items}
       agentOptions={agents}
       sourceOptions={sources.map((source) => source.name)}
+      schedulerStatus={scheduler?.status ?? "unknown"}
+      schedulerMessage={scheduler?.message ?? "Scheduler switch has not reported yet."}
     />
   );
 }

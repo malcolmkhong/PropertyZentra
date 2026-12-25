@@ -16,7 +16,7 @@ import { getSelectedProviderId } from "@/lib/ai/platform-selection";
 import { getProviderCatalogState } from "@/lib/ai/model-catalog";
 import { listCustomProviders } from "@/lib/services/custom-providers";
 import { updateProviderConfiguration } from "@/lib/services/ai-provider-config";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

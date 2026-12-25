@@ -15,6 +15,7 @@ import { DAILY_BONUS_KEY } from "@/lib/payments/credits";
 import { AI_INCIDENT_SETTING_KEY } from "@/lib/ai/ai-incident";
 import { VIEWING_DAILY_CAPS_KEY } from "@/lib/appointments/appointment-rules";
 import { isSecretSettingKey, SECRET_SETTING_MASK, redactSettingValue } from "./settings-secrets";
+import { PIPELINE_STATUS_SETTING_KEY, tryParseFlag, tryParseInt } from "@/lib/core/validation";
 export { isSecretSettingKey, SECRET_SETTING_MASK, redactSettingValue } from "./settings-secrets";
 
 /** Where each blocked row is managed — shown when someone tries to save it through the generic settings path */
@@ -27,6 +28,7 @@ export const BLOCKED_SETTING_OWNERS: Record<string, string> = {
   [AI_INCIDENT_SETTING_KEY]: "the AI incident monitor (automatic)",
   // literal: NEW_MATCH_QUEUE_KEY (services/new-match-queue.ts) imports db
   newMatchQueue: "kept by the platform (new-match notifications)",
+  [PIPELINE_STATUS_SETTING_KEY]: "the pipeline status monitor (automatic)",
 };
 
 export const BLOCKED_SETTING_KEYS = new Set<string>(Object.keys(BLOCKED_SETTING_OWNERS));
@@ -36,10 +38,10 @@ export function auditSettingValue(key: string, value: string): string {
   return isSecretSettingKey(key) ? maskApiKey(value) : value;
 }
 
-const flag = (key: string) => (v: string) => (["true", "false"].includes(v) ? null : `${key} must be true or false`);
+const flag = (key: string) => (v: string) => (tryParseFlag(v) === null || tryParseFlag(v) === undefined ? `${key} must be true or false` : null);
 const wholeNumber = (key: string, min: number, max: number) => (v: string) => {
-  const parsed = Number(v);
-  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? null : `${key} must be a whole number from ${min} to ${max}`;
+  const parsed = tryParseInt(v, min, max);
+  return parsed !== undefined && parsed !== null ? null : `${key} must be a whole number from ${min} to ${max}`;
 };
 const imagePath = (key: string) => (v: string) =>
   v === "" || (/^(https:\/\/\S+|\/(uploads|images|api\/media)\/\S+)$/i.test(v) && v.length <= 500)

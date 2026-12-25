@@ -1,8 +1,8 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { AssistantProfileError, readAssistantProfile, saveAssistantProfile } from "@/lib/ai/assistants/store";
 import { parseAssistantKey } from "@/lib/ai/assistants/types";
-import { serviceErrorBody } from "@/lib/services/service-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest, ctx: RouteContext) {
     const patch = (await req.json().catch(() => null)) as unknown;
     return NextResponse.json(await saveAssistantProfile(key, patch, { id: user.id, name: user.name }));
   } catch (e) {
-    if (e instanceof AssistantProfileError) return NextResponse.json({ error: e.message, errors: e.errors }, { status: e.status });
+    if (e instanceof AssistantProfileError) { const refused = serviceErrorBody(e); if (refused) return NextResponse.json({ ...refused.body, errors: e.errors }, { status: refused.status }); }
     const refused = serviceErrorBody(e);
     if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PUT /api/admin/assistants/[key]", e);

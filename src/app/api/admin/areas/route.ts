@@ -5,7 +5,7 @@ import { requireAdminFresh } from "@/lib/auth/server/session";
 import { errorMessage } from "@/lib/core/api-client";
 import { readPagination } from "@/lib/core/pagination";
 import { createArea } from "@/lib/services/areas";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 /** GET /api/admin/areas?q=&state=&page=&pageSize= */
 export async function GET(req: NextRequest) {

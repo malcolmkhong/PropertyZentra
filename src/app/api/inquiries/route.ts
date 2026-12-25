@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/server/session";
-import { EnquiryError, submitEnquiry, type EnquiryRequest } from "@/lib/services/enquiries";
+import { submitEnquiry, type EnquiryRequest } from "@/lib/services/enquiries";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,8 @@ export async function POST(req: NextRequest) {
     const { id } = await submitEnquiry(body, sessionUser ? { id: sessionUser.id, email: sessionUser.email } : null);
     return NextResponse.json({ id }, { status: 201 });
   } catch (err) {
-    if (err instanceof EnquiryError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/inquiries failed:", err);
     return NextResponse.json({ error: "Failed to submit inquiry. Please try again." }, { status: 500 });
   }

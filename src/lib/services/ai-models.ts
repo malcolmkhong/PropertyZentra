@@ -26,7 +26,7 @@ const ERROR_STATUS: Record<ProviderErrorKind, number> = {
 /** A failed refresh; kind is the machine-readable reason the settings UI explains. */
 export class ModelRefreshError extends ServiceError {
   constructor(message: string, readonly kind: ProviderErrorKind) {
-    super(message, ERROR_STATUS[kind]);
+    super(message, ERROR_STATUS[kind], { component: "ai:provider" });
   }
 }
 

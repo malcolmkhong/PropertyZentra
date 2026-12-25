@@ -1,7 +1,14 @@
+/**
+ * [INPUT]: depends on iPay88 HMAC/requery verification, Prisma payment orders, fulfillOrder/markOrderFailed, notifyAdmins and recordComponentStatus
+ * [OUTPUT]: POST /api/webhooks/ipay88 with the central error body (error, code, stage) and payments:ipay88 status outcomes
+ * [POS]: iPay88 callback security boundary; signature/requery/amount/currency/merchant/ref checks remain local security rules and every outcome is recorded for admin status
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { readIpay88Config, ipay88VerifyResponse, ipay88AmountMatches, ipay88Requery, fulfillOrder, markOrderFailed } from "@/lib/payments/payments";
 import { notifyAdmins } from "@/lib/notifications/notify";
+import { recordComponentStatus } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +33,8 @@ function parsePayload(form: URLSearchParams, body: string): Record<string, strin
 export async function POST(req: Request) {
   const config = await readIpay88Config();
   if (!config.enabled) {
-    return NextResponse.json({ error: "iPay88 callback not configured" }, { status: 400 });
+    await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "config", status: "disabled", enabled: false, message: "iPay88 callback not configured." });
+    return NextResponse.json({ error: "iPay88 callback not configured", code: "GATEWAY_DISABLED", stage: "config" }, { status: 400 });
   }
   const raw = await req.text();
   const payload = parsePayload(new URLSearchParams(raw), raw);
@@ -37,7 +45,10 @@ export async function POST(req: Request) {
     const order = await db.paymentOrder.findFirst({
       where: { OR: [{ reference: refNo }, { id: remark }, { reference: refNo && refNo.slice(0, 20) }] },
     });
-    if (!order) return NextResponse.json({ received: true, note: "order not found" });
+    if (!order) {
+      await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "input", status: "failing", enabled: true, code: "ORDER_NOT_FOUND", message: `iPay88 callback referenced unknown order ${refNo || remark || "(blank)"}.` });
+      return NextResponse.json({ received: true, note: "order not found" });
+    }
 
     // Preserve the raw payload unmodified for audit (never simplify).
     await db.paymentOrder.update({
@@ -62,6 +73,7 @@ export async function POST(req: Request) {
     const merchantOk = (payload.MerchantCode ?? "") === config.merchantCode;
     const refOk = (payload.RefNo ?? "").slice(0, 20) === order.reference.slice(0, 20) || payload.Remark === order.id;
     if (!amountOk || !currencyOk || !merchantOk || !refOk || order.gateway !== "IPAY88") {
+      await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "input", status: "failing", enabled: true, code: "VERIFICATION_MISMATCH", message: `Order ${order.reference}: callback verification mismatch.` });
       await db.paymentOrder.update({
         where: { id: order.id },
         data: { failureNote: `Callback rejected: amount=${payload.Amount ?? "?"}, currency=${payload.Currency ?? "?"}, merchant/ref mismatch`.slice(0, 300) },
@@ -73,6 +85,7 @@ export async function POST(req: Request) {
     const verified = ipay88VerifyResponse(config, payload);
     if (verified.ok) {
       const result = await fulfillOrder(order.id, payload.TxnID ?? payload.EpiEqNo ?? refNo);
+      await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "execution", status: "ok", enabled: true, message: `iPay88 callback verified by signature for order ${order.reference}.` });
       if (result.fulfilled) {
         await notifyAdmins("Payment received (iPay88)", `Order ${order.reference} — +${(order.creditsSen / 100).toFixed(2)} credits`, "/admin/credits");
       }
@@ -83,6 +96,7 @@ export async function POST(req: Request) {
     const requery = await ipay88Requery(order.reference, order.amountSen, order.currency);
     if (requery.ok) {
       const result = await fulfillOrder(order.id, payload.TxnID ?? refNo);
+      await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "execution", status: "ok", enabled: true, message: `iPay88 callback verified by requery for order ${order.reference}.` });
       if (result.fulfilled) {
         await notifyAdmins("Payment received (iPay88 requery)", `Order ${order.reference} — +${(order.creditsSen / 100).toFixed(2)} credits`, "/admin/credits");
       }
@@ -90,6 +104,7 @@ export async function POST(req: Request) {
     }
 
     // Ambiguous: keep PENDING for manual review (visible in Admin → Credits → Payment orders).
+    await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "auth", status: "failing", enabled: true, code: "VERIFICATION_PENDING", message: `Order ${order.reference}: signature mismatch and requery ambiguous; kept pending review.` });
     await db.paymentOrder.update({
       where: { id: order.id },
       data: { failureNote: `Callback kept PENDING — signature mismatch${requery.raw ? `, requery="${requery.raw.slice(0, 80)}"` : ""}${requery.reason ? ` (${requery.reason})` : ""}`.slice(0, 300) },
@@ -98,6 +113,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ received: true, verified: "pending-review" });
   } catch (e) {
     console.error("iPay88 callback handler error", e);
-    return NextResponse.json({ error: "Handler error" }, { status: 500 });
+    await recordComponentStatus({ id: "payments:ipay88", area: "Payments", label: "iPay88 callback", stage: "execution", status: "failing", enabled: true, code: "HANDLER_ERROR", message: e instanceof Error ? e.message.slice(0, 300) : "iPay88 callback handler error." });
+    return NextResponse.json({ error: "Handler error", code: "HANDLER_ERROR", stage: "execution" }, { status: 500 });
   }
 }

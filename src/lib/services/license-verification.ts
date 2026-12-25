@@ -28,7 +28,9 @@ export type LicenseProfile = {
   reason: string | null;
 };
 
-export class LicenseVerificationError extends ServiceError {}
+export class LicenseVerificationError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:agents" }); }
+}
 
 const LPEPH_BIS_URL = "https://bis.lpeph.gov.my/search";
 const REQUEST_TIMEOUT_MS = 10_000;

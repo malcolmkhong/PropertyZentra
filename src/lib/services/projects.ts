@@ -23,7 +23,9 @@ import { ServiceError, parseChoice, parseFlag, toStringList } from "./service-ut
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class ProjectError extends ServiceError {}
+export class ProjectError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:listings" }); }
+}
 
 export type ProjectActor = { id?: string; name: string; via?: "ai_chat" };
 

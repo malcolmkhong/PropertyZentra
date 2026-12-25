@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { readPagination } from "@/lib/core/pagination";
 import { db } from "@/lib/core/db";
@@ -54,7 +55,8 @@ export async function POST(req: NextRequest) {
     const article = await createNewsArticle(body, { name: user.name });
     return NextResponse.json({ item: article }, { status: 201 });
   } catch (e) {
-    if (e instanceof ContentError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/admin/news", e);
     return NextResponse.json({ error: "Failed to create news entry" }, { status: 500 });
   }

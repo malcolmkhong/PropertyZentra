@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 import { getDailyBonus, setDailyBonus } from "@/lib/services/daily-bonus";
 
 export const dynamic = "force-dynamic";

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AppointmentError, requestViewing, type ViewingRequest } from "@/lib/services/appointments";
+import { requestViewing, type ViewingRequest } from "@/lib/services/appointments";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,8 @@ export async function POST(req: NextRequest) {
     const { id } = await requestViewing(body);
     return NextResponse.json({ id }, { status: 201 });
   } catch (err) {
-    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/appointments failed:", err);
     return NextResponse.json({ error: "Failed to submit the viewing request. Please try again." }, { status: 500 });
   }

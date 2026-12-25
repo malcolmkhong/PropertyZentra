@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { AgentApplicationError, applyAsAgent } from "@/lib/services/agents";
@@ -23,7 +24,8 @@ export async function POST(req: NextRequest) {
     const result = await applyAsAgent(user.id, body ?? {});
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
-    if (err instanceof AgentApplicationError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/agent/apply failed:", err);
     return NextResponse.json({ error: "Failed to submit your application. Please try again." }, { status: 500 });
   }

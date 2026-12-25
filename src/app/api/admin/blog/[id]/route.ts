@@ -4,6 +4,7 @@
  * [POS]: admin blog write route; invalidates the public content cache after deletes
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
@@ -34,7 +35,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     const item = await db.blogPost.findUnique({ where: { id }, include: { versions: { orderBy: { version: "desc" } } } });
     return NextResponse.json({ item });
   } catch (e) {
-    if (e instanceof ContentError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/admin/blog/[id]", e);
     return NextResponse.json({ error: "Failed to update blog post" }, { status: 500 });
   }

@@ -118,7 +118,35 @@ validator, `validateProfilePatch` in `profiles.ts`). Every save writes an AUDIT 
   and non-idempotent — only the existing temperature-parameter 400 retry is allowed. `safeFetch`
   enforces HTTPS, public DNS resolution and bounded validated redirects for provider, discovery and
   pricing URLs; admin mutations validate DNS as well. `GET /api/admin/ai/diagnostics` returns one safe
-  configuration diagnostic covering gateway, provider, credential, URL and model availability.
+  configuration diagnostic covering gateway, provider, credential, URL and model availability plus the
+  whole-project `system` status report. The admin AI Overview renders the same components as
+  Working/Disabled/Misconfigured/Failing/Unknown; nav badge and incident banner read that report.
+
+## Validation gates and status visibility
+
+- **AI readiness:** `checkAiReadiness()` in `src/lib/ai/runtime-config.ts` is the single rule for provider,
+  credential, gateway, base URL and model/catalog readiness. Chat calls it after session/context
+  validation and before quota reservation, model selection or message writes (and again for a
+  selected cross-provider model before writing); copilots and LLM workflow steps call it before
+  creating runs; `runAiCompletion()` calls it before provider work and skips the usage ledger on setup
+  failures.
+- **Shared error shape:** services throw `ServiceError` subclasses from `src/lib/core/validation.ts`
+  with `stage`, `code`, `stageStatus` and `component`; routes map refusals through
+  `serviceErrorBody()` (`error`, `code`, `stage` + HTTP status). Settings, uploads, payments and
+  business services share the central parsers and error mapping.
+- **Tools:** `executeAuthorizedTool()` and `previewTool()` run `validateToolArgs()` before dispatch;
+  all 62 write tools keep dry-run preflight coverage; shared tool arg helpers use central parsers.
+- **Scheduler/Worker/jobs:** Cloudflare Worker sends `X-Scheduler-Enabled`; `/api/jobs/tick?run=scheduler`
+  skips before scheduler work when OFF and records `scheduler:worker`; `after()` background work
+  records `background:chat_memory`, `background:chat_summary`, `background:view_counter` or
+  `background:scheduler_bg`; default daily ticks record `jobs:retention`; dead letters surface in status.
+- **Payments/storage:** Stripe/iPay88 webhooks record `payments:stripe|ipay88` outcomes; R2 uploads
+  record `storage:r2` ok/failing/disabled; `/api/health` reports database, AI config, storage and
+  scheduler dependency checks.
+- **Admin visibility:** `/admin/ai` shows one whole-project **System status / pipeline gates**
+  section (including workflow blocked state when scheduler is OFF, copilot/provider state, jobs,
+  storage, payments, background hooks, business areas, R9 dataset note, D5 legal disabled and D7
+  Turnstile disabled); `/admin/workflows` and `/admin/settings` show their gate reasons inline.
 
 ## Models and Auto
 

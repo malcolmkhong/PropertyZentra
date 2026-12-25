@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
     const listing = await agentCreateListing(body, { id: user.id, name: user.name });
     return NextResponse.json({ id: listing.id, slug: listing.slug, status: listing.status }, { status: 201 });
   } catch (err) {
-    if (err instanceof ListingError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/agent/listings failed:", err);
     return NextResponse.json({ error: "Failed to create the listing. Please try again." }, { status: 500 });
   }

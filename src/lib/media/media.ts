@@ -6,7 +6,7 @@
  */
 import { deleteR2Object, getR2Object, listR2Objects, putR2Object, r2Configured, type R2Object } from "@/lib/storage/r2";
 import { MEDIA_URL_PREFIX, UPLOAD_MAX_BYTES, WEBP_PIPELINE, formatBytes } from "./media-rules";
-import { ServiceError } from "@/lib/services/service-utils";
+import { ServiceError, recordComponentStatus } from "@/lib/core/validation";
 
 export { UPLOAD_MAX_BYTES, WEBP_PIPELINE, MEDIA_URL_PREFIX };
 
@@ -14,7 +14,11 @@ export const MEDIA_KEY_PREFIX = "media/";
 export const MEDIA_CONTENT_TYPE = "image/webp";
 
 /** A refused upload; message is safe to show, status is the HTTP status the routes answer with. */
-export class UploadError extends ServiceError {}
+export class UploadError extends ServiceError {
+  constructor(message: string, status = 400, options: import("@/lib/core/validation").ServiceErrorOptions = {}) {
+    super(message, status, { ...options, component: options.component ?? "storage:r2" });
+  }
+}
 
 /**
  * WebP magic bytes: "RIFF" .... "WEBP" — guarantees nothing but a real WebP
@@ -56,15 +60,21 @@ export async function saveWebpUpload(bytes: Uint8Array, fileName: string, label 
   }
   if (!isWebp(bytes)) throw new UploadError(`${label} is not a valid WebP image — images are converted to WebP before upload.`, 415);
   if (!r2Configured()) {
-    throw new UploadError("Cloudflare R2 media storage is not configured", 503);
+    throw new UploadError("Cloudflare R2 media storage is not configured", 503, { stage: "storage", code: "STORAGE_NOT_CONFIGURED", stageStatus: "disabled" });
   }
-  await putR2Object({
-    key: mediaObjectKey(fileName),
-    body: bytes,
-    contentType: MEDIA_CONTENT_TYPE,
-    cacheControl: "public, max-age=31536000, immutable",
-    serverSideEncryption: "AES256",
-  });
+  try {
+    await putR2Object({
+      key: mediaObjectKey(fileName),
+      body: bytes,
+      contentType: MEDIA_CONTENT_TYPE,
+      cacheControl: "public, max-age=31536000, immutable",
+      serverSideEncryption: "AES256",
+    });
+  } catch (e) {
+    await recordComponentStatus({ id: "storage:r2", area: "Storage", label: "Cloudflare R2 storage", stage: "storage", status: "failing", code: "STORAGE_WRITE_FAILED", message: e instanceof Error ? e.message.slice(0, 300) : "R2 upload failed." });
+    throw new UploadError("Cloudflare R2 media upload failed. Please try again.", 502, { stage: "storage", code: "STORAGE_WRITE_FAILED" });
+  }
+  void recordComponentStatus({ id: "storage:r2", area: "Storage", label: "Cloudflare R2 storage", stage: "storage", status: "ok", message: "Last upload stored in R2." });
   return mediaPublicUrl(fileName);
 }
 

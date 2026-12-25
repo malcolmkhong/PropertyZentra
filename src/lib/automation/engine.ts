@@ -23,7 +23,9 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/core/db";
 import { parseList } from "@/lib/core/format";
 import { notifyAdmins } from "@/lib/notifications/notify";
-import { runAgent, type RunLog } from "@/lib/automation/copilots";
+import { isLlmAgent, runAgent, type RunLog } from "@/lib/automation/copilots";
+import { ServiceError, fail, ok, readComponentStatuses, runPipeline } from "@/lib/core/validation";
+import { checkAiReadiness } from "@/lib/ai/runtime-config";
 import { errorMessage } from "@/lib/core/api-client";
 import {
   isWorkflowRunStale,
@@ -223,6 +225,30 @@ export async function startWorkflowRun(
 ): Promise<{ runId: string; workflowName: string; done: Promise<WorkflowRunResult> }> {
   const set = runningSet();
   if (set.has(workflowId)) throw new Error("This workflow is already running — wait for the current run to finish");
+  const preflight = await db.workflow.findUnique({ where: { id: workflowId }, select: { status: true, steps: true } });
+  const planned = preflight ? parseList<{ agentKey: string }>(preflight.steps) : [];
+  const knownAgents = preflight
+    ? new Set((await db.aiAgent.findMany({ where: { key: { in: planned.map((step) => step.agentKey) } }, select: { key: true } })).map((row) => row.key))
+    : new Set<string>();
+  const missingAgent = planned.find((step) => !knownAgents.has(step.agentKey));
+  const gate = await runPipeline<null>([
+    () => preflight ? ok(null) : fail("input", "WORKFLOW_NOT_FOUND", "Workflow not found", "misconfigured", 404),
+    () => preflight?.status === "ACTIVE" ? ok(null) : fail("config", "WORKFLOW_PAUSED", "Workflow is paused", "disabled", 400),
+    () => missingAgent ? fail("config", "WORKFLOW_AGENT_MISSING", `Unknown copilot key "${missingAgent.agentKey}" in this workflow`, "misconfigured", 400) : ok(null),
+    async () => {
+      if (trigger !== "SCHEDULE") return ok(null);
+      const statuses = await readComponentStatuses();
+      return statuses["scheduler:worker"]?.enabled === false
+        ? fail("config", "SCHEDULER_DISABLED", "Scheduler switch is OFF — scheduled workflow runs will not start.", "disabled", 503)
+        : ok(null);
+    },
+    async () => {
+      if (!planned.some((step) => isLlmAgent(step.agentKey))) return ok(null);
+      const readiness = await checkAiReadiness();
+      return readiness.ok ? ok(null) : fail("config", "AI_NOT_READY", readiness.message, "misconfigured", 503);
+    },
+  ]);
+  if (!gate.ok) throw new ServiceError(gate.message, gate.httpStatus, { stage: gate.stage, code: gate.code, stageStatus: gate.status, component: "workflows", recordStatus: gate.code === "SCHEDULER_DISABLED" || gate.code === "AI_NOT_READY" });
   set.add(workflowId);
   let created: { workflow: NonNullable<Awaited<ReturnType<typeof db.workflow.findUnique>>>; run: { id: string; startedAt: Date } };
   try {

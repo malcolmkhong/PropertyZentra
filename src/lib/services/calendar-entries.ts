@@ -8,7 +8,9 @@ import { auditLog } from "@/lib/core/audit";
 import { ServiceError } from "./service-utils";
 import { CALENDAR_ENTRY_KINDS, VIEWING_KIND, type CalendarEntryKind } from "@/lib/appointments/appointment-rules";
 
-export class CalendarEntryError extends ServiceError {}
+export class CalendarEntryError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:appointments" }); }
+}
 
 export type CalendarActor = { id: string; role?: "USER" | "AGENT" | "ADMIN"; via?: "ai_chat" };
 

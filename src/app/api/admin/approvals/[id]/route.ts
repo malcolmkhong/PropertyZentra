@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { resolveApproval } from "@/lib/approvals/approvals";
@@ -33,7 +34,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
     return NextResponse.json({ item: updated });
   } catch (e) {
-    if (e instanceof ServiceError) return NextResponse.json({ error: e.message }, { status: e.status });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/admin/approvals/[id]", e);
     return NextResponse.json({ error: "Failed to resolve approval" }, { status: 500 });
   }

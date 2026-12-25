@@ -48,7 +48,7 @@ describe("system prompt refactor baseline", () => {
   for (const c of CASES) {
     test(`${c.assistant}: exact prompt matches baseline fixture`, () => {
       const file = path.join(DIR, `prompt-${c.assistant.toLowerCase()}.txt`);
-      expect(promptFor(c)).toBe(readFileSync(file, "utf8"));
+      expect(promptFor(c)).toBe(readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
     });
   }
 

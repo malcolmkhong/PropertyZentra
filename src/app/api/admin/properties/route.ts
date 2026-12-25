@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { readPagination } from "@/lib/core/pagination";
 import type { Prisma } from "@prisma/client";
@@ -55,7 +56,8 @@ export async function POST(req: NextRequest) {
     const created = await adminCreateListing(body, { id: user.id, name: user.name });
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
-    if (err instanceof ListingError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     return NextResponse.json(
       { error: errorMessage(err, "Failed to create property") },
       { status: 500 }

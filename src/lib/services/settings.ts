@@ -19,7 +19,9 @@ import { getSelectedProviderId, setSelectedProviderId } from "@/lib/ai/platform-
 import { BLOCKED_SETTING_KEYS, BLOCKED_SETTING_OWNERS, SECRET_SETTING_MASK, auditSettingValue, isSecretSettingKey, validateSettingValue } from "@/lib/settings/settings-validation";
 
 /** A refused save; message is safe to show (HTTP 400). */
-export class SettingsError extends ServiceError {}
+export class SettingsError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:settings" }); }
+}
 
 export type SettingsActor = { name: string; via?: "ai_chat" };
 

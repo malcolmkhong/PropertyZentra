@@ -4,6 +4,7 @@ import { db } from "@/lib/core/db";
 import { auditLog } from "@/lib/core/audit";
 import { runAgent, type RunLog } from "@/lib/automation/copilots";
 import { errorMessage } from "@/lib/core/api-client";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const maxDuration = 300;
 
@@ -25,9 +26,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     await auditLog({ source: "admin", action: "agent_run", message: `Agent "${key}" triggered manually by ${user.name} — ${items} item(s) produced` });
     return NextResponse.json({ ok: true, items, logs });
   } catch (e) {
-    return NextResponse.json(
-      { error: errorMessage(e, "Agent execution failed") },
-      { status: 400 }
-    );
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
+    return NextResponse.json({ error: errorMessage(e, "Agent execution failed") }, { status: 500 });
   }
 }

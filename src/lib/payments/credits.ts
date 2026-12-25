@@ -142,7 +142,9 @@ export async function applyCreditEventInTransaction(tx: Prisma.TransactionClient
 }
 
 /** A refused admin adjustment; message is safe to show, status is the HTTP status. */
-export class CreditAdjustError extends ServiceError {}
+export class CreditAdjustError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "payments:credits" }); }
+}
 
 /**
  * Admin allocation / claw-back (POST /api/admin/credits and the AI credits_adjust tool):

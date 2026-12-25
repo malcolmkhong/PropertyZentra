@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { EnquiryError, staffReply, updateEnquiry } from "@/lib/services/enquiries";
@@ -7,7 +8,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 function enquiryError(err: unknown, label: string, fallback: string) {
-  if (err instanceof EnquiryError) return NextResponse.json({ error: err.message }, { status: err.status });
+  const refused = serviceErrorBody(err);
+  if (refused) return NextResponse.json(refused.body, { status: refused.status });
   console.error(`${label} failed:`, err);
   return NextResponse.json({ error: fallback }, { status: 500 });
 }

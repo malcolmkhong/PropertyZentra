@@ -4,6 +4,7 @@
  * [POS]: self-service verification boundary used by the application and agent profile screens
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { LicenseVerificationError, verifyUserLicense } from "@/lib/services/license-verification";
@@ -24,9 +25,8 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ result });
   } catch (err) {
-    if (err instanceof LicenseVerificationError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/agent/license-verification failed:", err);
     return NextResponse.json({ error: "Could not verify the registration. Please try again." }, { status: 500 });
   }

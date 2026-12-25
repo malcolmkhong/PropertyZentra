@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
@@ -74,7 +75,8 @@ export async function POST(req: NextRequest) {
       expiresAt: hold.expiresAt.toISOString(),
     }, { status: 201 });
   } catch (err) {
-    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/appointments/holds failed:", err);
     return NextResponse.json({ error: "Failed to hold the viewing slot. Please try again." }, { status: 500 });
   }

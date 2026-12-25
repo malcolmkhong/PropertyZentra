@@ -31,7 +31,9 @@ import { routeAutoModel, type AutoCandidate } from "./routing";
 import { AUTO_MODEL, type AdminModelChoice, type AssistantModelOption, type AssistantProfile, type ModelChoice, type ModelRef, type ModelSelection, type ModelTier } from "./types";
 
 /** A refused model choice (HTTP 400). */
-export class ModelChoiceError extends ServiceError {}
+export class ModelChoiceError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "ai:provider" }); }
+}
 
 type ProviderModelList = {
   providerId: string;

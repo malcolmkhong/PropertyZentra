@@ -3,19 +3,20 @@ import { db } from "@/lib/core/db";
 import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { slugify, textOrNull } from "@/lib/property/server/listing-fields";
 import { auditLog } from "@/lib/core/audit";
+import { ServiceError, isBlank, tryParseFlag, tryParseNumber } from "@/lib/core/validation";
 import { enumCodeLabel, formatDateTime } from "@/lib/core/format";
 import type { PreflightTarget, ToolArgs, ToolContext, ToolResult } from "./types";
 
 /** Text argument, trimmed; undefined when missing, blank or not a string. */
 export function argText(args: ToolArgs, key: string): string | undefined {
   const v = args[key];
-  return typeof v === "string" && v.trim() ? v.trim() : undefined;
+  return isBlank(v) || typeof v !== "string" ? undefined : v.trim();
 }
 
 /** Numeric argument (numeric strings accepted); undefined when missing or not a number. */
 export function argNumber(args: ToolArgs, key: string): number | undefined {
-  const v = Number(args[key]);
-  return Number.isFinite(v) ? v : undefined;
+  const parsed = tryParseNumber(args[key]);
+  return parsed === null || parsed === undefined ? undefined : parsed;
 }
 
 /** True when the model passed the key at all (null / "" count — they clear optional fields). */
@@ -160,15 +161,13 @@ export async function assertActiveAgent(userId: string): Promise<void> {
 /** Refuse argument names the tool does not know, so a typo never silently drops a value. */
 export function rejectUnknownArgs(args: ToolArgs, allowed: readonly string[]): void {
   const unknown = Object.keys(args).filter((k) => args[k] !== undefined && !allowed.includes(k));
-  if (unknown.length > 0) throw new Error(`Unknown field(s): ${unknown.join(", ")}. Accepted: ${[...new Set(allowed)].join(", ")}.`);
+  if (unknown.length > 0) throw new ServiceError(`Unknown field(s): ${unknown.join(", ")}. Accepted: ${[...new Set(allowed)].join(", ")}.`, 400, { code: "UNKNOWN_TOOL_ARG" });
 }
 
-/** true / false argument (boolean or "true" / "false"); undefined otherwise. */
+/** true / false argument via the central strict flag parser; undefined otherwise. */
 export function argFlag(args: ToolArgs, key: string): boolean | undefined {
-  const v = args[key];
-  if (v === true || v === "true") return true;
-  if (v === false || v === "false") return false;
-  return undefined;
+  const parsed = tryParseFlag(args[key]);
+  return parsed === null || parsed === undefined ? undefined : parsed;
 }
 
 /** AUDIT row with source "ai_chat" for assistant-only actions (no admin route writes the same row). */

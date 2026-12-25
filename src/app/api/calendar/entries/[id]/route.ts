@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import {
@@ -25,7 +26,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     await updateCalendarEntry(id, body, { id: user.id });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    if (err instanceof CalendarEntryError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/calendar/entries/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the calendar entry." }, { status: 500 });
   }
@@ -41,7 +43,8 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
     await deleteCalendarEntry(id, { id: user.id });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    if (err instanceof CalendarEntryError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("DELETE /api/calendar/entries/[id] failed:", err);
     return NextResponse.json({ error: "Failed to delete the calendar entry." }, { status: 500 });
   }

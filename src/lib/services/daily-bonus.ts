@@ -17,7 +17,9 @@ export const MAX_DAILY_BONUS = 1000;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A refused change; message is safe to show, status is the HTTP status. */
-export class DailyBonusError extends ServiceError {}
+export class DailyBonusError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "payments:credits" }); }
+}
 
 type Bonuses = Record<string, DailyBonusEntry>;
 

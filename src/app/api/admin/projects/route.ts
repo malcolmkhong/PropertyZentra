@@ -5,7 +5,7 @@ import { requireAdminFresh } from "@/lib/auth/server/session";
 
 import { errorMessage } from "@/lib/core/api-client";
 import { readPagination } from "@/lib/core/pagination";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 import { PROJECT_INCLUDE, createProject } from "@/lib/services/projects";
 
 /** GET /api/admin/projects?q=&status=&type=&page=&pageSize= */

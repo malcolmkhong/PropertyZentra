@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * The red banner on every admin page while the AI assistant is down (an open AI incident, GET
- * /api/admin/ai-incident): what is wrong, since when, how many users it hit, and where to look —
- * the logs and the AI provider settings. Read on load, every minute and when the window regains
- * focus; it disappears once the next AI reply succeeds (the server closes the incident).
+ * The red banner on every admin page while the AI assistant is down (an open AI incident) or the
+ * central status report has failing/misconfigured components (GET /api/admin/ai-incident): what is
+ * wrong, since when, how many users it hit, and where to look. Read on load, every minute and on
+ * window focus; an incident disappears once the next AI reply succeeds.
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { formatDateTime, timeAgo } from "@/lib/core/format";
 
 export type AiIncidentCause = "provider_down" | "out_of_credit" | "key_rejected" | "rate_limited" | "budget_reached" | "not_set_up";
 export type AiIncident = { id: string; cause: AiIncidentCause; startedAt: string; affectedUsers: number; lastError?: string };
+export type SystemProblem = { id: string; area: string; label: string; status: "failing" | "misconfigured"; message: string; link: string };
 
 const POLL_MS = 60_000;
 
@@ -46,14 +47,35 @@ export function AiIncidentBannerView({ incident }: { incident: AiIncident }) {
   );
 }
 
+function SystemProblemsBanner({ problems }: { problems: SystemProblem[] }) {
+  return (
+    <div role="alert" className="border-b border-destructive/40 bg-destructive/95 px-4 py-2.5 text-sm text-white">
+      <p className="font-semibold">System needs attention ({problems.length})</p>
+      <ul className="mt-1 flex flex-col gap-1 text-xs text-white/95">
+        {problems.map((problem) => (
+          <li key={problem.id}>
+            <Link href={problem.link} className="font-medium underline underline-offset-2">{problem.area} · {problem.label}</Link>
+            {" — "}{problem.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function AiIncidentBanner() {
   const [incident, setIncident] = useState<AiIncident | null>(null);
+  const [problems, setProblems] = useState<SystemProblem[]>([]);
   useEffect(() => {
     let isCurrent = true;
     const load = () =>
       fetch("/api/admin/ai-incident", { cache: "no-store" })
         .then((response) => (response.ok ? response.json() : null))
-        .then((data) => { if (isCurrent && data && typeof data === "object") setIncident("incident" in data ? (data.incident as AiIncident | null | undefined) ?? null : null); })
+        .then((data) => {
+          if (!isCurrent || !data || typeof data !== "object") return;
+          setIncident("incident" in data ? (data.incident as AiIncident | null | undefined) ?? null : null);
+          setProblems(Array.isArray((data as { problems?: unknown }).problems) ? (data as { problems: SystemProblem[] }).problems : []);
+        })
         .catch(() => {});
     void load();
     const timer = setInterval(load, POLL_MS);
@@ -64,5 +86,6 @@ export function AiIncidentBanner() {
       window.removeEventListener("focus", load);
     };
   }, []);
-  return incident ? <AiIncidentBannerView incident={incident} /> : null;
+  if (incident) return <AiIncidentBannerView incident={incident} />;
+  return problems.length > 0 ? <SystemProblemsBanner problems={problems} /> : null;
 }

@@ -18,7 +18,9 @@ import { AI_CHAT_LEAD_SOURCE, LEAD_SOURCES, LEAD_STATUSES, LEAD_STATUS_WORDS } f
 export { AI_CHAT_LEAD_SOURCE, LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STATUSES, LEAD_STATUS_LABELS, LEAD_STATUS_WORDS, leadSourceLabel, leadStatusLabel } from "./lead-status";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class LeadError extends ServiceError {}
+export class LeadError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:enquiries" }); }
+}
 
 /** Who writes — recorded in the audit row ("ai_chat" when the AI assistant acted). */
 export type LeadActor = { id: string; email: string; role: "AGENT" | "ADMIN"; via?: "ai_chat" };

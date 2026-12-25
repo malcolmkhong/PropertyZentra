@@ -4,6 +4,7 @@
  * [POS]: admin model API boundary; GET/PATCH read and control canonical catalog rows used by runtime, assistants and pricing
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { auditLog } from "@/lib/core/audit";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       const refresh = await refreshAiModels(body.providerId.trim(), { id: user.id, name: user.name });
       return NextResponse.json({ ok: true, ...refresh });
     } catch (e) {
-      if (e instanceof ModelRefreshError) return NextResponse.json({ error: e.message, kind: e.kind }, { status: e.status });
+      if (e instanceof ModelRefreshError) { const refused = serviceErrorBody(e); if (refused) return NextResponse.json({ ...refused.body, kind: e.kind }, { status: refused.status }); }
       return NextResponse.json({ error: e instanceof Error ? e.message : "Model fetch failed" }, { status: 400 });
     }
   }

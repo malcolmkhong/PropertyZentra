@@ -4,7 +4,7 @@ import { requireAdminFresh } from "@/lib/auth/server/session";
 import { API_SCOPE_CATALOG } from "@/lib/api/registry";
 import { getDisabledResources } from "@/lib/api/resource-state";
 import { createApiKey } from "@/lib/services/api-keys";
-import { serviceErrorBody } from "@/lib/services/service-utils";
+import { serviceErrorBody } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 

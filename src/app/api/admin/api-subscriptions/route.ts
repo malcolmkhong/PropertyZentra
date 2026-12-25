@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { ApiSubscriptionError, changeApiSubscription } from "@/lib/services/api-subscriptions";
@@ -23,7 +24,8 @@ export async function POST(req: NextRequest) {
     const { subscription } = await changeApiSubscription(body, { id: admin.id, email: admin.email, name: admin.name });
     return NextResponse.json({ subscription });
   } catch (err) {
-    if (err instanceof ApiSubscriptionError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/admin/api-subscriptions failed:", err);
     return NextResponse.json({ error: "Failed to update subscription." }, { status: 500 });
   }

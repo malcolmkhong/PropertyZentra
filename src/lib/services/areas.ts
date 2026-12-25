@@ -18,7 +18,9 @@ import { ServiceError } from "./service-utils";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
 
 /** A refused write; message is safe to show, status is the HTTP status the routes answer with. */
-export class AreaError extends ServiceError {}
+export class AreaError extends ServiceError {
+  constructor(message: string, status = 400) { super(message, status, { component: "domain:listings" }); }
+}
 
 export type AreaActor = { id?: string; name: string; via?: "ai_chat" };
 

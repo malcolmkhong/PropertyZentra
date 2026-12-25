@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireVerifiedAgent } from "@/lib/auth/server/session";
@@ -39,7 +40,8 @@ export async function POST(req: NextRequest) {
     const lead = await createLead(user.id, body, { id: user.id, email: user.email, role: "AGENT" });
     return NextResponse.json({ lead }, { status: 201 });
   } catch (err) {
-    if (err instanceof LeadError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("POST /api/agent/leads failed:", err);
     return NextResponse.json({ error: "Failed to create the lead." }, { status: 500 });
   }

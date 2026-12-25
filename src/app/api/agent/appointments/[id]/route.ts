@@ -1,3 +1,4 @@
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { requireVerifiedAgent } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
@@ -65,7 +66,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     }
     return NextResponse.json({ ok: true, status: result.status });
   } catch (err) {
-    if (err instanceof AppointmentError) return NextResponse.json({ error: err.message }, { status: err.status });
+    const refused = serviceErrorBody(err);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PATCH /api/agent/appointments/[id] failed:", err);
     return NextResponse.json({ error: "Failed to update the viewing request." }, { status: 500 });
   }

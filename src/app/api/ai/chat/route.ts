@@ -10,6 +10,7 @@ import type { ChatTurnEvent } from "@/lib/ai/chat-engine";
 import { GENERIC_FAILURE, completeChatTurn, prepareChatTurn, type ChatTurnRequest, type PreparedTurn } from "@/lib/ai/chat-turn";
 import { consolidateChatTurnMemory } from "@/lib/ai/chat-memory-context";
 import { ensureChatSummary } from "@/features/chat-summary";
+import { recordComponentStatus } from "@/lib/core/validation";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -55,27 +56,29 @@ function hasPostTurnWork(turn: PreparedTurn): boolean {
   return turn.memoryPostTurn || turn.summaryPostTurn;
 }
 
-/** Memory consolidation and rolling summary refresh run after the response; failures stay contained. */
+/** Memory consolidation and rolling summary refresh run after the response; failures stay contained and visible in status. */
+async function runPostTurnTask(id: string, label: string, task: () => Promise<unknown>): Promise<void> {
+  try {
+    await task();
+    await recordComponentStatus({ id, area: "Background", label, stage: "background", status: "ok", message: "Last post-turn task completed." });
+  } catch (e) {
+    console.error(label, e);
+    await recordComponentStatus({ id, area: "Background", label, stage: "background", status: "failing", message: e instanceof Error ? e.message.slice(0, 300) : "Post-turn task failed." });
+  }
+}
+
 async function runPostTurnTasks(turn: PreparedTurn, assistantMessageId: string): Promise<void> {
   if (turn.memoryPostTurn) {
-    try {
-      await consolidateChatTurnMemory({
-        assistant: turn.key,
-        account: turn.account,
-        sessionId: turn.input.sessionId,
-        userMessageId: turn.userMessageId,
-        assistantMessageId,
-      });
-    } catch (e) {
-      console.error("chat memory consolidation", e);
-    }
+    await runPostTurnTask("background:chat_memory", "Chat memory consolidation", () => consolidateChatTurnMemory({
+      assistant: turn.key,
+      account: turn.account,
+      sessionId: turn.input.sessionId,
+      userMessageId: turn.userMessageId,
+      assistantMessageId,
+    }));
   }
   if (turn.summaryPostTurn) {
-    try {
-      await ensureChatSummary(turn.input.sessionId, { allowProvider: true, automatic: true });
-    } catch (e) {
-      console.error("chat summary refresh", e);
-    }
+    await runPostTurnTask("background:chat_summary", "Chat summary refresh", () => ensureChatSummary(turn.input.sessionId, { allowProvider: true, automatic: true }));
   }
 }
 

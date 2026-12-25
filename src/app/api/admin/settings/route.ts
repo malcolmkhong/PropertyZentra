@@ -1,8 +1,15 @@
+/**
+ * [INPUT]: depends on admin session, settings service (saveSettings), blocked settings keys and central serviceErrorBody
+ * [OUTPUT]: GET/PUT /api/admin/settings with redacted values and central validation error body
+ * [POS]: admin settings HTTP boundary; validation and blocking live in settings-validation.ts and services/settings.ts
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+import { serviceErrorBody } from "@/lib/core/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireAdminFresh } from "@/lib/auth/server/session";
 import { BLOCKED_SETTING_KEYS, redactSettingValue as redactValue } from "@/lib/settings/settings-validation";
-import { SettingsError, saveSettings } from "@/lib/services/settings";
+import { saveSettings } from "@/lib/services/settings";
 
 
 export const dynamic = "force-dynamic";
@@ -53,7 +60,8 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json({ ok: true, items });
   } catch (e) {
-    if (e instanceof SettingsError) return NextResponse.json({ error: e.message }, { status: 400 });
+    const refused = serviceErrorBody(e);
+    if (refused) return NextResponse.json(refused.body, { status: refused.status });
     console.error("PUT /api/admin/settings", e);
     return NextResponse.json({ error: "Failed to save settings" }, { status: 500 });
   }
