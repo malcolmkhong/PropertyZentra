@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on agent navigation config, portal sidebar, notifications, sign-out helper and the ph-no-capture replay block class
- * [OUTPUT]: exports AgentShell, the agent portal frame excluded from session replay
+ * [OUTPUT]: exports AgentShell, the agent portal frame excluded from session replay, with an AI Memory account link
  * [POS]: agent route-group presentation; layouts enforce approved-agent access before rendering it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -16,7 +16,7 @@ import { NotificationsBell } from "@/components/shared/notifications-bell";
 import { cn } from "@/lib/core/utils";
 import { PortalNav, PortalSidebar, activePortalLabel, type PortalNavSection } from "@/components/shared/portal-sidebar";
 import { PORTAL_CONTENT_MIN_HEIGHT, PORTAL_FRAME_ATTR, PORTAL_SIDEBAR_PLACEMENT } from "@/components/shared/portal-frame";
-import { LayoutDashboard, Building2, Inbox, CalendarClock, UserCog, UsersRound, BarChart3, ExternalLink, Menu, LogOut, Coins, Shield, Settings2, BookOpen, BriefcaseBusiness, BookMarked, Search } from "lucide-react";
+import { LayoutDashboard, Building2, Inbox, CalendarClock, UserCog, UsersRound, BarChart3, ExternalLink, Menu, LogOut, Coins, Shield, Settings2, BookOpen, BriefcaseBusiness, BookMarked, Search, Brain } from "lucide-react";
 
 type AgentShellUser = {
   name: string;
@@ -71,6 +71,7 @@ function agentSections(badges: Badges): PortalNavSection[] {
       title: "Account",
       links: [
         { label: "Agent Profile", href: "/agent/profile", icon: UserCog },
+        { label: "AI Memory", href: "/agent/memory", icon: Brain },
         { label: "My tier", href: "/agent/tier", icon: Coins },
         { label: "Help & support", href: "/agent/help", icon: Shield },
         { label: "Settings", href: "/agent/settings", icon: Settings2 },

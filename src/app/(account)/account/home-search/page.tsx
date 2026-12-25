@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/core/db";
 import { getSessionUser } from "@/lib/auth/server/session";
 import { PageHeader } from "@/components/layout/page-header";
-import { HomeSearchMemoryForm } from "./_components/home-search-memory-form";
+import { HomeSearchMemoryForm } from "@/components/memory/home-search-memory-form";
 
 export const metadata: Metadata = { title: "AI Memory" };
 

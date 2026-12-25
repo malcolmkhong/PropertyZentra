@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on active-user guard, AI_MEMORY consent and recordMemoryFeedback service from @/features/memory
+ * [INPUT]: depends on active-user guard, AI_MEMORY consent, resolveMemoryCaller and recordMemoryFeedback from @/features/memory
  * [OUTPUT]: POST /api/account/memory/feedback — record relevant, not_relevant or correction feedback for one caller-owned fact
  * [POS]: write boundary for memory source feedback; audit metadata stores ids and verdict only
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { hasActiveConsent } from "@/features/consent";
-import { recordMemoryFeedback, type MemoryFeedbackVerdict } from "@/features/memory";
+import { recordMemoryFeedback, resolveMemoryCaller, type MemoryFeedbackVerdict } from "@/features/memory";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "AI memory is switched off. Turn on AI memory in Account → AI & data consent first.", code: "AI_MEMORY_CONSENT_REQUIRED" }, { status: 403 });
   }
   try {
-    const result = await recordMemoryFeedback({ caller: user, memoryId, verdict });
+    const result = await recordMemoryFeedback({ caller: await resolveMemoryCaller(user), memoryId, verdict });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true, verdict });
   } catch {

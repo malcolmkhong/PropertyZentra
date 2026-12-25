@@ -15,7 +15,7 @@ import userEvent from "@testing-library/user-event";
 const WAIT = { timeout: 20_000, interval: 250 };
 import { db } from "@/lib/core/db";
 import { installAppFetch, restoreAppFetch, connectLocalApp, type LocalApp } from "../../support/app-client";
-import { HomeSearchMemoryForm } from "@/app/(account)/account/home-search/_components/home-search-memory-form";
+import { HomeSearchMemoryForm } from "@/components/memory/home-search-memory-form";
 import { ConsentManager } from "@/app/(account)/account/consent/_components/consent-manager";
 
 let server: LocalApp;

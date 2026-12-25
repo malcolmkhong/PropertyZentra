@@ -204,8 +204,9 @@ prices show "Free for agents (exempt in Credits & payments)" for an assistant wh
   stored attachments are fenced again by `chat-history.ts`. Memory writes require active `AI_MEMORY` consent and
   strict screening through `/api/account/memory` or the reason-gated admin edit path (stored as `admin_explicit`);
   chat memory reads also require consent and facts enter the prompt only as a fenced `memory` data block.
-  `chat-memory-context.ts` resolves agent chats to private plus same-agency scopes, while member/admin chats stay
-  private; memory is selected by query-aware layered retrieval (core/direct relevance, token-budgeted).
+  `chat-memory-context.ts` resolves agent chats to private plus membership-resolved agency scopes when sharing is
+  enabled, while member/admin chats stay private; agency writes require explicit permission, enter as proposals and
+  write `AgencyMemoryAudit` rows. Memory is selected by query-aware layered retrieval (core/direct relevance, token-budgeted).
   `chat-summary` replays the rolling digest as a fenced `history` data block; `POST /api/ai/chat` refreshes it and
   schedules consolidation after the response with `after()`. Retrieval bumps `lastUsedAt`/`useCount` without moving
   `updatedAt` and writes audit metadata with ids, layers and scores only. Account memory Sources shows used facts

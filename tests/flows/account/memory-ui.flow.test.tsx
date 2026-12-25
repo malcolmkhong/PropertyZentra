@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on local Next server, real Better Auth agent/member users, real consent/memory rows, rendered HomeSearchMemoryForm and ChatScroll memory chip/notice
- * [OUTPUT]: proves role-scoped memory tabs and agency warning, generic agency fact creation, reply chip owned-fact resolution with removed rows and gold shimmer, and session-scoped activity notice API
+ * [OUTPUT]: proves role-scoped memory tabs, agency proposal confirmation with audit rows, agent/agency chat badges, reply chip owned-fact resolution with removed rows and gold shimmer, and session-scoped activity notice API
  * [POS]: real user-flow test for memory update UI and activity boundaries
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -12,8 +12,9 @@ import { db } from "@/lib/core/db";
 import type { ChatMessage } from "@/components/chat/chat-types";
 import { ChatScroll } from "@/components/chat/chat-scroll";
 import { DockProvider } from "@/components/chat/dock-context";
+import { MemoryChip } from "@/components/chat/memory-chip";
 import { withMemoryNotice } from "@/components/chat/memory-notice";
-import { HomeSearchMemoryForm } from "@/app/(account)/account/home-search/_components/home-search-memory-form";
+import { HomeSearchMemoryForm } from "@/components/memory/home-search-memory-form";
 import { dockContextStub } from "../../genui/fixtures/render-context";
 import { connectLocalApp, installAppFetch, restoreAppFetch, signInWithPassword, signUpWithPassword, type LocalApp } from "../../support/app-client";
 
@@ -26,6 +27,7 @@ const MEMBER_EMAIL = `memory-ui-member-${STAMP}@gmail.com`;
 
 let server: LocalApp;
 let agentId = "";
+let agencyId = "";
 let agentCookie = "";
 let memberId = "";
 let memberCookie = "";
@@ -41,6 +43,14 @@ beforeAll(async () => {
   const agent = await signUpWithPassword({ origin: server.origin, name: "Memory UI Agent", email: AGENT_EMAIL, password: PASSWORD });
   agentId = agent.userId;
   await db.user.update({ where: { id: agentId }, data: { role: "AGENT", agentStatus: "APPROVED", status: "ACTIVE", agency: AGENCY } });
+  const agency = await db.agency.upsert({
+    where: { name: AGENCY },
+    create: { name: AGENCY, memorySharingEnabled: true },
+    update: { memorySharingEnabled: true },
+    select: { id: true },
+  });
+  agencyId = agency.id;
+  await db.agencyMembership.create({ data: { agencyId: agency.id, userId: agentId, role: "MEMBER", canShareMemory: true } });
   agentCookie = await signInWithPassword(AGENT_EMAIL, PASSWORD);
   await setMemoryConsent(agentId, true);
 
@@ -66,21 +76,23 @@ afterAll(async () => {
     await db.account.deleteMany({ where: { userId } }).catch(() => undefined);
     await db.user.deleteMany({ where: { id: userId } }).catch(() => undefined);
   }
-  await db.aiMemoryEvent.deleteMany({ where: { scopeId: AGENCY } }).catch(() => undefined);
-  await db.aiMemory.deleteMany({ where: { scopeId: AGENCY } }).catch(() => undefined);
+  await db.aiMemoryEvent.deleteMany({ where: { scopeId: agencyId } }).catch(() => undefined);
+  await db.aiMemory.deleteMany({ where: { scopeId: agencyId } }).catch(() => undefined);
+  await db.agencyMemoryAudit.deleteMany({ where: { agencyId } }).catch(() => undefined);
+  await db.agency.deleteMany({ where: { name: AGENCY } }).catch(() => undefined);
   await db.$disconnect();
 });
 
-function scrollMessages(messages: ChatMessage[]) {
+function scrollMessages(messages: ChatMessage[], role: "USER" | "AGENT" = "USER") {
   return (
-    <DockProvider value={dockContextStub("en", "USER")}>
+    <DockProvider value={dockContextStub("en", role)}>
       <ChatScroll messages={messages} liveTurn={null} waitingForReply={false} stopping={false} newestId={null} outcomes={new Map()} greeting="Looking for a home?" starters={[]} onSuggestion={() => {}} />
     </DockProvider>
   );
 }
 
 describe("memory UI transparency flows", () => {
-  test("agent memory screen shows role-scoped tabs, agency warning and saves a generic agency fact", async () => {
+  test("agent memory screen shows role-scoped tabs, agency proposal flow, audit rows and agency-shared indicator", async () => {
     installAppFetch({ origin: server.origin, cookie: agentCookie });
     const view = render(<HomeSearchMemoryForm />);
     await waitFor(() => expect(view.getByRole("tab", { name: "Home search" })).toBeTruthy(), WAIT);
@@ -90,21 +102,53 @@ describe("memory UI transparency flows", () => {
 
     await userEvent.click(view.getByRole("tab", { name: "Agency shared" }));
     await waitFor(() => expect(view.getByText("Visible to agents in your agency. Changes affect teammates.")).toBeTruthy(), WAIT);
-    expect(view.getByText("Add memory · Agency shared")).toBeTruthy();
+    expect(view.getByText("Propose agency memory · Agency shared")).toBeTruthy();
+    expect(view.getByText("Proposals wait for confirmation before teammates or assistants can use them.")).toBeTruthy();
     await userEvent.type(view.getByPlaceholderText("e.g. preferred_area"), "agency.office_hours");
     await userEvent.type(view.getByPlaceholderText("What should the assistant remember?"), "Mon-Fri 9am-6pm");
-    const save = view.getAllByText("Save").map((element) => element.closest("button")).find((button): button is HTMLButtonElement => button !== null && !button.disabled);
-    expect(save).toBeTruthy();
-    await userEvent.click(save!);
+    const propose = view.getByText("Propose").closest("button");
+    expect(propose).toBeTruthy();
+    await userEvent.click(propose!);
 
     await waitFor(async () => {
-      const row = await db.aiMemory.findFirst({ where: { scopeType: "AGENCY", scopeId: AGENCY, namespace: "AGENCY_WORK", key: "agency.office_hours" } });
-      expect(row?.status).toBe("active");
+      const row = await db.aiMemory.findFirst({ where: { scopeType: "AGENCY", scopeId: agencyId, namespace: "AGENCY_WORK", key: "agency.office_hours" } });
+      expect(row?.status).toBe("draft");
       expect(JSON.parse(row?.value ?? '""')).toBe("Mon-Fri 9am-6pm");
+      const audit = await db.agencyMemoryAudit.findFirst({ where: { agencyId, userId: agentId, action: "proposed", key: "agency.office_hours" } });
+      expect(audit).toBeTruthy();
     }, WAIT);
-    await waitFor(() => expect(view.getByText("Mon-Fri 9am-6pm")).toBeTruthy(), WAIT);
+    await waitFor(() => expect(view.getByText("Agency proposal")).toBeTruthy(), WAIT);
+    expect(view.getByText("Mon-Fri 9am-6pm")).toBeTruthy();
+
+    const confirm = view.getByText("Confirm & share").closest("button");
+    expect(confirm).toBeTruthy();
+    await userEvent.click(confirm!);
+    await waitFor(async () => {
+      const row = await db.aiMemory.findFirst({ where: { scopeType: "AGENCY", scopeId: agencyId, namespace: "AGENCY_WORK", key: "agency.office_hours" } });
+      expect(row?.status).toBe("active");
+      const audit = await db.agencyMemoryAudit.findFirst({ where: { agencyId, userId: agentId, action: "confirmed", key: "agency.office_hours" } });
+      expect(audit).toBeTruthy();
+    }, WAIT);
+    await waitFor(() => expect(view.getAllByText("Agency shared").length).toBeGreaterThan(0), WAIT);
     cleanup();
   }, 60_000);
+
+  test("agent reply chip shows agent-memory and agency-shared badges", async () => {
+    const agentView = render(
+      <DockProvider value={dockContextStub("en", "AGENT")}>
+        <MemoryChip memory={{ used: [{ id: "private-id", layer: "relevant", source: "private" }] }} actorRole="AGENT" />
+      </DockProvider>,
+    );
+    expect(agentView.getByText("Agent memory · 1")).toBeTruthy();
+    cleanup();
+    const agencyView = render(
+      <DockProvider value={dockContextStub("en", "AGENT")}>
+        <MemoryChip memory={{ used: [{ id: "agency-id", layer: "relevant", source: "agency" }] }} actorRole="AGENT" />
+      </DockProvider>,
+    );
+    expect(agencyView.getByText("Agency shared · 1")).toBeTruthy();
+    cleanup();
+  }, 30_000);
 
   test("reply memory chip shows owned fact details, removed facts and champagne-gold shimmer", async () => {
     installAppFetch({ origin: server.origin, cookie: memberCookie });

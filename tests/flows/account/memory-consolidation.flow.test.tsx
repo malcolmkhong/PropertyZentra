@@ -10,7 +10,7 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { db } from "@/lib/core/db";
 import { anonymousFetch, installAppFetch, restoreAppFetch, connectLocalApp, signInWithPassword, signUpWithPassword, type LocalApp } from "../../support/app-client";
-import { HomeSearchMemoryForm } from "@/app/(account)/account/home-search/_components/home-search-memory-form";
+import { HomeSearchMemoryForm } from "@/components/memory/home-search-memory-form";
 
 const PASSWORD = "workflow-admin-pass-2026";
 const STAMP = Date.now();

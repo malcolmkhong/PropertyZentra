@@ -33,7 +33,7 @@ When a task is completed here:
 | Phase 2 — Knowledge base and citations | partial | KB search tool, role filter, source-list block and fail-soft exist; no FTS5, no seed doc imports, admin archive/rollback/stale review missing, citation date and KB-unavailable/context-tab UI missing. |
 | Phase 3 — Chat summaries and context controls | partial | Summary storage/API/panel exist; M3 replays rolling summaries into chat as fenced history data and supports optional provider-neutral compaction; no admin summary audit page, no context usage tab/token split/context metadata in reply meta. |
 | Phase 4 — Full admin data governance | done (2026-12-21) | Deletion fulfilment queue/purge/anonymisation, memory tombstone relearning block, `AI_PROCESSING_INTERNAL`/`MODEL_TRAINING` consent gates, admin search/pagination/CSV exports, cost metrics, and owner-approved daily `DATA_GOVERNANCE_RETENTION` cleanup are implemented and verified. |
-| Phase 5 — Agent and agency memory | partial | R8 core scope isolation passes; M3 wires agency-shared memory into agent chat read scope; org resolver is still free-text agency match, admin sharing rules and agent/agency UI indicators missing. R6 cron rollout/monitoring pending. |
+| Phase 5 — Agent and agency memory | done (R8 2026-12-25) | R8 closes membership-based agency resolution, explicit sharing permission and audit, agent proposal UI, admin sharing rules UI, agent/agency badges and member+agent non-merge tests. R6 production cron rollout/monitoring remains separate. |
 | Phase 6 — Owner intelligence and evaluation | partial | Dataset governance passes basic flow but export has no audit trail/exported basis; `AnalyticsFact` has no aggregation job, anonymization service/daily batch missing, owner dashboard cohorts are not suppressed. |
 | Phase 7 — R2 archive and restore workstream | partial | Archive, restore, retention and R2 media tests pass; policy/config gaps remain: MEMBER chats are archived to R2 despite plan §3.3 saying local delete only, tenant is user id not agency, single global key, hardcoded 90-day cutoff, no media delete/orphan cleanup. Legal retention wording remains under R10. |
 
@@ -42,7 +42,7 @@ When a task is completed here:
 1. Verify production Gateway calls (R1); finish remaining model catalogue runtime wiring and dashboard usage metrics (R2).
 2. Complete chat memory, KB and summary controls required by Phases 1–3; the closed-loop AI memory upgrade is tracked separately in `docs/AI-MEMORY-UPGRADE.md`.
 3. Phase 4 admin governance is closed, including the owner-approved `DATA_GOVERNANCE_RETENTION` job; deploy the updated cron Worker schedule when shipping.
-4. Finish agent/agency memory sharing and UI indicators (R8).
+4. R8 agent/agency memory sharing and UI indicators are complete locally (2026-12-25); next is production migration/deploy verification and R6 cron rollout/monitoring.
 5. Verify production cron tick after next production rollout; add alerting (R6).
 6. Complete legal and policy final checks; confirm retention periods (R10).
 7. Keep the old plan as reference only (R11).
@@ -55,7 +55,7 @@ When a task is completed here:
 - **Phase 2:** KB tables, `knowledge_search` (`KB1`, not plan `K1`), role filter, source-list block and fail-soft exist. Gaps: no FTS5 (in-memory scoring), no BUSINESS-PLAN/AI_AGENTS/help imports, admin archive/rollback/stale review missing, citation date missing, no knowledge unavailable/context-tab UI.
 - **Phase 3:** summary storage/API/panel exist; M3 adds fenced rolling-summary replay into chat and optional provider-neutral compaction (default local deterministic). Gaps: admin summary inspection/audit missing; no context usage tab/token split/retrieval failure state; no context metadata in reply meta.
 - **Phase 4:** done 2026-12-21: deletion fulfilment queue purges member data and anonymises shared records; forgotten memory keys block automatic relearning; `AI_PROCESSING_INTERNAL` gates chat and admin memory detail, `MODEL_TRAINING` gates dataset cohort export; admin memory/consent/access-audit have search/pagination/server CSV; cost page shows messages, cached tokens, RM estimate, model split and trends; `DATA_GOVERNANCE_RETENTION` runs daily at 03:30 Malaysia with settings-driven cutoffs and bounded audited batches.
-- **Phase 5:** scope isolation flow 2/2 on 2026-12-16; M3 wires same-agency shared memory into agent chat reads with isolation coverage; gaps remain in org resolver (free-text agency), admin sharing rules/UI, agent memory UI indicators, and member+agent non-merge UI coverage. See R8.
+- **Phase 5:** R8 done locally 2026-12-25: `Agency` / `AgencyMembership` / `AgencyMemoryAudit` schema plus legacy scope-id backfill, membership resolver replacing free-text agency matching, admin-enabled sharing plus per-agent permission with audited proposals/writes, shared agent proposal UI, admin sharing-rules UI, agent/agency reply and row badges, and member+agent non-merge coverage. See R8 verification.
 - **Phase 6:** dataset governance flow 3/3 on 2026-12-16 (approval required, aggregate export, cohort suppression below 20; test does not assert a small cohort was actually suppressed). Gaps: `AnalyticsFact` has no reader/writer/aggregation job; `src/features/owner-analytics/aggregate.ts` live-queries tables and returns unsuppressed cohorts; no anonymization service or 7-day analytics copy cleanup; dataset export lacks audit trail, omits basis/approver/expiry, recomputes live data, same admin can create+approve, expiry optional/no default 30-day cleanup.
 - **Phase 7:** archive/retention/media tests pass on 2026-12-16. Policy/config gaps: plan §3.3 says MEMBER chats are local 90-day deletion with no cloud backup, but `archiveRoleForAssistant` archives MEMBER/INVESTOR to R2; tenant is user id not agency; one global encryption key; no gzip; 90-day cutoff hardcoded not in `Setting`; admin-only restore; no archive expiry/account-deletion cleanup; media has no delete/orphan cleanup and Preview bucket separation is doc-only. `test:integration` includes the retention and media integration tests.
 - **R10 legal:** all 8 `docs/legal/*` files still carry `Draft — final check by the company lawyer.` and drafting notes; legal pages are not published in app. Account consent labels now use shared readable titles/descriptions, but the policy still needs lawyer review and must match operational retention. Privacy policy updated 2026-12-25 for consent-gated PostHog (30-day analytics/replay, 7-day AI content diagnostics), but no code job enforces the 7-day analysis-copy claim, R2 archive retention is documented separately, and PostHog retention is an external project setting that must be verified after deployment. `MODEL_TRAINING` allows provider training while v1 plan says no training. Consent history/expiry claims also incomplete.
@@ -308,19 +308,19 @@ Priority: high
 
 ## R8 — Agent and agency memory
 
-Status: partial  
-Verification: `tests/flows/agent/memory-isolation.flow.test.ts` passed 2/2 on 2026-12-16. Same-agency agents share `AGENCY_WORK`, private `AGENT_WORK` stays private, other agencies are denied at the account API level. M3 added agent chat read scopes (private plus same-agency) and integration isolation coverage for cross-agency and member-assistant non-merge on 2026-12-22. Remaining audit gaps: org scope is a free-text `User.agency` match (no membership/org resolver), no explicit agency-sharing permission/audit model, no admin sharing rules UI, and no agent memory badge or agency-shared indicator.  
+Status: done locally (2026-12-25)  
+Verification: local migrations `20261225000000_agency_memory_membership` and `20261225000010_agency_memory_scope_id_backfill` applied; `bunx tsc --noEmit` pass; `bun run lint` pass; `bun run build` pass; `tests/flows/agent/memory-isolation.flow.test.ts` 4 pass (permission denial, audited proposal/confirm, same-agency sharing, free-text mismatch denial, member+agent non-merge); `tests/flows/account/memory-ui.flow.test.tsx` 4 pass (proposal UI, audit rows, badges); `tests/flows/admin/memory-sharing-rules.flow.test.tsx` 3 pass (admin API/UI toggles, grant, assign, audit); `tests/integration/ai/memory-retrieval.integration.test.ts` 6 pass; account memory flows `home-search-memory` 6 pass, `memory-consolidation` 2 pass, `memory-sources` 2 pass; remaining memory integrations `memory-lifecycle` 4, `memory-consolidation` 9, `memory-evals` 2 pass; `tests/flows/agent/license-verification.flow.test.ts` 6 pass; `tests/phase0/foundation.test.ts` 24 pass. Production migration/deploy verification is post-deploy and not run locally.  
 Priority: medium-high  
 Reference: old plan Phase 5
 
-### Remaining
+### Implemented
 
-- replace free-text agency matching with an org/agency membership resolver;
-- add explicit agency-sharing permission and audit model for writes;
-- add agent memory proposal flow UI and tests;
-- add admin sharing rules UI;
-- add agent memory badge and agency-shared indicator;
-- test same human with member + agent roles never merge.
+- `Agency`, `AgencyMembership` and `AgencyMemoryAudit` schema with legacy agency/membership backfill and old agency scope-id remapping; `User.agency` is display-only.
+- `src/features/memory/permissions.ts` + `agency.ts` resolve agency scope only from membership plus admin-enabled agency sharing; free-text agency matching removed.
+- Explicit `canShareMemory` permission; agency writes require permission, always enter as proposals, and audit propose/confirm/edit/undo/delete.
+- Shared account/agent memory UI with `Propose`, `Confirm & share`, read-only states, agent-memory badge and agency-shared indicators; `/agent/memory` page and navigation link.
+- Admin sharing-rules API and UI for agency sharing switch, per-agent permission, approved-agent assignment and audit reasons.
+- Isolation tests prove cross-agency denial, permission/audit enforcement, and member+agent non-merge.
 
 ### Acceptance
 

@@ -10,8 +10,8 @@
  *   SUSPENDED → reinstate → APPROVED (listings stay INACTIVE)
  */
 /**
- * [INPUT]: depends on Prisma User/Property, auditLog, notifyUser, and isLicenseVerificationActive
- * [OUTPUT]: exports agent lifecycle decisions, applyAsAgent, setUserRole, and lifecycle error types
+ * [INPUT]: depends on Prisma User/Property, auditLog, notifyUser, isLicenseVerificationActive and agency membership sync/detach helpers
+ * [OUTPUT]: exports agent lifecycle decisions, applyAsAgent, setUserRole, and lifecycle error types; approval/reinstatement syncs agency membership and suspension/role removal detaches it
  * [POS]: agent lifecycle and application boundary shared by admin routes, account AI tools, and verification gate
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -21,6 +21,7 @@ import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { notifyUser } from "@/lib/notifications/notify";
 import { auditLog } from "@/lib/core/audit";
 import { invalidatePublicCache, PUBLIC_CACHE_TAGS } from "@/lib/core/public-cache";
+import { detachAgencyMembership, syncAgencyMembershipForApprovedAgent } from "@/features/memory/agency";
 
 export type AgentAction = "approve" | "reject" | "suspend" | "reinstate";
 export type AgentRole = "USER" | "AGENT" | "ADMIN";
@@ -79,10 +80,13 @@ export async function decideAgent(
   let listingsDeactivated = 0;
   if (action === "approve" || action === "reinstate") {
     await db.user.update({ where: { id: userId }, data: { ...reviewed, role: "AGENT" } });
+    await syncAgencyMembershipForApprovedAgent(userId);
   } else if (action === "reject") {
     await db.user.update({ where: { id: userId }, data: { ...reviewed, role: "USER" } });
+    await detachAgencyMembership(userId);
   } else {
     await db.user.update({ where: { id: userId }, data: reviewed });
+    await detachAgencyMembership(userId);
     ({ count: listingsDeactivated } = await db.property.updateMany({ where: { agentId: userId, status: { in: ["ACTIVE", "PENDING"] } }, data: { status: "INACTIVE" } }));
   }
 
@@ -184,6 +188,8 @@ export async function setUserRole(userId: string, role: AgentRole, actor: Lifecy
     where: { id: userId },
     data: { role, agentStatus, ...(agentStatus !== target.agentStatus && agentStatus === "APPROVED" ? { agentReviewedAt: new Date() } : {}) },
   });
+  if (role === "AGENT") await syncAgencyMembershipForApprovedAgent(userId);
+  else if (target.role === "AGENT") await detachAgencyMembership(userId);
   if (listingsDeactivated > 0) invalidatePublicCache(PUBLIC_CACHE_TAGS.properties, PUBLIC_CACHE_TAGS.areas);
   await notifyUser(userId, "Your account role changed", `An administrator set your account role to ${role}.`, undefined, "ACCOUNT");
   await auditLog({

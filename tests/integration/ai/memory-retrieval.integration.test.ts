@@ -162,7 +162,7 @@ describe("memory retrieval, context and feedback M3", () => {
     await commitMemory({ scope: agentB, key: "agent.private_b", value: "private note from agent B", category: "fact", confidence: 0.9, actorId: AGENT_B });
     await commitMemory({ scope: agencyB, key: "agency.other", value: "Other agency secret", category: "fact", confidence: 0.9, actorId: AGENT_B });
 
-    const aScopes = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_A, role: "AGENT", agency: AGENCY_A }, sessionId: "s1" })!;
+    const aScopes = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_A, role: "AGENT", agencyId: AGENCY_A, agencySharingEnabled: true }, sessionId: "s1" })!;
     expect(aScopes.read.map((item) => item.namespace)).toEqual([AGENT_WORK, AGENCY_WORK]);
     const aResult = await retrieveMemory({ scopes: aScopes.read, query: "agency templates private note" });
     expect(aResult.lines.join("\n")).toContain("agency.policy");
@@ -170,16 +170,16 @@ describe("memory retrieval, context and feedback M3", () => {
     expect(aResult.lines.join("\n")).not.toContain("agent.private_b");
     expect(aResult.lines.join("\n")).not.toContain("Other agency secret");
 
-    const bSame = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_B, role: "AGENT", agency: AGENCY_A }, sessionId: "s2" })!;
+    const bSame = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_B, role: "AGENT", agencyId: AGENCY_A, agencySharingEnabled: true }, sessionId: "s2" })!;
     const bSameResult = await retrieveMemory({ scopes: bSame.read, query: "agency templates private note" });
     expect(bSameResult.lines.join("\n")).toContain("agency.policy");
     expect(bSameResult.lines.join("\n")).not.toContain("agent.private:");
 
-    const bOther = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_B, role: "AGENT", agency: AGENCY_B }, sessionId: "s3" })!;
+    const bOther = resolveChatMemoryScopes({ assistant: "AGENT", account: { id: AGENT_B, role: "AGENT", agencyId: AGENCY_B, agencySharingEnabled: true }, sessionId: "s3" })!;
     const bOtherResult = await retrieveMemory({ scopes: bOther.read, query: "agency templates" });
     expect(bOtherResult.lines.join("\n")).not.toContain("agency.policy");
 
-    const memberScopes = resolveChatMemoryScopes({ assistant: "MEMBER", account: { id: AGENT_A, role: "AGENT", agency: AGENCY_A }, sessionId: "s4" })!;
+    const memberScopes = resolveChatMemoryScopes({ assistant: "MEMBER", account: { id: AGENT_A, role: "AGENT", agencyId: AGENCY_A, agencySharingEnabled: true }, sessionId: "s4" })!;
     expect(memberScopes.read.map((item) => item.namespace)).toEqual(["MEMBER_HOME_SEARCH"]);
     const memberResult = await retrieveMemory({ scopes: memberScopes.read, query: "agency templates" });
     expect(memberResult.items).toEqual([]);
@@ -282,7 +282,7 @@ describe("memory retrieval, context and feedback M3", () => {
   });
 
   test("agent chat scope resolver keeps member assistant private and preserves legacy single-scope reads", () => {
-    expect(resolveChatMemoryScope({ assistant: "AGENT", account: { id: AGENT_A, role: "AGENT", agency: AGENCY_A }, sessionId: "s" })).toMatchObject({ scopeType: "AGENT", namespace: AGENT_WORK });
+    expect(resolveChatMemoryScope({ assistant: "AGENT", account: { id: AGENT_A, role: "AGENT", agencyId: AGENCY_A, agencySharingEnabled: true }, sessionId: "s" })).toMatchObject({ scopeType: "AGENT", namespace: AGENT_WORK });
     expect(resolveChatMemoryScope({ assistant: "MEMBER", account: { id: MARK, role: "USER" }, sessionId: "s" })).toMatchObject({ scopeType: "MEMBER" });
   });
 });

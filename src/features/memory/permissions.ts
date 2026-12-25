@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on memory types from ./types; reads no runtime services
- * [OUTPUT]: exports namespace constants, normalizeScope(), canAccessScope(), and member scope resolution
- * [POS]: permission boundary for src/features/memory; every read/write resolves scope here. Agency scope comes from the server user's agency or agencyId only, never from the browser.
+ * [OUTPUT]: exports namespace constants, normalizeScope(), canAccessScope(), activeAgencyId(), canWriteAgencyMemory(), agencyContextFromCaller() and member scope resolution
+ * [POS]: permission boundary for src/features/memory; every read/write resolves scope here. Agency scope comes only from a resolved AgencyMembership, never from free-text User.agency or the browser.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { MemoryAccessLevel, MemoryScope, NormalizedMemoryScope } from "./types";
@@ -30,9 +30,39 @@ export const MEMBER_MANAGED_NAMESPACES = [MEMBER_HOME_SEARCH, INVESTOR_PORTFOLIO
 export type MemberMemoryCaller = {
   id: string;
   role: "USER" | "AGENT" | "ADMIN" | "INVESTOR";
-  agency?: string | null;
   agencyId?: string | null;
+  agencyName?: string | null;
+  agencySharingEnabled?: boolean;
+  canShareAgencyMemory?: boolean;
 };
+
+export type AgencyContext = {
+  agencyId: string;
+  agencyName: string;
+  sharingEnabled: boolean;
+  canShareMemory: boolean;
+};
+
+/** The agency scope is usable only by an AGENT with a resolved membership and admin-enabled sharing. */
+export function activeAgencyId(caller: { role: string; agencyId?: string | null; agencySharingEnabled?: boolean }): string {
+  if (caller.role !== "AGENT") return "";
+  if (!caller.agencyId || caller.agencySharingEnabled !== true) return "";
+  return caller.agencyId;
+}
+
+export function canWriteAgencyMemory(caller: MemberMemoryCaller): boolean {
+  return Boolean(activeAgencyId(caller) && caller.canShareAgencyMemory === true);
+}
+
+export function agencyContextFromCaller(caller: MemberMemoryCaller): AgencyContext | null {
+  if (!caller.agencyId) return null;
+  return {
+    agencyId: caller.agencyId,
+    agencyName: caller.agencyName ?? caller.agencyId,
+    sharingEnabled: caller.role === "AGENT" && caller.agencySharingEnabled === true,
+    canShareMemory: caller.role === "AGENT" && caller.canShareAgencyMemory === true,
+  };
+}
 
 /** Resolve a member scope from server-side account data. Client never chooses scope or owner. */
 export function memberMemoryScopes(caller: MemberMemoryCaller): MemoryScope[] {
@@ -45,7 +75,7 @@ export function memberMemoryScopes(caller: MemberMemoryCaller): MemoryScope[] {
   if (caller.role === "AGENT" || caller.role === "ADMIN") {
     scopes.push({ scopeType: "AGENT", scopeId: caller.id, assistant: "AGENT", namespace: AGENT_WORK, accessLevel: "private" });
   }
-  const agency = (caller.agencyId ?? caller.agency ?? "").trim();
+  const agency = activeAgencyId(caller);
   if (agency) {
     scopes.push({ scopeType: "AGENCY", scopeId: agency, assistant: "AGENT", namespace: AGENCY_WORK, accessLevel: "agency" });
   }
@@ -76,8 +106,8 @@ export function normalizeScope(scope: MemoryScope): NormalizedMemoryScope {
 }
 
 /** Deny-by-default check: caller must match the resolved scope before any lookup. */
-export function canAccessScope(caller: { id: string; role: string; agency?: string | null; agencyId?: string | null }, scope: NormalizedMemoryScope): boolean {
-  const agency = (caller.agencyId ?? caller.agency ?? "").trim();
+export function canAccessScope(caller: { id: string; role: string; agencyId?: string | null; agencySharingEnabled?: boolean }, scope: NormalizedMemoryScope): boolean {
+  const agency = activeAgencyId(caller);
   if (scope.accessLevel === "platform") return caller.role === "ADMIN";
   if (scope.scopeType === "VISITOR") return false;
   if (scope.scopeType === "ADMIN_PERSONAL") return caller.role === "ADMIN" && caller.id === scope.scopeId;

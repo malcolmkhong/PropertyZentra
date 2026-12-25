@@ -81,6 +81,7 @@ model User {
   creditTransactions  CreditTransaction[]
   paymentOrders       PaymentOrder[]
   chatSessions        ChatSession[]
+  agencyMembership    AgencyMembership?
 
   @@index([role])
   @@index([agentStatus])
@@ -1219,6 +1220,49 @@ model AiMemoryEvent {
 
   @@index([scopeType, scopeId, createdAt])
   @@index([action, createdAt])
+}
+
+// Authoritative agency tenancy for agent memory. User.agency stays display-only.
+model Agency {
+  id                   String              @id @default(cuid())
+  name                 String              @unique
+  memorySharingEnabled Boolean             @default(false)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  memberships          AgencyMembership[]
+  memoryAudits         AgencyMemoryAudit[]
+}
+
+model AgencyMembership {
+  id              String   @id @default(cuid())
+  agencyId        String
+  agency          Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            String   @default("MEMBER") // OWNER | MEMBER
+  canShareMemory  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([agencyId])
+}
+
+// Immutable audit for every agency-shared memory write or proposal.
+model AgencyMemoryAudit {
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  userId    String
+  action    String // proposed | confirmed | edited | undone | forgotten
+  namespace String
+  key       String
+  memoryId  String?
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([agencyId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model AiModelCatalogue {

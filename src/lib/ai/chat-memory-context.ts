@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on scope types, retrieval and consolidation services from @/features/memory
  * [OUTPUT]: exports resolveChatMemoryScope(), resolveChatMemoryScopes(), factsToPromptLines(), loadChatMemoryForPrompt(), chatReplyMemoryMeta() and consolidateChatTurnMemory()
- * [POS]: bridge between chat preparation/post-turn and src/features/memory; agent chats read private plus same-agency scopes, facts become fenced data, reply chip metadata carries ids/layer/source only, and extraction runs after the response
+ * [POS]: bridge between chat preparation/post-turn and src/features/memory; agent chats read private plus membership-resolved agency scopes, facts become fenced data, reply chip metadata carries ids/layer/source only, and extraction runs after the response
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { AssistantKey } from "@/lib/ai/assistants/types";
@@ -13,6 +13,7 @@ import {
   INVESTOR_PORTFOLIO,
   MEMBER_HOME_SEARCH,
   VISITOR_CHAT,
+  activeAgencyId,
   consolidateChatTurn,
   retrieveMemory,
 } from "@/features/memory";
@@ -21,7 +22,7 @@ export type ChatMemoryCaller = {
   id: string;
   role: string;
   agencyId?: string | null;
-  agency?: string | null;
+  agencySharingEnabled?: boolean;
 };
 
 export type ChatMemoryScopes = {
@@ -31,11 +32,7 @@ export type ChatMemoryScopes = {
   read: MemoryScope[];
 };
 
-function callerAgency(account: ChatMemoryCaller): string {
-  return (account.agencyId ?? account.agency ?? "").trim();
-}
-
-/** Resolve the assistant's write scope and ordered read scopes from server-side account data only. */
+/** Resolve the assistant's write scope and ordered read scopes from server-side membership data only. */
 export function resolveChatMemoryScopes(input: {
   assistant: AssistantKey;
   account: ChatMemoryCaller;
@@ -44,7 +41,7 @@ export function resolveChatMemoryScopes(input: {
   const { assistant, account, sessionId } = input;
   if (assistant === "AGENT") {
     const write: MemoryScope = { scopeType: "AGENT", scopeId: account.id, assistant: "AGENT", namespace: AGENT_WORK, accessLevel: "private" };
-    const agency = callerAgency(account);
+    const agency = activeAgencyId(account);
     const read: MemoryScope[] = [write];
     if (agency) read.push({ scopeType: "AGENCY", scopeId: agency, assistant: "AGENT", namespace: AGENCY_WORK, accessLevel: "agency" });
     return { write, read };

@@ -2,12 +2,12 @@
 
 /**
  * [INPUT]: uses apiJson from @/lib/core/api-client against /api/account/memory, /sources, /feedback and /[id] routes
- * [OUTPUT]: renders the account AI memory screen: scope tabs, preference/generic fact forms, drafts, confirm/undo/delete actions, recent memory sources and feedback
- * [POS]: client island of app/(account)/account/home-search; every write targets a server-returned scope, all rows come from AiMemory and AiMemoryEvent
+ * [OUTPUT]: renders the shared member/agent AI memory screen: scope tabs, preference/generic fact forms, agency proposal flow, confirm/undo/delete actions, badges, recent memory sources and feedback
+ * [POS]: shared client island for account/home-search and agent/memory; every write targets a server-returned scope, agent agency writes enter as audited proposals
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Pencil, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Trash2, Undo2 } from "lucide-react";
+import { Building2, CheckCircle2, Loader2, Pencil, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,8 @@ import { apiJson, errorMessage } from "@/lib/core/api-client";
 import { formatDate } from "@/lib/core/format";
 import { displayValue, MemoryScopeTabs, scopeLabel, type Memory, type MemoryScopeOption } from "./memory-scope";
 
-type Response = { memories: Memory[]; scopes?: MemoryScopeOption[]; error?: string };
+type AgencyContext = { agencyId: string; agencyName: string; sharingEnabled: boolean; canShareMemory: boolean };
+type Response = { memories: Memory[]; scopes?: MemoryScopeOption[]; agency?: AgencyContext | null; error?: string };
 
 type SourceItem = {
   id: string;
@@ -47,6 +48,7 @@ const CATEGORIES = ["preference", "fact", "habit", "style", "temporary"] as cons
 export function HomeSearchMemoryForm() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [scopes, setScopes] = useState<MemoryScopeOption[]>([]);
+  const [agency, setAgency] = useState<AgencyContext | null>(null);
   const [activeNamespace, setActiveNamespace] = useState("MEMBER_HOME_SEARCH");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,6 +72,7 @@ export function HomeSearchMemoryForm() {
       const nextScopes = data.scopes?.length ? data.scopes : [{ namespace: "MEMBER_HOME_SEARCH", scopeType: "MEMBER" }];
       setMemories(data.memories ?? []);
       setScopes(nextScopes);
+      setAgency(data.agency ?? null);
       setActiveNamespace((current) => (nextScopes.some((scope) => scope.namespace === current) ? current : nextScopes[0].namespace));
       setSourceEvents(sourceData.events ?? []);
       setError(null);
@@ -88,6 +91,9 @@ export function HomeSearchMemoryForm() {
   const stale = scopedMemories.filter((memory) => memory.status === "expired");
   const activeLabel = scopeLabel(activeNamespace);
   const isHomeScope = activeNamespace === "MEMBER_HOME_SEARCH";
+  const isAgencyScope = activeNamespace === "AGENCY_WORK";
+  const canWriteAgency = Boolean(agency?.sharingEnabled && agency?.canShareMemory);
+  const canProposeAgency = !isAgencyScope || canWriteAgency;
 
   function fieldValue(key: string): string {
     const row = active.find((memory) => memory.key === key);
@@ -128,10 +134,11 @@ export function HomeSearchMemoryForm() {
     void run("new-memory", async () => {
       await apiJson("/api/account/memory", {
         method: "POST",
-        body: JSON.stringify({ namespace: activeNamespace, key, value, category: newCategory }),
+        body: JSON.stringify({ namespace: activeNamespace, key, value, category: newCategory, ...(isAgencyScope ? { draft: true } : {}) }),
       });
       setNewKey("");
       setNewValue("");
+      if (isAgencyScope) setNotice("Agency proposal saved. Confirm it to share with the agency.");
     });
   }
 
@@ -226,10 +233,26 @@ export function HomeSearchMemoryForm() {
               setNewValue("");
             }}
           />
-          {activeNamespace === "AGENCY_WORK" && (
-            <p className="rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              Visible to agents in your agency. Changes affect teammates.
+          {agency && !agency.sharingEnabled && (
+            <p className="rounded-md border border-muted-foreground/30 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+              Agency memory sharing is switched off by an admin for {agency.agencyName}.
             </p>
+          )}
+          {activeNamespace === "AGENCY_WORK" && (
+            <div className="space-y-2">
+              <p className="rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                Visible to agents in your agency. Changes affect teammates.
+              </p>
+              {canWriteAgency ? (
+                <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+                  Proposals wait for confirmation before teammates or assistants can use them.
+                </p>
+              ) : (
+                <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+                  Read-only: ask an admin for agency sharing permission to propose changes.
+                </p>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>
@@ -263,11 +286,15 @@ export function HomeSearchMemoryForm() {
             })}
           </CardContent>
         </Card>
-      ) : (
+      ) : canProposeAgency ? (
         <Card>
           <CardHeader>
-            <CardTitle>Add memory · {activeLabel}</CardTitle>
-            <CardDescription>Save one confirmed fact to this scope. Pending suggestions still wait for your confirm.</CardDescription>
+            <CardTitle>{isAgencyScope ? "Propose agency memory" : "Add memory"} · {activeLabel}</CardTitle>
+            <CardDescription>
+              {isAgencyScope
+                ? "Agency proposals are audited and wait for confirmation before teammates or assistants can use them."
+                : "Save one confirmed fact to this scope. Pending suggestions still wait for your confirm."}
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <label className="block">
@@ -299,11 +326,18 @@ export function HomeSearchMemoryForm() {
                   className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm"
                 />
                 <Button size="sm" disabled={busy === "new-memory" || !newKey.trim() || !newValue.trim()} onClick={() => saveGeneric()}>
-                  {busy === "new-memory" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                  {busy === "new-memory" ? <Loader2 className="h-4 w-4 animate-spin" /> : isAgencyScope ? "Propose" : "Save"}
                 </Button>
               </div>
             </label>
           </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Propose agency memory · {activeLabel}</CardTitle>
+            <CardDescription>Read-only: ask an admin for agency sharing permission to propose changes.</CardDescription>
+          </CardHeader>
         </Card>
       )}
 
@@ -311,7 +345,11 @@ export function HomeSearchMemoryForm() {
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle>Pending suggestions</CardTitle>
-            <CardDescription>Facts picked up from chat. Nothing here reaches an assistant until you confirm.</CardDescription>
+            <CardDescription>
+              {isAgencyScope
+                ? "Agency proposals from permitted agents. Nothing here reaches teammates or assistants until confirmed."
+                : "Facts picked up from chat. Nothing here reaches an assistant until you confirm."}
+            </CardDescription>
           </div>
           <div className="flex items-center gap-1">
             <Button size="xs" variant="outline" disabled={busy === "consolidate"} onClick={() => void consolidate()}>
@@ -328,10 +366,17 @@ export function HomeSearchMemoryForm() {
               <p className="break-words text-sm font-medium">{displayValue(memory.value)}</p>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <span>{memory.key} · confidence {Math.round(memory.confidence * 100)}%</span>
-                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{scopeLabel(memory.namespace)}</Badge>
+                <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                  {memory.namespace === "AGENCY_WORK" ? <><Building2 className="mr-1 h-2.5 w-2.5" /> Agency shared</> : scopeLabel(memory.namespace)}
+                </Badge>
+                {memory.namespace === "AGENCY_WORK" && (
+                  <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">Agency proposal</Badge>
+                )}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="xs" disabled={busy === memory.id} onClick={() => mutate(memory.id, { confirm: true })}><CheckCircle2 className="h-3 w-3" /> Confirm</Button>
+                <Button size="xs" disabled={busy === memory.id} onClick={() => mutate(memory.id, { confirm: true })}>
+                  <CheckCircle2 className="h-3 w-3" /> {memory.namespace === "AGENCY_WORK" ? "Confirm & share" : "Confirm"}
+                </Button>
                 <Button size="xs" variant="outline" disabled={busy === memory.id} onClick={() => mutate(memory.id, {}, "DELETE")}><Trash2 className="h-3 w-3" /> Discard</Button>
               </div>
             </div>
@@ -352,7 +397,13 @@ export function HomeSearchMemoryForm() {
                 <p className="break-words text-sm font-medium">{displayValue(memory.value)}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>{memory.key}</span>
-                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{scopeLabel(memory.namespace)}</Badge>
+                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                    {memory.namespace === "AGENCY_WORK"
+                      ? <><Building2 className="mr-1 h-2.5 w-2.5" /> Agency shared</>
+                      : memory.namespace === "AGENT_WORK"
+                        ? "Agent memory"
+                        : scopeLabel(memory.namespace)}
+                  </Badge>
                   <span>updated {formatDate(memory.updatedAt)}{memory.expiresAt ? ` · expires ${formatDate(memory.expiresAt)}` : ""}</span>
                 </p>
               </div>
