@@ -432,6 +432,39 @@ Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVID
 
 ---
 
+## R13 — Vercel Fluid usage and scheduler boundary
+
+Status: paused by owner on 2026-12-25 — stay on Vercel Hobby Container, keep `SCHEDULER_TICK_ENABLED=false`; boundary code is ready for Pro or self-hosted later
+Completed: 2026-12-23 (local verification); ported to main-based branch 2026-12-25
+Verification: `tests/phase0/scheduler-contract.test.ts` (4 pass); `bunx tsc --noEmit` pass; lint pass; standalone build pass on 2026-12-25. Scheduler gate prevents Vercel, local dev and test instances from starting the in-process timer; `/api/jobs/tick?run=scheduler` runs one stateless tick and keeps workflows alive with `after()`; engine recovery uses a 60-minute stale threshold and a DB active-run check; Cloudflare Worker minute trigger is gated by `SCHEDULER_TICK_ENABLED=false`. Root-cause evidence: 1,488 burst scheduler instances Dec 15–22 ≈ 248 GB-hrs at 2 GB × 5 min, matching 275.7 GB-hrs reported.
+Priority: high
+Reference: `docs/CRON-JOB-DECISIONS.md`, `docs/VERCEL-STORAGE.md`
+
+### Completed
+
+- stopped in-process scheduler on every Vercel Container instance and local dev;
+- moved the tick to the protected Cloudflare Cron route `POST /api/jobs/tick?run=scheduler`;
+- made tick stateless (UTC heartbeat and hourly prune windows), added cross-instance workflow RUNNING check, stale-run age threshold and DB cancellation check;
+- added Worker `* * * * *` trigger gated by `SCHEDULER_TICK_ENABLED=false` to avoid an always-warm 2 GB Hobby Container (1,440 GB-hrs/month).
+
+### Owner decision
+
+- Stay on Vercel Hobby and pause the minute automation scheduler on 2026-12-25. Scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks do not run on Vercel until the hosting path changes. Daily retention jobs still run through the Worker's daily triggers.
+
+### Remaining
+
+- revisit hosting path when ready: Vercel Pro (set `SCHEDULER_TICK_ENABLED=true` and deploy the Worker) or move off Container Runtime (self-hosted in-process timer works without Worker);
+- reduce cold-start request fan-out source (Better Auth dashboard bursts, browser prefetch/parallel requests or bot traffic) before enabling high-frequency traffic on Hobby;
+- verify production tick and scheduler route with authenticated cron call after activation.
+
+### Acceptance
+
+- Vercel instances do not start timers or duplicate scheduler queries;
+- one authenticated cron tick runs due workflows, publishing, notifications, appointment lifecycle and recovery;
+- Worker minute trigger remains disabled on Hobby so provisioned memory does not exceed the allowance.
+
+---
+
 ## Update rule
 
 After any implementation related to this plan:

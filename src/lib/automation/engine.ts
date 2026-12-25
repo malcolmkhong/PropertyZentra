@@ -1,14 +1,21 @@
 /**
+ * [INPUT]: depends on Prisma db, core formatters/error helper, notifications, and automation copilots
+ * [OUTPUT]: exports workflow run lifecycle helpers: startWorkflowRun, runWorkflow, requestWorkflowCancel, hasActiveWorkflowRun, recoverInterruptedRuns, claimScheduledRun and isWorkflowRunning
+ * [POS]: workflow execution core under src/lib/automation; the scheduler and admin/AI routes call it, and it owns the RUNNING state and journal
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
+/**
  * Workflow engine — runs a workflow's steps (each step is one copilot, see
  * ./copilots) and journals the run in WorkflowRun.
  *
  * Reliability rules (the usual background-job pattern, built on our own tables):
  *  - Claim first: a scheduled run moves the workflow's nextRunAt forward before
  *    it starts, so the scheduler never picks the same occurrence twice.
- *  - One run at a time per workflow; a due occurrence that finds the previous
- *    run still going is skipped quietly.
- *  - Recovery: RUNNING rows left by a stopped server are closed as FAILED
- *    ("interrupted") when the scheduler starts.
+ *  - One run at a time per workflow across instances; the DB RUNNING row and
+ *    the process set both guard the check.
+ *  - Recovery: RUNNING rows older than the stale threshold are closed as FAILED
+ *    ("interrupted") so a multi-instance scheduler never touches a live run.
  *  - Each step has a time limit and is retried once after a short pause.
  *  - Cancel: requested between steps; the run ends CANCELLED.
  */
@@ -26,6 +33,8 @@ const STEP_TIMEOUT_MS = 10 * 60_000;
 const STEP_RETRY_DELAY_MS = 30_000;
 /** Failures that will not go away by trying again. */
 const NON_RETRYABLE = /paused|cost limit|not set up|not fully set up|Unknown agent|no executable implementation|licensed data agreement/i;
+/** RUNNING rows older than this cannot belong to a live step; safe for multi-instance recovery. */
+export const WORKFLOW_RUN_STALE_AFTER_MS = 60 * 60_000;
 
 export type WorkflowRunResult = { id: string; status: string; itemsCreated: number; summary: string; error?: string };
 
@@ -92,26 +101,48 @@ export async function requestWorkflowCancel(workflowIdOrRunId: string): Promise<
   return { state: "CLOSED_STALE", workflowId, runId: stale.id };
 }
 
+type StuckRun = { id: string; startedAt: Date; logs: string | null; workflowId: string };
+
+function isRunStale(startedAt: Date, now: Date): boolean {
+  return now.getTime() - startedAt.getTime() > WORKFLOW_RUN_STALE_AFTER_MS;
+}
+
+async function closeInterruptedRun(run: StuckRun, now: Date): Promise<void> {
+  const logs = parseList<RunLog>(run.logs);
+  logs.push({ ts: now.toISOString(), agentKey: "orchestrator", level: "ERROR", message: "Run interrupted — the server stopped before it finished" });
+  await db.workflowRun.update({
+    where: { id: run.id },
+    data: { status: "FAILED", finishedAt: now, durationMs: now.getTime() - run.startedAt.getTime(), summary: "Interrupted (server restarted)", error: "Interrupted — the server stopped before the run finished", logs: JSON.stringify(logs) },
+  });
+}
+
 /**
- * Close runs (and copilots) left RUNNING by a server that stopped mid-run.
- * Called once when the scheduler starts — nothing is executing in this process yet.
+ * Close stale RUNNING rows left by a stopped server, plus stale copilots.
+ * Runs from the scheduler tick, so it must never close a live run owned by
+ * another instance; age is the cross-process guard.
  */
-export async function recoverInterruptedRuns(): Promise<number> {
+export async function recoverInterruptedRuns(now = new Date()): Promise<number> {
   const stuck = await db.workflowRun.findMany({ where: { status: "RUNNING" }, select: { id: true, startedAt: true, logs: true, workflowId: true } });
-  for (const run of stuck) {
-    if (runningSet().has(run.workflowId)) continue;
-    const logs = parseList<RunLog>(run.logs);
-    logs.push({ ts: new Date().toISOString(), agentKey: "orchestrator", level: "ERROR", message: "Run interrupted — the server stopped before it finished" });
-    await db.workflowRun.update({
-      where: { id: run.id },
-      data: { status: "FAILED", finishedAt: new Date(), durationMs: Date.now() - run.startedAt.getTime(), summary: "Interrupted (server restarted)", error: "Interrupted — the server stopped before the run finished", logs: JSON.stringify(logs) },
-    });
+  const stale = stuck.filter((run) => !runningSet().has(run.workflowId) && isRunStale(run.startedAt, now));
+  for (const run of stale) {
+    await closeInterruptedRun(run, now);
   }
-  await db.aiAgent.updateMany({ where: { status: "RUNNING" }, data: { status: "IDLE" } });
-  if (stuck.length > 0) {
-    await db.systemLog.create({ data: { level: "WARN", source: "scheduler", action: "recover", message: `Closed ${stuck.length} workflow run(s) interrupted by a server restart` } }).catch(() => {});
+  const staleAgentBefore = new Date(now.getTime() - WORKFLOW_RUN_STALE_AFTER_MS);
+  await db.aiAgent.updateMany({ where: { status: "RUNNING", updatedAt: { lt: staleAgentBefore } }, data: { status: "IDLE" } });
+  if (stale.length > 0) {
+    await db.systemLog.create({ data: { level: "WARN", source: "scheduler", action: "recover", message: `Closed ${stale.length} stale workflow run(s)` } }).catch(() => {});
   }
-  return stuck.length;
+  return stale.length;
+}
+
+/**
+ * True when this workflow has a live RUNNING row in any process. Cron ticks
+ * run in fresh instances, so the DB is the cross-instance source of truth.
+ */
+export async function hasActiveWorkflowRun(workflowId: string, now = new Date()): Promise<boolean> {
+  if (runningSet().has(workflowId)) return true;
+  const active = await db.workflowRun.findFirst({ where: { workflowId, status: "RUNNING" }, orderBy: { startedAt: "desc" }, select: { startedAt: true } });
+  return Boolean(active && !isRunStale(active.startedAt, now));
 }
 
 /**
@@ -165,6 +196,16 @@ export async function startWorkflowRun(
 ): Promise<{ runId: string; workflowName: string; done: Promise<WorkflowRunResult> }> {
   const set = runningSet();
   if (set.has(workflowId)) throw new Error("This workflow is already running — wait for the current run to finish");
+  const now = new Date();
+  const active = await db.workflowRun.findFirst({
+    where: { workflowId, status: "RUNNING" },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, startedAt: true, logs: true, workflowId: true },
+  });
+  if (active) {
+    if (!isRunStale(active.startedAt, now)) throw new Error("This workflow is already running — wait for the current run to finish");
+    await closeInterruptedRun(active, now);
+  }
   const workflow = await db.workflow.findUnique({ where: { id: workflowId } });
   if (!workflow) throw new Error("Workflow not found");
   if (workflow.status !== "ACTIVE") throw new Error("Workflow is paused");
@@ -203,6 +244,10 @@ export async function startWorkflowRun(
       let cancelled = false;
 
       for (const [index, step] of steps.entries()) {
+        if (!cancels.has(workflowId)) {
+          const current = await db.workflowRun.findUnique({ where: { id: run.id }, select: { status: true } }).catch(() => null);
+          if (current?.status === "CANCELLED") cancels.add(workflowId);
+        }
         if (cancels.has(workflowId)) {
           cancelled = true;
           for (let i = index; i < steps.length; i++) states[i] = "skipped";

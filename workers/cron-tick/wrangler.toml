@@ -2,6 +2,12 @@ name = "propertyzentra-cron-tick"
 main = "index.ts"
 compatibility_date = "2026-12-15"
 
+# Every minute: automation scheduler tick, gated by SCHEDULER_TICK_ENABLED.
+# Enable only after leaving Vercel Container on Hobby; there one always-warm
+# 2 GB instance bills 1440 GB-hrs/month against a 360 GB-hr allowance.
 # Daily at 19:00 UTC = 03:00 Malaysia time (CHAT_ARCHIVE_RETENTION); 19:30 UTC = 03:30 (DATA_GOVERNANCE_RETENTION).
 [triggers]
-crons = ["0 19 * * *", "30 19 * * *"]
+crons = ["* * * * *", "0 19 * * *", "30 19 * * *"]
+
+[vars]
+SCHEDULER_TICK_ENABLED = "false"
