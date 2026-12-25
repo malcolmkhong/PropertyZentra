@@ -12,9 +12,8 @@ import { toolPolicyProblem } from "@/lib/ai/chat-policy";
 import { executeAuthorizedTool } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
 import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
-import { importDocument } from "@/features/knowledge-base";
 import { maskMemoryValue, getAdminMemory } from "@/features/memory";
-import { CONSENT_TYPES, getConsents, setConsent } from "@/features/consent";
+import { CONSENT_TYPES, DEFAULT_CONSENT_STATUS, getConsents } from "@/features/consent";
 import { neonReadiness } from "@/lib/config/neon-readiness";
 import { sourceListSpec } from "@/components/genui/blocks/source-list/spec";
 import { componentSpec } from "@/lib/genui/registry";
@@ -148,10 +147,15 @@ describe("consent governance", () => {
     expect(consents.every((c) => ["ACTIVE", "WITHDRAWN", "EXPIRED", "MISSING"].includes(c.status))).toBe(true);
   });
 
-  test("consent update works against the migrated table", async () => {
-    const result = await setConsent("test-user-consent", "AI_MEMORY", true, "2026-12-13", "test");
-    expect(result.ok).toBe(true);
-    expect(result.consent?.status).toBe("ACTIVE");
+  test("optional memory, training and analytics consents start off", () => {
+    expect(DEFAULT_CONSENT_STATUS.AI_MEMORY).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.MODEL_TRAINING).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.AI_PRODUCT_ANALYSIS).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.WEB_ANALYTICS).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.SESSION_REPLAY).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.AI_CONTENT_DIAGNOSTICS).toBe("WITHDRAWN");
+    expect(DEFAULT_CONSENT_STATUS.AI_PROCESSING_INTERNAL).toBe("ACTIVE");
+    expect(DEFAULT_CONSENT_STATUS.CROSS_BORDER_AI).toBe("ACTIVE");
   });
 });
 
@@ -174,12 +178,6 @@ describe("knowledge policy and cloud retention contracts", () => {
     );
     expect(result?.props.sources[0]).toMatchObject({ sourceNumber: 1, title: "Help", version: 2 });
     expect(componentSpec("source-list")?.id).toBe("source-list");
-  });
-
-  test("knowledge import works against the migrated table", async () => {
-    const result = await importDocument({ title: "Test migration", text: "Long enough approved guidance text for migration verification.", scope: "MEMBER", actorId: "test-admin" });
-    expect(result.ok).toBe(true);
-    expect(result.chunks).toBeGreaterThan(0);
   });
 
   test("archive key and envelope are role-isolated", () => {

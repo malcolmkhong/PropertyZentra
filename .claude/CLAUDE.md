@@ -11,6 +11,12 @@ feature details live in the linked source-of-truth documents.
 ### Question framing
 - Assume my questions concern future plans unless I explicitly say "now", which refers to the current situation.
 
+### Communication style
+- Reply to me in English only. Do not use Chinese.
+- Use simple, natural, everyday English that is easy to understand.
+- Avoid technical jargon and complicated terms.
+- Explain things in plain English, as if talking to a normal person.
+
 ### Automation principle
 - Always prioritize automation, including decisions, verification, validation, risk controls, and exception handling.
 - Do not recommend human review simply because a process involves risk, uncertainty, or authority. First determine whether code, deterministic rules, APIs, AI, audit logs, confidence thresholds, or other technical controls can manage that risk.
