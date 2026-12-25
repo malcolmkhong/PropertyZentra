@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services, chat-summary replay, attachment validation, prompt screening and chat engine
+ * [INPUT]: depends on policy kernel, AI limits/consent, memory retrieval/feedback services plus resolveMemoryCaller, chat-summary replay, attachment validation, prompt screening and chat engine
  * [OUTPUT]: exports prepareChatTurn(), completeChatTurn(), ChatTurnRequest, PreparedTurn and TurnOutcome
  * [POS]: request-to-prepared-turn boundary for POST /api/ai/chat; validates structured attachments, resolves fresh policy, enforces consent, loads query-aware memory and rolling summary, stores screened user messages, and stores safe reply memory ids/layer/source metadata (never values) for the dock chip
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -31,7 +31,7 @@ import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat/chat-i18n";
 import { parseObj } from "@/lib/core/format";
 import { chatReplyMemoryMeta, loadChatMemoryForPrompt, resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 import { parseAttachments } from "@/lib/ai/chat-attachments";
-import { recordMemoryRetrieval, recordMemoryUsage, type RetrievedMemory } from "@/features/memory";
+import { recordMemoryRetrieval, recordMemoryUsage, resolveMemoryCaller, type RetrievedMemory } from "@/features/memory";
 import { loadChatSummaryForPrompt } from "@/features/chat-summary";
 import { hasActiveConsent } from "@/features/consent";
 import { completeTurnReservation, releaseTurnReservation, reserveTurn, resolveLimits, type AssistantKeyForLimits } from "@/features/ai-limits";
@@ -224,7 +224,8 @@ export async function prepareChatTurn(account: ChatAccount, request: ChatTurnReq
   });
   await db.chatSession.update({ where: { id: sessionId }, data: { lastMessageAt: new Date(), messageCount: { increment: 1 }, language, model: selection.requested } });
 
-  const memoryScopes = resolveChatMemoryScopes({ assistant: key, account, sessionId });
+  const memoryCaller = await resolveMemoryCaller(account);
+  const memoryScopes = resolveChatMemoryScopes({ assistant: key, account: memoryCaller, sessionId });
   const hasMemoryConsent = await hasActiveConsent(account.id, "AI_MEMORY");
 
   const modelLabel = profile.models.find((model) => model.ref === selection.model)?.label ?? selection.model;

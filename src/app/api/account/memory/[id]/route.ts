@@ -1,13 +1,13 @@
 /**
- * [INPUT]: requireActiveUser guard, AI_MEMORY consent, server-derived member scopes, prompt screening, and update/undo/forget services
- * [OUTPUT]: PATCH /api/account/memory/[id] — edit/confirm/undo; DELETE — tombstone one fact
+ * [INPUT]: requireActiveUser guard, AI_MEMORY consent, membership-resolved member scopes, prompt screening, update/undo/forget and agency audit services
+ * [OUTPUT]: PATCH /api/account/memory/[id] edits/confirms/undoes; DELETE tombstones one fact; agency-scope mutations require explicit sharing permission and write AgencyMemoryAudit rows
  * [POS]: mutation boundary of the account memory UI; id alone resolves a caller-owned scope; edits and confirmations require consent and screened values
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth/server/session";
 import { db } from "@/lib/core/db";
-import { forgetMemory, undoMemory, updateMemory } from "@/features/memory";
+import { canWriteAgencyMemory, forgetMemory, recordAgencyMemoryAudit, resolveMemoryCaller, undoMemory, updateMemory } from "@/features/memory";
 import { canAccessScope, memberMemoryScopes, normalizeScope, type MemberMemoryCaller } from "@/features/memory/permissions";
 import { hasActiveConsent } from "@/features/consent";
 import { inspectUntrustedInput } from "@/lib/ai/prompt-safety";
@@ -76,11 +76,29 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   try {
-    const owned = await ownedMemory(id, user);
+    const caller = await resolveMemoryCaller(user);
+    const owned = await ownedMemory(id, caller);
     if (!owned) return NextResponse.json({ error: "Memory record not found." }, { status: 404 });
+    if (owned.scope.scopeType === "AGENCY" && !canWriteAgencyMemory(caller)) {
+      return NextResponse.json(
+        { error: "Agency sharing permission is required to change agency memory.", code: "AGENCY_SHARING_PERMISSION_REQUIRED" },
+        { status: 403 },
+      );
+    }
     const reason = text(body.reason) || "Updated from account memory page";
     if (isUndo) {
       const memory = await undoMemory({ scope: owned.scope, id, actorId: user.id, reason });
+      if (owned.scope.scopeType === "AGENCY" && owned.scope.scopeId) {
+        await recordAgencyMemoryAudit({
+          agencyId: owned.scope.scopeId,
+          userId: user.id,
+          action: "undone",
+          namespace: owned.scope.namespace,
+          key: memory.key,
+          memoryId: memory.id,
+          reason,
+        });
+      }
       return NextResponse.json({ memory });
     }
     // Confirming an existing draft without a new value still screens the stored text before activation.
@@ -100,6 +118,17 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       actorId: user.id,
       reason,
     });
+    if (owned.scope.scopeType === "AGENCY" && owned.scope.scopeId) {
+      await recordAgencyMemoryAudit({
+        agencyId: owned.scope.scopeId,
+        userId: user.id,
+        action: body.confirm === true ? "confirmed" : "edited",
+        namespace: owned.scope.namespace,
+        key: memory.key,
+        memoryId: memory.id,
+        reason,
+      });
+    }
     return NextResponse.json({ memory });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not update memory." }, { status: 400 });
@@ -111,9 +140,28 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
   if (error) return error;
   const { id } = await ctx.params;
   try {
-    const owned = await ownedMemory(id, user);
+    const caller = await resolveMemoryCaller(user);
+    const owned = await ownedMemory(id, caller);
     if (!owned) return NextResponse.json({ error: "Memory record not found." }, { status: 404 });
-    await forgetMemory(owned.scope, owned.row.key, user.id, "Forgotten from account memory page");
+    if (owned.scope.scopeType === "AGENCY" && !canWriteAgencyMemory(caller)) {
+      return NextResponse.json(
+        { error: "Agency sharing permission is required to delete agency memory.", code: "AGENCY_SHARING_PERMISSION_REQUIRED" },
+        { status: 403 },
+      );
+    }
+    const reason = "Forgotten from account memory page";
+    await forgetMemory(owned.scope, owned.row.key, user.id, reason);
+    if (owned.scope.scopeType === "AGENCY" && owned.scope.scopeId) {
+      await recordAgencyMemoryAudit({
+        agencyId: owned.scope.scopeId,
+        userId: user.id,
+        action: "forgotten",
+        namespace: owned.scope.namespace,
+        key: owned.row.key,
+        memoryId: owned.row.id,
+        reason,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not delete memory." }, { status: 400 });

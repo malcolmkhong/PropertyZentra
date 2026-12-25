@@ -15,7 +15,7 @@ import { readAssistantProfile } from "@/lib/ai/assistants/store";
 import { parseAssistantKey, type ActorRole, type AssistantKey, type AssistantProfile, type AssistantUser } from "@/lib/ai/assistants/types";
 
 /** The signed-in account as the chat routes get it from requireActiveUser. */
-export type ChatAccount = { id: string; name: string; email: string; role: string; status?: string | null; agentStatus?: string | null; agency?: string | null; agencyId?: string | null };
+export type ChatAccount = { id: string; name: string; email: string; role: string; status?: string | null; agentStatus?: string | null; agency?: string | null; agencyId?: string | null; agencySharingEnabled?: boolean };
 
 export type ChatAssistantRequest = { assistant?: unknown; path?: unknown };
 

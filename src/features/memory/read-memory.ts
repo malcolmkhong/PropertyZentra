@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on Prisma `db` from @/lib/core/db, scope resolver from ./permissions, and revision writer from ./revisions
+ * [INPUT]: depends on Prisma `db` from @/lib/core/db, scope resolver from ./permissions, agency audit helper from ./agency, and revision writer from ./revisions
  * [OUTPUT]: exports active-scoped read plus member list/create/update/confirm/forget/proposal services, category TTL helpers, row mappers, memoryDisplayValue() and revision snapshots
  * [POS]: centralized server-only memory services; draft facts stay invisible to chat until confirmation
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -193,9 +193,8 @@ export async function readMemory(scope: MemoryScope, tokenCap = MEMORY_TOKEN_CAP
 }
 
 /** List every non-deleted fact in a caller-approved scope, including drafts and stale facts. */
-export async function listMemory(scope: MemoryScope, caller: { id: string; role: string; agencyId?: string | null; agency?: string | null }): Promise<MemoryServiceView[]> {
+export async function listMemory(scope: MemoryScope, caller: { id: string; role: string; agencyId?: string | null; agencySharingEnabled?: boolean }): Promise<MemoryServiceView[]> {
   const normalized = normalizeScope(scope);
-  const callerAgency = caller.agencyId ?? caller.agency ?? null;
   if (!canAccessScope(caller, normalized)) return [];
   if (!store().aiMemory) return [];
   const rows = await memoryStore().findMany({

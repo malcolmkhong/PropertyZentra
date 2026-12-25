@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on server-only memory services in this folder
- * [OUTPUT]: exports the public memory service API including retrieval, feedback, metrics, evals and audit helpers
+ * [OUTPUT]: exports the public memory service API including retrieval, feedback, metrics, evals, agency membership resolver, agency write audit and admin sharing-rule helpers
  * [POS]: single entry point for all src/features/memory consumers
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -19,3 +19,4 @@ export * from "./chat-consolidation";
 export * from "./metrics";
 export * from "./evals";
 export * from "./admin";
+export * from "./agency";

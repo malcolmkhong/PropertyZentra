@@ -42,7 +42,7 @@ Server and client AI subsystem: contracts, gateway routing, provider configurati
 - `chat-history.ts`: chat history handling.
 - `chat-language.ts`: language detection and labels.
 - `chat-live-reasoning.ts`: live reasoning stream wiring.
-- `chat-memory-context.ts`: memory scope, retrieval and prompt context.
+- `chat-memory-context.ts`: membership-resolved memory scope, retrieval and prompt context.
 - `chat-policy.ts`: chat tool policy checks.
 - `chat-posts.ts`: chat post formatting.
 - `chat-protocol.ts`: chat protocol types.

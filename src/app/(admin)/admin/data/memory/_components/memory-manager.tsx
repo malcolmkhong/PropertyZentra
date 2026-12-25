@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * [INPUT]: depends on /api/admin/data/memory list/detail/edit/delete/consolidate, metrics and revision contracts plus shared UI primitives
- * [OUTPUT]: exports MemoryManager with aggregate metrics, searchable masked list, CSV export and reason-gated detail with masked revision timeline
+ * [INPUT]: depends on /api/admin/data/memory list/detail/edit/delete/consolidate, metrics, sharing-rules and revision contracts plus shared UI primitives
+ * [OUTPUT]: exports MemoryManager with agency sharing rules, aggregate metrics, searchable masked list, CSV export and reason-gated detail with masked revision timeline
  * [POS]: client island of admin/data/memory; never shows fact values before a reason-gated detail read and renders revisions as masked snapshots
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiJson, errorMessage } from "@/lib/core/api-client";
 import { formatDate } from "@/lib/core/format";
+import { AgencySharingRules } from "./agency-sharing-rules";
 
 type MemoryRow = {
   id: string;
@@ -226,6 +227,8 @@ export function MemoryManager() {
           </Button>
         </div>
       </div>
+
+      <AgencySharingRules />
 
       {metrics && (
         <section className="rounded-lg border bg-muted/20 p-4" aria-label="Memory metrics">

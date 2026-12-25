@@ -3,7 +3,7 @@
 /**
  * [INPUT]: depends on cn utility; consumes account memory API records and server-returned scope namespaces
  * [OUTPUT]: exports Memory, MemoryScopeOption, displayValue(), scopeLabel() and MemoryScopeTabs
- * [POS]: shared scope labels and tab strip for the account memory screen; namespaces come from the API, never invented client-side
+ * [POS]: shared scope labels and tab strip for account and agent memory screens; namespaces come from the API, never invented client-side
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { cn } from "@/lib/core/utils";

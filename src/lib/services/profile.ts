@@ -4,13 +4,14 @@
  * ever acts on the signed-in user. Email, password and role are never changed here.
  */
 /**
- * [INPUT]: depends on Prisma User and ServiceError; reads current agency/license before profile updates
- * [OUTPUT]: exports updateAccountProfile, updateAgentProfile, notification flags, PROFILE_SELECT, and ProfileError
+ * [INPUT]: depends on Prisma User, ServiceError and agency membership detach helper; reads current agency/license before profile updates
+ * [OUTPUT]: exports updateAccountProfile, updateAgentProfile, notification flags, PROFILE_SELECT, and ProfileError; agency edits revoke the old agency membership
  * [POS]: own-profile update rules shared by API routes and account AI tools; resets LPEPH verification on agency/license change
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { ServiceError } from "./service-utils";
 import { db } from "@/lib/core/db";
+import { detachAgencyMembership } from "@/features/memory/agency";
 
 /** A refused update; message is safe to show (HTTP 400). */
 export class ProfileError extends ServiceError {}
@@ -69,7 +70,9 @@ export async function updateAccountProfile(userId: string, body: Body) {
     resetLicenseVerification(data, "Name changed; re-verify with LPEPH.");
   }
   if (Object.keys(data).length === 0) throw new ProfileError("Nothing to update.");
-  return db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+  const updated = await db.user.update({ where: { id: userId }, data, select: PROFILE_SELECT });
+  if (existing.role === "AGENT" && agencyChanged) await detachAgencyMembership(userId);
+  return updated;
 }
 
 function resetLicenseVerification(data: Record<string, unknown>, reason: string) {
@@ -133,7 +136,7 @@ export async function updateAgentProfile(userId: string, body: Body) {
     resetLicenseVerification(data, "Name changed; re-verify with LPEPH.");
   }
   if (Object.keys(data).length === 0) throw new ProfileError("Nothing to update.");
-  return db.user.update({
+  const updated = await db.user.update({
     where: { id: userId },
     data,
     select: {
@@ -143,4 +146,6 @@ export async function updateAgentProfile(userId: string, body: Body) {
       licenseVerifiedFirmNo: true, licenseVerifiedPhotoUrl: true, licenseVerificationReason: true,
     },
   });
+  if (nextAgency !== existing.agency) await detachAgencyMembership(userId);
+  return updated;
 }
