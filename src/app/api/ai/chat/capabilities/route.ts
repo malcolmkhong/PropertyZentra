@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on active-user session, chat assistant resolver, role-filtered assistant model options, billing/credits and tool catalog
- * [OUTPUT]: exports dynamic GET handler for /api/ai/chat/capabilities bootstrap payload
+ * [INPUT]: depends on active-user session, chat assistant resolver, role-filtered assistant model options, billing/credits, tool catalog, AI_MEMORY consent and memory scope count
+ * [OUTPUT]: exports dynamic GET handler for /api/ai/chat/capabilities bootstrap payload including memory status and active fact count
  * [POS]: chat capabilities API boundary; filters assistant models by catalog assignedRoles for the signed-in user's role
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -14,6 +14,9 @@ import { chatBilling } from "@/lib/ai/assistants/billing";
 import { fallbackDefaultModel, isChoiceAllowed } from "@/lib/ai/assistants/profiles";
 import { ASSISTANT_ACTOR_ROLE, AUTO_MODEL, type CapabilitiesAssistant, type ModelChoice } from "@/lib/ai/assistants/types";
 import { db } from "@/lib/core/db";
+import { hasActiveConsent } from "@/features/consent";
+import { countActiveMemory, resolveMemoryCaller } from "@/features/memory";
+import { resolveChatMemoryScopes } from "@/lib/ai/chat-memory-context";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +34,7 @@ export async function GET(req: NextRequest) {
     const role = user.role as "ADMIN" | "AGENT" | "USER";
     const me = { id: user.id, name: user.name, email: user.email, role };
     if (!profile.enabled) {
-      return NextResponse.json({ user: me, assistant: { key, name: profile.name, greeting: "", starters: [], models: [], selectedModel: "", enabled: false }, tools: [], sessions: [] });
+      return NextResponse.json({ user: me, assistant: { key, name: profile.name, greeting: "", starters: [], models: [], selectedModel: "", enabled: false }, tools: [], sessions: [], memory: { enabled: false, activeCount: 0 } });
     }
 
     // the user's remembered choice (their latest chat on this assistant) while it is still allowed
@@ -60,11 +63,19 @@ export async function GET(req: NextRequest) {
       take: 30,
       select: { id: true, title: true, lastMessageAt: true, creditsSen: true, model: true },
     });
+    const memoryEnabled = await hasActiveConsent(user.id, "AI_MEMORY");
+    let memoryCount = 0;
+    if (memoryEnabled) {
+      const caller = key === "AGENT" ? await resolveMemoryCaller(user) : { id: user.id, role: user.role };
+      const scopes = resolveChatMemoryScopes({ assistant: key, account: caller, sessionId: "" });
+      if (scopes) memoryCount = await countActiveMemory(scopes.read).catch(() => 0);
+    }
 
     return NextResponse.json({
       user: me,
       assistant,
       tools,
+      memory: { enabled: memoryEnabled, activeCount: memoryCount },
       credits: {
         enabled: billing?.creditsEnabled ?? false,
         exempt: billing?.exempt ?? false,

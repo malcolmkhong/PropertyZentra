@@ -5,7 +5,7 @@
 - Server feature: `src/features/chat-summary/service.ts`. A deterministic rolling digest of the last 20 messages of one chat, plus the context the user spelled out ("remember that …", "my budget is …", "call me …"). No provider call and no new AI key: the digest is extracted from the messages already stored.
 - Storage: the existing `AiChatSummary` Prisma model. One row per message boundary (`@@unique([chatSessionId, toMessageId])`). Repeated POSTs reuse that row; older rows are pruned to the newest five. No schema change.
 - API: `GET /api/ai/chat/sessions/[id]/summary` reads the saved digest (never writes). `POST` to the same URL rebuilds it. Both require an active user and a session owned by that user (404 otherwise). A request that names an assistant (`?assistant=`) must also match the chat's assistant.
-- UI: `src/components/chat/context-panel.tsx`, mounted at the top of the existing `HistoryPanel` dropdown of the assistant dock. "Context & summary" opens a compact panel with the rolling digest and the key context the user gave. Refresh rebuilds the digest from the recent messages. With no open chat the entry stays disabled.
+- UI: `src/components/chat/context-panel.tsx`, mounted at the top of the existing `HistoryPanel` dropdown of the assistant dock. "Context & summary" opens a compact two-tab panel: Summary shows the rolling digest and the key context the user gave, with Refresh rebuilding from recent messages; Memory shows active facts visible to the open assistant with edit/forget and a chat-level forget action (`context-memory-tab.tsx`). The dock header memory badge opens this panel on the Memory tab. With no open chat the panel shows an open-chat hint instead of fetching.
 
 ## Design boundaries
 

@@ -2,8 +2,8 @@
 
 /**
  * [INPUT]: depends on apiJson client, assistant/GenUI contracts and /api/ai/chat plus /api/account/memory/activity routes
- * [OUTPUT]: exports assistantSlug(), fetchCapabilities(), fetchSession(), postBlockEvent(), clearSessions(), fetchActionStatuses(), decideAction(), decideActions(), stopTurn(), saveFeedback() and fetchMemoryActivity()
- * [POS]: typed client of the assistant chat API (DESIGN F6) used by the dock; scopes session calls by assistant and reads memory activity without fact values
+ * [OUTPUT]: exports assistantSlug(), fetchCapabilities(), fetchSession(), postBlockEvent(), clearSessions(), fetchActionStatuses(), decideAction(), decideActions(), stopTurn(), saveFeedback(), fetchMemoryActivity() and discardMemoryActivity()
+ * [POS]: typed client of the assistant chat API (DESIGN F6) used by the dock; scopes session calls by assistant and reads/dismisses memory activity without fact values
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
  * Typed client of the assistant chat API (DESIGN F6) used by the dock: capabilities, sessions,
@@ -100,4 +100,13 @@ export type MemoryActivity = { drafts: { id: string; key: string }[]; count: num
 export async function fetchMemoryActivity(sessionId: string): Promise<MemoryActivity> {
   const data = await apiJson<Partial<MemoryActivity>>(`/api/account/memory/activity?sessionId=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
   return { drafts: Array.isArray(data.drafts) ? data.drafts : [], count: typeof data.count === "number" ? data.count : 0 };
+}
+
+/** Dismiss pending memory suggestion drafts for one owned chat session (notice Undo). */
+export async function discardMemoryActivity(sessionId: string): Promise<{ discarded: number }> {
+  const data = await apiJson<{ discarded?: number }>("/api/account/memory/activity", {
+    method: "DELETE",
+    body: JSON.stringify({ sessionId }),
+  });
+  return { discarded: typeof data.discarded === "number" ? data.discarded : 0 };
 }

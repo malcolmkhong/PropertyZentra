@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * [INPUT]: depends on dock stores, chat session/turn hooks and chat UI parts
- * [OUTPUT]: AssistantDock with optional hidden launcher
- * [POS]: chat dock window; mounted lazily and preserves state while hidden after first open
+ * [INPUT]: depends on dock stores, chat session/turn hooks, chat UI parts, memory notice helper, activity discard client and capability memory status
+ * [OUTPUT]: AssistantDock with optional hidden launcher; owns header memory badge state, context panel tab state, memory notice undo callback and capability refresh
+ * [POS]: chat dock window; mounted lazily and preserves state while hidden after first open; wires session memory controls into HistoryPanel/ContextPanel
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 
@@ -35,13 +35,15 @@ import { DockComposer } from "./dock-composer";
 import { DockHeader } from "./dock-header";
 import { DockProvider, type DockContextValue } from "./dock-context";
 import { HistoryPanel } from "./history-panel";
+import type { ContextTab } from "./context-panel";
+import { withMemoryNotice } from "./memory-notice";
 import { modelChoiceLabel } from "./model-picker";
 import { useDockGeometry } from "./use-dock-geometry";
 import { useChatSession } from "./use-chat-session";
 import { useDockTurn } from "./use-dock-turn";
 import { useActionStatuses } from "./action-card/use-action-status";
 import { FOCUS_SCOPE } from "./dock-styles";
-import { clearSessions, fetchCapabilities } from "./assistant-api";
+import { clearSessions, discardMemoryActivity, fetchCapabilities } from "./assistant-api";
 
 const RESIZE_EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
 
@@ -63,6 +65,8 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
   const [input, setInput] = useState("");
   const [attachment, setAttachment] = useState<Attachment>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextTab, setContextTab] = useState<ContextTab>("summary");
   const composerRef = useRef<HTMLDivElement>(null);
 
   const refreshCapabilities = useCallback(() => {
@@ -167,7 +171,24 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
     session.newChat();
     turn.setError(null);
     setHistoryOpen(false);
+    setContextOpen(false);
+    setContextTab("summary");
   }
+
+  const undoMemoryNotice = useCallback(async (noticeSessionId: string) => {
+    try {
+      await discardMemoryActivity(noticeSessionId);
+      setMessages((current) => withMemoryNotice(current, noticeSessionId, 0));
+      toast.info(t.memoryNoticeUndone);
+      refreshCapabilities();
+    } catch {
+      toast.error(t.errorGeneric);
+    }
+  }, [refreshCapabilities, setMessages, t]);
+
+  const handleMemoryChanged = useCallback(() => {
+    refreshCapabilities();
+  }, [refreshCapabilities]);
 
   async function clearHistory() {
     try {
@@ -201,6 +222,12 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
         balanceSen={turn.balanceSen ?? (free ? null : credits.balanceSen)}
         lowCredits={turn.lowCredits}
         freeToday={freeToday}
+        memory={capabilities.memory}
+        onOpenMemory={() => {
+          setHistoryOpen(true);
+          setContextOpen(true);
+          setContextTab("memory");
+        }}
         historyOpen={historyOpen}
         onToggleHistory={() => setHistoryOpen((wasOpen) => !wasOpen)}
         onNewChat={newChat}
@@ -220,6 +247,11 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
           onOpen={(id) => { setHistoryOpen(false); void session.loadSession(id); }}
           language={language}
           t={t}
+          contextOpen={contextOpen}
+          onContextOpenChange={setContextOpen}
+          contextTab={contextTab}
+          onContextTabChange={setContextTab}
+          onMemoryChanged={handleMemoryChanged}
         />
       )}
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -234,6 +266,7 @@ export function AssistantDock({ assistant, initialCapabilities, hideLauncher = f
           starters={starters}
           onSuggestion={(suggestion) => void send(suggestion)}
           welcomeBack={welcomeBack}
+          onUndoMemoryNotice={undoMemoryNotice}
         />
       </div>
       {/* G16: a new answer is announced to screen readers (the text itself is read when reached) */}
