@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on request-deduped cached blog lookup, areas and related posts
+ * [INPUT]: depends on request-deduped cached blog lookup and cached related areas and posts
  * [OUTPUT]: blog detail page and metadata with deferred view counting
  * [POS]: public blog detail; shares one cached post read between metadata and page
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -63,6 +63,24 @@ export async function generateMetadata({
   };
 }
 
+const getBlogRelated = cachedPublicQuery(
+  async (postId: string, category: string, areaSlugs: string[]) => {
+    const [areas, related] = await Promise.all([
+      areaSlugs.length
+        ? db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
+        : Promise.resolve([]),
+      db.blogPost.findMany({
+        where: { status: "PUBLISHED", category, id: { not: postId } },
+        orderBy: [{ publishedAt: "desc" }],
+        take: 3,
+      }),
+    ]);
+    return { areas, related };
+  },
+  ["public-blog-detail-related"],
+  { revalidate: 120, tags: [PUBLIC_CACHE_TAGS.content, PUBLIC_CACHE_TAGS.areas] },
+);
+
 export default async function BlogDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const post = await getBlogPost(slug);
@@ -75,16 +93,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
   const tocItems = headings.filter((heading) => heading.text);
   const references = parseList<{ label: string; url: string }>(post.references);
   const areaSlugs = parseList<string>(post.relatedAreas);
-  const [areas, related] = await Promise.all([
-    areaSlugs.length
-      ? db.area.findMany({ where: { slug: { in: areaSlugs } }, select: { slug: true, name: true } })
-      : Promise.resolve([]),
-    db.blogPost.findMany({
-      where: { status: "PUBLISHED", category: post.category, id: { not: post.id } },
-      orderBy: [{ publishedAt: "desc" }],
-      take: 3,
-    }),
-  ]);
+  const { areas, related } = await getBlogRelated(post.id, post.category, areaSlugs);
 
   const showUpdated =
     post.publishedAt && post.updatedAt.getTime() - post.publishedAt.getTime() > 24 * 60 * 60 * 1000;

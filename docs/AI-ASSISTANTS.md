@@ -207,8 +207,10 @@ prices show "Free for agents (exempt in Credits & payments)" for an assistant wh
   `chat-memory-context.ts` resolves agent chats to private plus membership-resolved agency scopes when sharing is
   enabled, while member/admin chats stay private; agency writes require explicit permission, enter as proposals and
   write `AgencyMemoryAudit` rows. Memory is selected by query-aware layered retrieval (core/direct relevance, token-budgeted).
-  `chat-summary` replays the rolling digest as a fenced `history` data block; `POST /api/ai/chat` refreshes it and
-  schedules consolidation after the response with `after()`. Retrieval bumps `lastUsedAt`/`useCount` without moving
+  `chat-summary` replays the rolling digest as a fenced `history` data block; `POST /api/ai/chat` schedules `after()`
+  work only when `PreparedTurn` marks memory consolidation or automatic summary cadence as due. Normal chats skip
+  `after()` entirely, and the reply's `memoryPending` flag gates client activity polling. Retrieval bumps
+  `lastUsedAt`/`useCount` without moving
   `updatedAt` and writes audit metadata with ids, layers and scores only. Account memory Sources shows used facts
   with why-this-memory text plus Relevant / Not relevant / correction feedback. Extraction reads stored
   USER/ASSISTANT text only (never tool results or system prompts), validates candidates strictly, and consolidates

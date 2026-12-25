@@ -143,6 +143,27 @@ describe("traffic feed cache and history", () => {
     expect(row?.refreshing).toBe(false);
   });
 
+  test("stale row already refreshing returns immediately without waiting or another API call", async () => {
+    let calls = 0;
+    const loader = async () => {
+      calls += 1;
+      return fakeFlow("refresh");
+    };
+    await getTrafficFeed({ lat: LAT, lng: LNG, bucket: "NOW" }, loader);
+    await forceExpired();
+    await db.trafficFeedCache.update({
+      where: { key: KEY },
+      data: { refreshing: true, refreshStartedAt: new Date() },
+    });
+    const started = Date.now();
+    const result = await getTrafficFeed({ lat: LAT, lng: LNG, bucket: "NOW" }, loader);
+    expect(calls).toBe(1);
+    expect(result.stale).toBe(true);
+    expect(result.refreshing).toBe(true);
+    expect(result.lines.length).toBe(1);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   test("all dropdown periods are accepted and historical reads never call live API", async () => {
     let calls = 0;
     const loader = async () => {

@@ -46,8 +46,9 @@
 1. **Server components read the DB directly** for SEO-critical pages (listings, areas,
    projects, articles, market pages). `params`/`searchParams` are awaited (Next 16).
    Public routes stay dynamic but read through `src/lib/core/public-cache.ts` tagged caches
-   (`cachedPublicQuery`) with `after()` for view counters, and root layouts use route-group
-   `loading.tsx` boundaries; see `docs/PERFORMANCE.md`.
+   (`cachedPublicQuery`), including detail companion sections and public property API reads, with
+   `after()` for view counters, and root layouts use route-group `loading.tsx` boundaries; see
+   `docs/PERFORMANCE.md`.
 2. **Client interactions use API routes** (`/api/**`) — filters that mutate URL state use
    SSR round-trips; saves/alerts/inquiries/admin CRUD use JSON endpoints.
 3. **AI output is approval-gated.** Copilots write `PENDING` records + `Approval` rows;

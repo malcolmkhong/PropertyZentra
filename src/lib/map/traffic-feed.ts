@@ -1,14 +1,12 @@
 /**
- * Demand-driven traffic feed for the interactive map.
+ * [INPUT]: depends on Prisma TrafficFeedCache/TrafficObservation rows, TomTom flow tiles, traffic geometry and bucket helpers
+ * [OUTPUT]: exports getTrafficFeed(), aggregateHistoricalLines() and pruneTrafficFeedCache()
+ * [POS]: demand-driven live traffic feed for public maps; one shared cache row per coarse area, in-process singleflight for current demand, immediate stale-row return while refreshing, and bounded 3.2-second wait only for a missing first row
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  *
- * This is the only path that reads live TomTom flow for the map. One coarse
- * area has one shared cache row: the first visitor after the 10-minute TTL
- * refreshes it; everyone else reads that same row. No scheduler runs here, so
- * an unused map triggers no API calls.
- *
- * Every successful refresh is also stored as a traffic observation, giving the
- * platform its own history for business insight and for the dropdown's
- * historical time buckets.
+ * This is the only path that reads live TomTom flow for the map. No scheduler runs here, so an
+ * unused map triggers no API calls. Every successful refresh is also stored as a traffic
+ * observation for history and dropdown buckets.
  */
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/core/db";
@@ -25,8 +23,8 @@ const FEED_KIND = "FLOW";
 const TRAFFIC_TTL_MS = 10 * 60 * 1000;
 const ERROR_BACKOFF_MS = 60 * 1000;
 const LOCK_TIMEOUT_MS = 45 * 1000;
-const WAIT_SLICES = 40;
-const WAIT_SLICE_MS = 250;
+const WAIT_SLICES = 8;
+const WAIT_SLICE_MS = 400;
 const HISTORY_LIMIT = 288; // 48 hours of observations at 10-minute intervals.
 
 // In-process singleflight: hundreds of visitors on one server instance share a
@@ -298,6 +296,9 @@ async function getTrafficFeedUnshared(args: {
   if (row && !row.refreshing && row.expiresAt.getTime() > now.getTime()) {
     return cachedResponse(row, args.bucket, now);
   }
+  if (row && row.refreshing && parseLines(row.payload).length > 0) {
+    return cachedResponse(row, args.bucket, now);
+  }
 
   const claimed = await claimRefresh(key, now);
   if (claimed) {
@@ -311,7 +312,8 @@ async function getTrafficFeedUnshared(args: {
     }, load);
   }
 
-  // Concurrent visitors wait briefly for the one refresh instead of calling TomTom.
+  // Serve the last shared result immediately if it exists; otherwise wait briefly for the first load.
+  if (row && parseLines(row.payload).length > 0) return cachedResponse(row, args.bucket, new Date());
   const waited = await waitForRefresh(key);
   if (waited) return cachedResponse(waited, args.bucket, new Date());
 
