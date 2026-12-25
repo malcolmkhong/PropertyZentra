@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       accountId: user.id,
       sessionId: session.id,
       assistant,
+      forceProvider: true,
     });
     return NextResponse.json({ ok: true, ...result });
   } catch {

@@ -10,6 +10,8 @@ import { runSchedulerTick } from "@/lib/automation/scheduler";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+/** Leave margin under maxDuration for response work and admin notifications. */
+const SCHEDULER_WORKFLOW_BUDGET_MS = 240_000;
 
 /** Cloudflare Worker Cron calls this route with Bearer CRON_SECRET. */
 export async function POST(req: NextRequest) {
@@ -26,7 +28,9 @@ export async function POST(req: NextRequest) {
 
   try {
     if (run === "scheduler") {
-      const { background, ...scheduler } = await runSchedulerTick();
+      const { background, ...scheduler } = await runSchedulerTick(new Date(), {
+        workflowMaxRuntimeMs: SCHEDULER_WORKFLOW_BUDGET_MS,
+      });
       // Workflow executions started by the tick outlive this response; keep them
       // inside the function lifetime without blocking the cron reply.
       if (background.length > 0) {

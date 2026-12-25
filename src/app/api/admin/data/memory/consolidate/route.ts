@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
       accountId: row.scopeId,
       sessionId: session.id,
       assistant: chatAssistant,
+      forceProvider: true,
     });
     await auditLog({
       source: "admin",

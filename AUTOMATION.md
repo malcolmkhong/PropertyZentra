@@ -19,8 +19,8 @@ Vercel / external trigger
 ```
 
 - **Scheduler gate:** local dev and tests never start the timer. Vercel Container instances never start it either; they use `/api/jobs/tick?run=scheduler`. The Worker every-minute trigger is disabled (`SCHEDULER_TICK_ENABLED=false`) while the project stays on Vercel Hobby Container because one always-warm 2 GB instance costs 1,440 GB-hrs/month against the 360 GB-hr allowance. Owner decision 2026-12-25: stay on Hobby and keep the minute scheduler paused; scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks do not run on Vercel until activation. Daily retention jobs continue.
-- **Dedupe:** a `globalThis` in-flight set guards one process; across cron instances the DB `RUNNING` row plus the stale-run age threshold guard concurrent runs. Scheduled occurrences claim `nextRunAt` atomically before starting.
-- **Recovery:** stale `RUNNING` rows older than 60 minutes are closed as FAILED; live runs in another instance are never closed.
+- **Dedupe:** a `globalThis` in-flight set guards one process; across cron instances a per-workflow Postgres advisory lock guards the active-run check and `WorkflowRun` creation, and the DB `RUNNING` row guards concurrent starts. Scheduled occurrences claim `nextRunAt` atomically before starting.
+- **Recovery:** a `RUNNING` row is stale only after its workflow's `timeoutMinutes` plus a 5-minute grace window; live runs in another instance are never closed. Workflow runs enforce a total deadline (capped at 240 seconds on the cron route under its 300-second `maxDuration`) and mark timed-out work complete for the next scheduled occurrence.
 - **Cancellation:** each step checks the DB run status before starting, so a cancel request from another instance stops remaining steps.
 - **Journalling:** every step logs `{ts, agentKey, level, message}` into `WorkflowRun.logs`;
   summary + duration + itemsCreated are persisted. Failures never crash the process.

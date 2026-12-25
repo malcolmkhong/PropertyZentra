@@ -327,7 +327,7 @@ Run:
 Purpose:
 - Run due SCHEDULE workflows.
 - Publish blog posts whose scheduled time has passed.
-- Drain new-match notifications, run appointment lifecycle expiry/reminders/no-shows, recover stale workflow runs after 60 minutes, write a heartbeat every 15 minutes and prune map caches hourly at minute 13 UTC.
+- Drain new-match notifications, run appointment lifecycle expiry/reminders/no-shows, recover stale workflow runs after each workflow's timeout plus a 5-minute grace window, write a heartbeat every 15 minutes and prune map caches hourly at minute 13 UTC.
 
 Why cron:
 - The tick must run once across all instances without a user session. Per-instance timers multiply with Vercel Container cold-start fan-out. One every-minute request keeps a 2 GB Container instance alive continuously (1,440 GB-hrs/month vs 360 GB-hrs on Hobby), so activation needs Vercel Pro or a non-Container runtime.
@@ -336,7 +336,7 @@ Payload:
 - Query `?run=scheduler`; no body.
 
 Idempotency:
-- Workflow claim advances `nextRunAt` before start; active run check reads the DB `RUNNING` row; blog, new-match and appointment updates claim atomically; heartbeat and prune use time-window guards.
+- Workflow claim advances `nextRunAt` before start; active run check reads the DB `RUNNING` row and a per-workflow Postgres advisory lock serializes start; blog, new-match and appointment updates claim atomically; heartbeat and prune use time-window guards. Workflow execution has a total deadline and the cron route caps it at 240 seconds under the 300-second function limit.
 
 Retry:
 - Per-stage failures log `SystemLog` `scheduler` `run`; the next every-minute tick retries. Daily jobs keep `runDueJobs` retry/dead-letter policy.

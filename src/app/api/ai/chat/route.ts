@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on active-user guard, chat-turn prepare/complete, memory turn consolidation and chat-summary refresh
- * [OUTPUT]: exports POST /api/ai/chat for JSON and NDJSON stream turns; schedules post-response memory consolidation and rolling summary refresh with after()
- * [POS]: HTTP boundary for every assistant chat turn; post-turn work never runs inside the response path
+ * [OUTPUT]: exports POST /api/ai/chat for JSON and NDJSON stream turns; schedules gated post-response memory consolidation and automatic rolling summary refresh with after()
+ * [POS]: HTTP boundary for every assistant chat turn; post-turn work never runs inside the response path, and provider work is skipped unless memory or summary cadence requires it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse, after } from "next/server";
@@ -63,7 +63,7 @@ async function runPostTurnTasks(turn: PreparedTurn, assistantMessageId: string):
     console.error("chat memory consolidation", e);
   }
   try {
-    await ensureChatSummary(turn.input.sessionId, { allowProvider: true });
+    await ensureChatSummary(turn.input.sessionId, { allowProvider: true, automatic: true });
   } catch (e) {
     console.error("chat summary refresh", e);
   }

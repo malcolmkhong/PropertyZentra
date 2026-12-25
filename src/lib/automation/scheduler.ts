@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Prisma db, automation engine claims and run helpers, scheduled blog publisher, new-match queue, appointment lifecycle tick, map cache pruners, and the scheduler gate
- * [OUTPUT]: exports runSchedulerTick(), startScheduler(), and timing helpers; one tick runs due workflows, blog publishing, new matches, appointment lifecycle, stale recovery, heartbeat and hourly map pruning
- * [POS]: single automation tick shared by the self-hosted interval loop and the protected Cloudflare cron route; Vercel Container instances never start the timer
+ * [OUTPUT]: exports SchedulerTickOptions, runSchedulerTick(), startScheduler(), and timing helpers; one tick runs due workflows, blog publishing, new matches, appointment lifecycle, stale recovery, heartbeat and hourly map pruning
+ * [POS]: single automation tick shared by the self-hosted interval loop and the protected Cloudflare cron route; Vercel Container instances never start the timer, and the cron route may cap workflow runtime
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
@@ -33,6 +33,11 @@ export type SchedulerTickResult = {
   errors: string[];
   /** Workflow executions that must finish after the cron response; never rejects. */
   background: Promise<void>[];
+};
+
+export type SchedulerTickOptions = {
+  /** Maximum wall-clock runtime for workflow executions started by this tick. */
+  workflowMaxRuntimeMs?: number;
 };
 
 function logSchedulerError(message: string): void {
@@ -90,7 +95,10 @@ async function maybePruneMapCaches(result: SchedulerTickResult, now: Date): Prom
  * every mutation claims its row atomically before acting. Workflow executions
  * are returned in `background` so a route handler can keep them alive with after().
  */
-export async function runSchedulerTick(now: Date = new Date()): Promise<SchedulerTickResult> {
+export async function runSchedulerTick(
+  now: Date = new Date(),
+  options: SchedulerTickOptions = {},
+): Promise<SchedulerTickResult> {
   const result: SchedulerTickResult = {
     now: now.toISOString(),
     workflowsStarted: 0,
@@ -132,7 +140,9 @@ export async function runSchedulerTick(now: Date = new Date()): Promise<Schedule
         continue;
       }
       try {
-        const { done } = await startWorkflowRun(workflow.id, "SCHEDULE");
+        const { done } = await startWorkflowRun(workflow.id, "SCHEDULE", undefined, {
+          maxRuntimeMs: options.workflowMaxRuntimeMs,
+        });
         result.workflowsStarted += 1;
         result.background.push(done.then(
           () => undefined,

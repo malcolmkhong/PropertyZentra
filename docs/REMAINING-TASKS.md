@@ -435,8 +435,8 @@ Verification: `.env.example` and `DEPLOYMENT.md` mark canonical sources. `PROVID
 ## R13 — Vercel Fluid usage and scheduler boundary
 
 Status: paused by owner on 2026-12-25 — stay on Vercel Hobby Container, keep `SCHEDULER_TICK_ENABLED=false`; boundary code is ready for Pro or self-hosted later
-Completed: 2026-12-23 (local verification); ported to main-based branch 2026-12-25
-Verification: `tests/phase0/scheduler-contract.test.ts` (4 pass); `bunx tsc --noEmit` pass; lint pass; standalone build pass on 2026-12-25. Scheduler gate prevents Vercel, local dev and test instances from starting the in-process timer; `/api/jobs/tick?run=scheduler` runs one stateless tick and keeps workflows alive with `after()`; engine recovery uses a 60-minute stale threshold and a DB active-run check; Cloudflare Worker minute trigger is gated by `SCHEDULER_TICK_ENABLED=false`. Root-cause evidence: 1,488 burst scheduler instances Dec 15–22 ≈ 248 GB-hrs at 2 GB × 5 min, matching 275.7 GB-hrs reported.
+Completed: 2026-12-23 (local verification); ported to main-based branch 2026-12-25; workflow timing/locking hardened 2026-12-25
+Verification: `tests/phase0/scheduler-contract.test.ts` (6 pass); `tests/phase0/chat-background-work.test.ts` (3 pass); `bunx tsc --noEmit` pass; lint pass; standalone build pass on 2026-12-25. Scheduler gate prevents Vercel, local dev and test instances from starting the in-process timer; `/api/jobs/tick?run=scheduler` runs one stateless tick and keeps workflows alive with `after()`; engine recovery uses each workflow's `timeoutMinutes` plus a 5-minute grace window and a DB active-run check; workflow start takes a per-workflow advisory lock; cron-started workflows have a 240-second runtime cap under the route's 300-second limit; Cloudflare Worker minute trigger is gated by `SCHEDULER_TICK_ENABLED=false`. Root-cause evidence: 1,488 burst scheduler instances Dec 15–22 ≈ 248 GB-hrs at 2 GB × 5 min, matching 275.7 GB-hrs reported.
 Priority: high
 Reference: `docs/CRON-JOB-DECISIONS.md`, `docs/VERCEL-STORAGE.md`
 
@@ -445,6 +445,7 @@ Reference: `docs/CRON-JOB-DECISIONS.md`, `docs/VERCEL-STORAGE.md`
 - stopped in-process scheduler on every Vercel Container instance and local dev;
 - moved the tick to the protected Cloudflare Cron route `POST /api/jobs/tick?run=scheduler`;
 - made tick stateless (UTC heartbeat and hourly prune windows), added cross-instance workflow RUNNING check, stale-run age threshold and DB cancellation check;
+- added per-workflow timeout deadlines, timeout+grace stale recovery, a per-workflow advisory lock around start, 240-second cron workflow budget and `workflow-policy.ts` contract tests;
 - added Worker `* * * * *` trigger gated by `SCHEDULER_TICK_ENABLED=false` to avoid an always-warm 2 GB Hobby Container (1,440 GB-hrs/month).
 
 ### Owner decision
@@ -462,6 +463,25 @@ Reference: `docs/CRON-JOB-DECISIONS.md`, `docs/VERCEL-STORAGE.md`
 - Vercel instances do not start timers or duplicate scheduler queries;
 - one authenticated cron tick runs due workflows, publishing, notifications, appointment lifecycle and recovery;
 - Worker minute trigger remains disabled on Hobby so provisioned memory does not exceed the allowance.
+
+---
+
+## R14 — Chat post-response AI work
+
+Status: done locally on 2026-12-25
+Verification: `tests/phase0/chat-background-work.test.ts` (3 pass); `tests/phase0/scheduler-contract.test.ts` (6 pass); `bunx tsc --noEmit` pass; lint pass. Runtime provider/DB call counts were not measured in production.
+Reference: `src/features/memory/extraction-gate.ts`, `src/features/chat-summary/cadence.ts`, `docs/AI-MEMORY-UPGRADE.md`
+
+### Completed
+
+- automatic memory extraction skips provider calls for greetings and transient questions; explicit remember stays deterministic; implicit durable cues still extract; manual consolidation can force provider extraction;
+- incomplete (failed/partial/stopped) replies are skipped by memory consolidation;
+- automatic summary refresh runs only after 10 new eligible messages since the saved summary boundary, reducing provider compaction and summary writes;
+- response path still schedules work with `after()`; consent, privacy and data-retention boundaries unchanged.
+
+### Remaining
+
+- measure real `AiUsageLog` and DB write deltas after deployment before claiming the full Vercel usage effect.
 
 ---
 

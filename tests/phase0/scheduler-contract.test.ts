@@ -6,6 +6,12 @@ import {
   shouldStartInProcessScheduler,
   shouldWriteSchedulerHeartbeat,
 } from "@/lib/automation/scheduler-gate";
+import {
+  WORKFLOW_RUN_STALE_GRACE_MS,
+  isWorkflowRunStale,
+  workflowRunDeadline,
+  workflowRunTimeoutMs,
+} from "@/lib/automation/workflow-policy";
 
 function utcAt(minute: number): Date {
   return new Date(Date.UTC(2026, 11, 23, 10, minute, 0));
@@ -37,5 +43,22 @@ describe("automation scheduler gate", () => {
     expect(shouldPruneMapCaches(utcAt(13))).toBe(true);
     expect(shouldPruneMapCaches(utcAt(12))).toBe(false);
     expect(shouldPruneMapCaches(utcAt(14))).toBe(false);
+  });
+
+  test("marks a workflow run stale only after its own timeout plus grace", () => {
+    const startedAt = utcAt(0);
+    const atTimeout = new Date(startedAt.getTime() + 10 * 60_000);
+    const atGrace = new Date(atTimeout.getTime() + WORKFLOW_RUN_STALE_GRACE_MS);
+    expect(isWorkflowRunStale(startedAt, atTimeout, 10)).toBe(false);
+    expect(isWorkflowRunStale(startedAt, atGrace, 10)).toBe(false);
+    expect(isWorkflowRunStale(startedAt, new Date(atGrace.getTime() + 1), 10)).toBe(true);
+    expect(isWorkflowRunStale(startedAt, new Date(startedAt.getTime() + 30 * 60_000), 30)).toBe(false);
+  });
+
+  test("caps workflow runs by the cron route execution budget", () => {
+    const startedAt = utcAt(0);
+    expect(workflowRunTimeoutMs(10, 240_000)).toBe(240_000);
+    expect(workflowRunTimeoutMs(1, 240_000)).toBe(60_000);
+    expect(workflowRunDeadline(startedAt, 10, 240_000)).toBe(startedAt.getTime() + 240_000);
   });
 });
