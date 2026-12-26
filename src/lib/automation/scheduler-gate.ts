@@ -21,8 +21,8 @@ export function shouldPruneMapCaches(now: Date): boolean {
  * Local dev shares the configured database, so it never starts the timer.
  * Vercel Container instances stay alive for 5 minutes per request burst, so
  * each extra instance booting another timer multiplies CPU and DB work. Vercel
- * uses the protected cron tick instead; enable the Worker trigger only after
- * leaving Hobby Container (one always-warm 2 GB instance is 1,440 GB-hrs/month).
+ * Pro uses the protected cron tick instead; keep the Cloudflare Worker
+ * every-minute trigger enabled there.
  */
 export function shouldStartInProcessScheduler(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.NODE_ENV !== "production") return false;

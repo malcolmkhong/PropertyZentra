@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on repository files: Dockerfile.vercel, fly.toml, .dockerignore, package.json, bun.lock, vercel.json, next.config.ts, and prisma/migrations
- * [OUTPUT]: validates Fly/Docker deployment compatibility and migration safety; exits non-zero with a concrete failure list
+ * [OUTPUT]: validates Vercel Container and Fly fallback deployment compatibility and migration safety; exits non-zero with a concrete failure list
  * [POS]: CI compatibility gate shared by Verify and auto-promote; catches build/migration/platform regressions before a release
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -51,7 +51,7 @@ if (!existsSync("bun.lock")) failures.push("bun.lock is required for frozen inst
 const dockerfile = "Dockerfile.vercel";
 requireContains(dockerfile, "scripts/build-production.ts", "container build must use the build-only script");
 requireContains(dockerfile, "server.js", "container must run the standalone server");
-requireContains(dockerfile, "PORT=80", "Fly and Docker hosts route to the server on port 80");
+requireContains(dockerfile, "PORT=80", "Vercel Container Runtime and Docker hosts route to port 80");
 requireNotContains(dockerfile, /migrate\s+deploy|migrate-production|build-with-migrations/i, "database migrations must not run during image construction");
 requireNotContains(dockerfile, /^\s*(?:ENV|ARG)\s+(?:DIRECT_URL|DATABASE_URL)\b/im, "database credentials must not be embedded in image build config");
 requireNotContains(dockerfile, /COPY\s+[^\n]*\.env/i, "environment files must not be copied into the image");
@@ -91,7 +91,7 @@ if (vercelConfigText) {
     };
     const enabled = vercelConfig.git?.deploymentEnabled;
     if (enabled !== false && (!enabled || typeof enabled !== "object" || enabled.main !== false)) {
-      failures.push("vercel.json git.deploymentEnabled.main must be false; Fly owns production releases");
+      failures.push("vercel.json git.deploymentEnabled.main must be false; the Vercel release job owns production deployments");
     }
   } catch {
     failures.push("vercel.json is not valid JSON");

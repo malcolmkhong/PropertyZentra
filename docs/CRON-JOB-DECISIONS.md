@@ -311,10 +311,10 @@ Approved on:
 
 ### AUTOMATION_SCHEDULER_TICK
 
-Status: active on Fly.io production from 2026-12-26 (single always-on Machine runs the in-process timer; Worker `SCHEDULER_TICK_ENABLED=false` stays off to avoid a duplicate caller)
+Status: active on Vercel Pro Container from 2026-12-27 (Cloudflare Worker every-minute trigger `SCHEDULER_TICK_ENABLED=true`; Vercel Container runs no in-process timer)
 
 Feature:
-- Minute automation tick runs on the single Fly production Machine through the in-process scheduler
+- Minute automation tick called from the Cloudflare Worker; Vercel Container instances never start in-process timers
 
 Owner:
 - `src/lib/automation/`
@@ -330,7 +330,7 @@ Purpose:
 - Drain new-match notifications, run appointment lifecycle expiry/reminders/no-shows, recover stale workflow runs after each workflow's timeout plus a 5-minute grace window, write a heartbeat every 15 minutes and prune map caches hourly at minute 13 UTC.
 
 Why cron:
-- The tick must run once across all instances without a user session. Fly production runs one always-on Machine and starts the in-process scheduler; the Cloudflare Worker minute trigger stays off so it does not duplicate the tick. The Worker's daily triggers still call the protected Fly route for retention jobs.
+- The tick must run once across all instances without a user session. Per-instance timers multiply with Vercel Container cold-start fan-out. The Cloudflare Worker every-minute trigger keeps one Vercel Pro Container instance warm; this is active on Pro with usage monitoring.
 
 Payload:
 - Query `?run=scheduler`; no body.
@@ -354,7 +354,7 @@ Privacy:
 - low — notifications and audit rows use existing service and consent boundaries.
 
 Activation:
-- Owner moved production from blocked Vercel Hobby Container to Fly.io on 2026-12-26. The single always-on Fly Machine starts the in-process 60-second scheduler; scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks now run there. Keep `SCHEDULER_TICK_ENABLED=false` on the Worker and `JOB_TICK_URL=https://propertyzentra.fly.dev/api/jobs/tick` for daily retention triggers. Keep one Fly Machine while the in-process timer is active.
+- Owner activated Vercel Pro on 2026-12-27 and restored production to Vercel Container Runtime. The Worker every-minute trigger is ON (`SCHEDULER_TICK_ENABLED=true`) with `JOB_TICK_URL=https://propertyzentra.vercel.app/api/jobs/tick`. Scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks run through the protected route. Self-hosted production keeps the in-process timer and must keep the Worker minute switch false.
 
 Approved by:
 - owner

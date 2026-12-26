@@ -51,7 +51,7 @@ Update rule:
 | Task | Done | Still open |
 |---|---|---|
 | **Phase 0.5 / R1 / R2 — AI gateway and model dashboard** | Gateway adapter separation, fail-closed readiness, gateway routing, encrypted custom-provider credentials, catalog runtime controls, and model dashboard token usage are in code. The dashboard now reads `/api/admin/ai/usage` in `model-catalogue-manager.tsx`. | R1 production gateway proof and post-deploy compatibility cleanup; R2 staging/copy migration rehearsal and post-deploy live gateway/usage check. |
-| **R6 — Cloudflare cron schedule** | `workers/cron-tick` has daily schedules `0 19 * * *` and `30 19 * * *`, plus a gated every-minute scheduler trigger (`SCHEDULER_TICK_ENABLED=false`). Worker deploy workflow and `/api/jobs/tick` auth exist. `JOB_TICK_URL` points to the Fly host. | Worker redeployed manually 2026-12-26 with Fly URL; daily schedule verification and alerting/monitoring remain. |
+| **R6 — Cloudflare cron schedule** | `workers/cron-tick` has daily schedules `0 19 * * *` and `30 19 * * *`, plus an active every-minute scheduler trigger (`SCHEDULER_TICK_ENABLED=true`). Worker deploy workflow and `/api/jobs/tick` auth exist. `JOB_TICK_URL` points to the Vercel production host. | Worker config restored for Vercel Pro; verify the redeployed Worker minute tick and daily schedules plus alerting/monitoring. |
 | **R7 — R2 archive and restore** | Encrypted R2 archive upload, checksum-verified restore, admin archive page/API, retention-before-delete job and tests exist. | MEMBER archive policy conflict, tenant identity, hardcoded 90-day cutoff/settings, gzip/key policy, agent/investor restore path, expiry/account-deletion cleanup. |
 | **R7b — R2 media** | Uploads go to R2 under `media/`; `/api/media/[fileName]` serves WebP with immutable caching; validation and listing exist. `deleteMediaObject()` exists in `src/lib/media/media.ts`. | No delete API or orphan-cleanup job; Preview needs a separate bucket/prefix in code before uploads are enabled there. |
 | **Phase 6 / R9 — Dataset snapshots and owner evaluation** | Basic dataset flow passes: draft, approve, aggregate export, `MODEL_TRAINING` consent gate, below-20 cohort filtering in the API, and `AiDatasetSnapshot` model. | No audit trail or exported basis/approver/expiry metadata; same admin can create and approve; expiry optional with no cleanup; `sourceCriteria`/`filePath` unused; `AnalyticsFact` has no reader/writer; owner analytics live-queries without cohort suppression; no anonymization service or 7-day analytics-copy cleanup; no test proving below-20 suppression. |
@@ -61,7 +61,7 @@ Update rule:
 
 | Task | Status | What is left |
 |---|---|---|
-| **R13 — Vercel usage and Fly.io production hosting** | Live 2026-12-26: Fly app `propertyzentra` serves `https://propertyzentra.fly.dev` from one 1 GB Machine in `sin`; `/api/health` shows database, AI config, storage and scheduler all `ok`; production verification, real admin login and real AI chat passed; Worker updated. | Owner adds Fly payment method to stop 5-minute trial stops; add `https://propertyzentra.fly.dev` to Google OAuth origins/redirect, test Google login and upload, verify daily Worker trigger, optionally add a custom domain. |
+| **R13 — Vercel usage and production hosting** | Switched back on 2026-12-27: Vercel Pro active; Vercel release workflow restored; Cloudflare Worker points to Vercel with the minute scheduler tick enabled; Fly config remains manual fallback. Production verification pending. | Complete the Vercel production release, verify `/api/health`, scheduler tick, Google login and upload, then measure Fluid CPU and function usage on the Vercel Pro dashboard. |
 
 ### Reference rule, not a code task
 
@@ -73,7 +73,7 @@ Update rule:
 
 1. **After the current release is live:** run R1 and R2 production checks, verify the deployed Worker daily triggers and tick auth for R6, and measure R14 production usage/write counts.
 2. **Code work that can start now:** implement R7 and R9 using the recorded D1–D4 decisions; close R7b media cleanup/Preview separation; remove R1 compatibility fields after the one-release window.
-3. **Still open decisions:** D5 legal and D7 Turnstile are deferred final tasks; plus owner actions for post-release checks and the R2 migration snapshot. D6 is decided and live: production runs on Fly.io (`https://propertyzentra.fly.dev`).
+3. **Still open decisions:** D5 legal and D7 Turnstile are deferred final tasks; plus owner actions for post-release checks and the R2 migration snapshot. D6 is decided: production runs on Vercel Pro Container Runtime (`https://propertyzentra.vercel.app`); Fly config remains manual fallback.
 
 ---
 
@@ -138,9 +138,9 @@ Remaining later:
 - prepare a short lawyer package and get final review for EN/BM privacy policy, member terms, agent terms and AI consent text;
 - publish the legal pages, replace raw consent keys with approved wording, and remove the draft footers.
 
-### D6 — Hosting and scheduled automation (R13) — live on Fly.io
+### D6 — Hosting and scheduled automation (R13) — Vercel Pro production
 
-**Decision (2026-12-26):** move production from the blocked Vercel Hobby Container to Fly.io (`propertyzentra`, region `sin`, one always-on 1 GB shared-CPU Machine). Do not use Vercel Pro. Fly runs the in-process 60-second scheduler; the Cloudflare Worker minute trigger stays off to avoid duplicate ticks, while the two daily retention triggers call the Fly route. Keep one Fly Machine while the in-process scheduler is active. Deployed and verified 2026-12-26 at `https://propertyzentra.fly.dev`.
+**Decision (2026-12-27):** owner activated Vercel Pro and switched production back to Vercel Container Runtime (`https://propertyzentra.vercel.app`). The Vercel release workflow stages one Container image, runs the controlled migration, promotes the exact build and verifies production. Vercel Container instances never start the in-process timer; the Cloudflare Worker every-minute trigger is enabled (`SCHEDULER_TICK_ENABLED=true`) with `JOB_TICK_URL=https://propertyzentra.vercel.app/api/jobs/tick`, and the two daily triggers call the same protected route. Fly.io (`fly.toml`) remains a manual fallback only. Test Fluid CPU and usage on the Vercel Pro dashboard in production.
 
 What the automation does: the every-minute scheduler is a cron trigger that checks for due AI automation workflows (for example a workflow scheduled for 12pm), scheduled blog publishing, new-match notifications, appointment reminders/expiry, stale workflow recovery, heartbeat, and hourly map-cache pruning. Two separate daily cron triggers run chat archive retention at 03:00 Malaysia time and data-governance retention at 03:30 Malaysia time.
 
@@ -148,10 +148,10 @@ Cloudflare free-plan check:
 
 - Requests: every-minute trigger uses 1,440 runs/day; two daily triggers add 2. That is far below the 100,000 requests/day free limit.
 - Cron trigger count: free plan allows 5 Cron Triggers per account. Current design uses 3 (`* * * * *`, `0 19 * * *`, `30 19 * * *`), leaving 2. Creating one trigger per user task will not scale; one shared tick is the right design.
-- CPU limit: free Cron Triggers get 10 ms CPU per invocation. This is enough for a tiny fetch to Fly (current clock design), but not safe for running the full scheduler/workflow engine, Prisma/database work, AI calls, crypto and batch cleanup directly in a free Worker. Waiting for network I/O does not count toward CPU time, but our scheduler's JavaScript, JSON, signing and workflow logic do.
+- CPU limit: free Cron Triggers get 10 ms CPU per invocation. This is enough for a tiny fetch to Vercel (current clock design), but not safe for running the full scheduler/workflow engine, Prisma/database work, AI calls, crypto and batch cleanup directly in a free Worker. Waiting for network I/O does not count toward CPU time, but our scheduler's JavaScript, JSON, signing and workflow logic do.
 - Subrequests: free plan allows 50 external subrequests per invocation; a tick that runs multiple workflows or notifications can hit that limit.
 
-Conclusion: Cloudflare free is enough as a clock for the two daily retention jobs (2 calls/day to the Fly route), and request volume is not a problem. Cloudflare free is not enough to host all automation work directly if every task is activated. Chosen path: **C** — Fly.io always-on Machine runs the in-process scheduler. Keep the Cloudflare Worker minute trigger disabled.
+Conclusion: Cloudflare free is enough as the clock for all three triggers (1,442 calls/day to the Vercel route); Cloudflare free is not enough to host all automation work directly if every task is activated. Vercel Pro Container Runtime runs the app; the Vercel release workflow owns production deployments, and Fly remains a manual fallback.
 
 ### D7 — Turnstile keys and production environment confirmation (R12) — deferred to final task
 
@@ -165,12 +165,12 @@ When we reach the final task:
 2. Add the Turnstile widget on the client with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 3. Add server-side token verification with `TURNSTILE_SECRET_KEY` on those routes.
 4. Add failure/expiry handling, privacy wording, and real flow tests.
-5. Set proper Fly scopes: public site key for browser; secret key server-only for Production, and confirm no secret reaches browser bundles.
+5. Set proper Vercel scopes: public site key for browser; secret key server-only for Production, and confirm no secret reaches browser bundles.
 
 ### Owner actions that are not policy choices
 
 - **R1/R2/R6/R14 post-release checks:** run the admin connection test, one real completion, Worker daily-tick check, and usage/write measurements after the release is live.
-- **Fly billing:** add a payment method in Fly billing so the production Machine stops being limited to 5-minute trial runs.
+- **Vercel Pro test:** after the release, watch Vercel Fluid CPU and function usage, confirm `/api/health` returns `ok:true` with all dependencies `ok`, and confirm the Worker scheduler tick is fresh. Do not credit a Fly billing card unless Fly fallback is intentionally used.
 - **R2 migration rehearsal:** provide a real pre-upgrade Neon snapshot/copy for a safe rehearsal.
 - **R10:** engage the company lawyer for final confirmation.
 
@@ -227,7 +227,7 @@ Acceptance:
 ### R6 — Cloudflare Cron schedule
 
 Status: Partial (code and schedules ready; production verification/monitoring pending)
-Code verified: `workers/cron-tick/wrangler.toml` has `* * * * *` gated by `SCHEDULER_TICK_ENABLED=false`, `0 19 * * *` for approved `CHAT_ARCHIVE_RETENTION`, and `30 19 * * *` for approved `DATA_GOVERNANCE_RETENTION`. `workers/cron-tick/index.ts` requires Worker secret `CRON_SECRET`; `/api/jobs/tick` requires Bearer auth. `.github/workflows/deploy-cron-worker.yml` deploys the Worker on changes to the Worker folder.
+Code verified: `workers/cron-tick/wrangler.toml` has `* * * * *` with `SCHEDULER_TICK_ENABLED=true`, `0 19 * * *` for approved `CHAT_ARCHIVE_RETENTION`, and `30 19 * * *` for approved `DATA_GOVERNANCE_RETENTION`; `JOB_TICK_URL` points to `https://propertyzentra.vercel.app/api/jobs/tick`. `workers/cron-tick/index.ts` requires Worker secret `CRON_SECRET`; `/api/jobs/tick` requires Bearer auth. `.github/workflows/deploy-cron-worker.yml` deploys the Worker on changes to the Worker folder.
 
 Remaining:
 
@@ -342,24 +342,26 @@ Acceptance:
 - no secret in client bundle;
 - `DEPLOYMENT.md` matches runtime.
 
-### R13 — Vercel usage and Fly.io production hosting
+### R13 — Vercel usage and production hosting
 
-Status: Live 2026-12-26 — production serves from Fly.io (`https://propertyzentra.fly.dev`); Vercel Hobby Container is retired
-Completed: Fly app `propertyzentra` created in `sin`; one always-on 1,024 MB shared-CPU Machine; all production env imported as Fly secrets; public build args wired; Cloudflare Worker redeployed with `JOB_TICK_URL=https://propertyzentra.fly.dev/api/jobs/tick`; release/auto-promote workflows switched to Fly; scheduler status and workflow gate handle the self-hosted in-process timer; Fly-Client-IP added for auth, map and API rate limits. Verified 2026-12-26: `verify-production.ts` passed all checks; `/api/health` shows database, AI config, storage and scheduler `ok`; scheduler heartbeat present; authenticated `/api/jobs/tick` returned 200; one Machine health `1/1`.
+Status: Switching back 2026-12-27 — Vercel Pro active; Vercel Container release path restored; Cloudflare Worker points to `https://propertyzentra.vercel.app/api/jobs/tick` with `SCHEDULER_TICK_ENABLED=true`; Fly config kept as manual fallback. Production verification pending.
+Previous record (2026-12-26): Fly app `propertyzentra` ran from one 1 GB Machine in `sin`; `verify-production.ts` passed all checks; `/api/health` showed database, AI config, storage and scheduler `ok`; admin sign-in, AI chat and authenticated `/api/jobs/tick` passed; Fly trial stopped the Machine every 5 minutes without a card.
+Completed for Vercel return: release-production.yml restored to Vercel staged Container build, controlled migration, no-rebuild promotion, post-promotion verification including runtime logs; verify-production defaults to Vercel and checks runtime error logs; deployment compatibility enforces Vercel main deployments stay disabled; Worker ready to run the minute scheduler on Vercel Pro; deployment docs, privacy processor wording and Fly fallback notes updated.
 
 Remaining:
 
-- owner: add a payment method/card in Fly billing; the trial Machine currently stops every 5 minutes without one;
-- owner: add `https://propertyzentra.fly.dev` to Google OAuth authorised origins and redirect URI, then test real Google login and one upload;
-- verify the Cloudflare Worker daily trigger at 19:00/19:30 UTC;
-- optionally add a custom domain and update `NEXT_PUBLIC_APP_URL`, `BETTER_AUTH_URL`, `PRODUCTION_URL`, Google OAuth and build arguments.
+- complete the Vercel Pro production release and verify `/api/health`, auth, APIs, static assets and runtime logs;
+- verify the Cloudflare Worker minute scheduler tick records fresh `scheduler:worker` status on Vercel and the two daily triggers still reach `/api/jobs/tick`;
+- owner: confirm Vercel Production env `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL` use `https://propertyzentra.vercel.app` (or the verified custom domain) and Google OAuth includes that origin and `/api/auth/callback/google`; test Google login and one upload;
+- measure Fluid CPU and function usage on the Vercel Pro dashboard with the minute scheduler active;
+- optionally add a custom domain and update Vercel env, GitHub `PRODUCTION_URL`/`NEXT_PUBLIC_APP_URL`, Worker `JOB_TICK_URL` and Google OAuth.
 
 Acceptance:
 
-- production serves from one always-on Fly Machine with a healthy `/api/health` — verified; card required to remove 5-minute trial stops;
-- one authenticated tick runs due workflows, publishing, notifications, appointment lifecycle and recovery — in-process scheduler heartbeat and due workflow run observed;
-- daily retention jobs reach the Fly route — Worker deployed, daily trigger check pending;
-- no production release depends on Vercel — workflow updated and used for the Fly release.
+- production serves from the Vercel Pro Container Runtime with a healthy `/api/health` — release workflow restored; verification pending;
+- one authenticated Worker tick runs due workflows, publishing, notifications, appointment lifecycle and recovery — Worker config updated; production observation pending;
+- daily retention jobs reach the Vercel route — Worker config updated; daily trigger check pending;
+- no production release depends on Fly — Vercel release workflow restored; Fly remains manual fallback only.
 
 ### R14 — Chat post-response AI work
 
@@ -395,6 +397,7 @@ Remaining:
 
 | Date | Scope | Result |
 |---|---|---|
+| 2026-12-27 | Vercel Pro production switch | Restored Vercel staged Container release workflow, Vercel post-promotion verification with runtime logs, Worker `JOB_TICK_URL=https://propertyzentra.vercel.app/api/jobs/tick` and `SCHEDULER_TICK_ENABLED=true`, Vercel env/Vercel module docs and privacy processor wording; GitHub `PRODUCTION_URL` and `NEXT_PUBLIC_APP_URL` variables set to Vercel origin; local `verify:compat`, `verify:env`, `tsc --noEmit`, ESLint and standalone production build passed; phase0 97/97 passed. Release pipeline integration tests require a local app server and were not rerun. Production release and Fluid CPU measurement pending. |
 | 2026-12-26 | Fly.io production migration | `https://propertyzentra.fly.dev` live from one 1 GB always-on Machine in `sin`; `verify-production.ts` all checks pass; `/api/health` database/AI/storage/scheduler all `ok`; scheduler heartbeat + due Blog Research workflow run observed; real admin sign-in, capabilities and AI chat returned `OK` via `MiniMax-M2.5` (test consent/session cleaned up); Cloudflare Worker redeployed with Fly `JOB_TICK_URL`; authenticated `/api/jobs/tick` 200; Fly trial stops Machine every 5 minutes until owner adds a card; phase0 tests 97/97, scheduler-contract/validation 14/14, job-registry 6/6, `request-ip` 3/3; typecheck/lint/compat/env pass. |
 | 2026-12-26 | Pipeline validation and status upgrade | Component/contract suite 586/586; full integration suite all files pass; full flow suite all files pass (including new `ai-readiness-gate`); `bunx tsc --noEmit`, `bun run lint`, standalone production build (no DB env), `verify:security`, `verify:compat` and `verify:env` pass. Browser E2E not run (owner verifies UI; browser automation prohibited); commit `71cf0a9`. |
 

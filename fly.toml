@@ -1,6 +1,6 @@
 # [INPUT]: depends on Dockerfile.vercel, runtime secrets stored in Fly, and one always-on Machine per production release
-# [OUTPUT]: Fly.io production app config: Singapore region, 1 GB always-on Machine, port 80, health check, rolling replacement
-# [POS]: root Fly.io deployment config; replaces Vercel Container Runtime as the production host and starts the in-process scheduler because VERCEL is unset
+# [OUTPUT]: optional Fly.io fallback app config: Singapore region, 1 GB always-on Machine, port 80, health check, rolling replacement
+# [POS]: root Fly.io deployment config kept as a manual fallback host; active production releases use Vercel Pro Container Runtime in .github/workflows/release-production.yml
 # [PROTOCOL]: Update this header on change, then check CLAUDE.md
 
 app = "propertyzentra"
