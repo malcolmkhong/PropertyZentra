@@ -51,13 +51,14 @@ function captureError(result: SchedulerTickResult, label: string, error: unknown
 }
 
 async function maybeWriteHeartbeat(result: SchedulerTickResult, now: Date, dueCount: number): Promise<void> {
-  if (!shouldWriteSchedulerHeartbeat(now)) return;
   try {
     const recent = await db.systemLog.findFirst({
       where: { source: "scheduler", action: "tick", createdAt: { gte: new Date(now.getTime() - 14 * 60_000) } },
       select: { id: true },
     });
-    if (recent) return;
+    // Write immediately when no recent heartbeat exists (fresh start after deploy),
+    // then keep the aligned 15-minute cadence.
+    if (recent && !shouldWriteSchedulerHeartbeat(now)) return;
     await db.systemLog.create({
       data: {
         level: "INFO",

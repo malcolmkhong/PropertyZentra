@@ -1,0 +1,4 @@
+.dockerignore text eol=lf
+Dockerfile.vercel text eol=lf
+.github/workflows/*.yml text eol=lf
+workers/cron-tick/wrangler.toml text eol=lf

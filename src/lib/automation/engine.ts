@@ -26,6 +26,7 @@ import { notifyAdmins } from "@/lib/notifications/notify";
 import { isLlmAgent, runAgent, type RunLog } from "@/lib/automation/copilots";
 import { ServiceError, fail, ok, readComponentStatuses, runPipeline } from "@/lib/core/validation";
 import { checkAiReadiness } from "@/lib/ai/runtime-config";
+import { shouldStartInProcessScheduler } from "@/lib/automation/scheduler-gate";
 import { errorMessage } from "@/lib/core/api-client";
 import {
   isWorkflowRunStale,
@@ -236,7 +237,7 @@ export async function startWorkflowRun(
     () => preflight?.status === "ACTIVE" ? ok(null) : fail("config", "WORKFLOW_PAUSED", "Workflow is paused", "disabled", 400),
     () => missingAgent ? fail("config", "WORKFLOW_AGENT_MISSING", `Unknown copilot key "${missingAgent.agentKey}" in this workflow`, "misconfigured", 400) : ok(null),
     async () => {
-      if (trigger !== "SCHEDULE") return ok(null);
+      if (trigger !== "SCHEDULE" || shouldStartInProcessScheduler()) return ok(null);
       const statuses = await readComponentStatuses();
       return statuses["scheduler:worker"]?.enabled === false
         ? fail("config", "SCHEDULER_DISABLED", "Scheduler switch is OFF — scheduled workflow runs will not start.", "disabled", 503)

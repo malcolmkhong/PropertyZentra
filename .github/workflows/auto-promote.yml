@@ -15,11 +15,10 @@ permissions:
   actions: write
   contents: write
   pull-requests: write
-  statuses: read
 
 jobs:
   promote:
-    name: Verify, preview, merge
+    name: Verify, merge
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -65,32 +64,8 @@ jobs:
           else
             gh pr create --repo "$REPO" --base main --head "$BRANCH" \
               --title "Auto promote: $BRANCH" \
-              --body "Automated promotion from $BRANCH. Frozen install, typecheck, lint, production build, dependency security, deployment compatibility, and Vercel Preview passed before merge."
+              --body "Automated promotion from $BRANCH. Frozen install, typecheck, lint, production build, dependency security, and deployment compatibility passed before merge."
           fi
-
-      - name: Wait for Vercel Preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 90); do
-            STATE=$(gh api "repos/$REPO/commits/$SHA/status" --jq '[.statuses[] | select(.context == "Vercel")][0].state // empty')
-            echo "Vercel status: ${STATE:-pending}"
-            case "$STATE" in
-              success)
-                exit 0
-                ;;
-              failure|error)
-                echo "Vercel Preview failed"
-                exit 1
-                ;;
-            esac
-            sleep 10
-          done
-          echo "Timed out waiting for Vercel Preview"
-          exit 1
 
       - name: Merge pull request and dispatch release
         env:

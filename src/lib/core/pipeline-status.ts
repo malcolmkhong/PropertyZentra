@@ -1,10 +1,11 @@
 /**
- * [INPUT]: depends on the central validation status store, Prisma workflow/job/log/payment/agent rows, AI diagnostics, AI incident and existing payment/storage configuration readers
+ * [INPUT]: depends on the central validation status store, scheduler gate, Prisma workflow/job/log/payment/agent rows, AI diagnostics, AI incident and existing payment/storage configuration readers
  * [OUTPUT]: exports collectSystemStatus(), getDependencyHealth() and the SystemStatusReport component view used by admin diagnostics, AI overview, health and nav badge
  * [POS]: single server-side status collector for the central validation system; derives live status from existing probes and persisted stage outcomes without a second readiness implementation
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
+import { shouldStartInProcessScheduler } from "@/lib/automation/scheduler-gate";
 import {
   FAILURE_WINDOW_MS,
   type StageStatus,
@@ -17,6 +18,7 @@ import type { AiConfigurationDiagnostic } from "@/lib/ai/diagnostics";
 import type { AiIncident } from "@/lib/ai/ai-incident";
 
 const TICK_FRESH_MS = 5 * 60_000;
+const IN_PROCESS_HEARTBEAT_FRESH_MS = 20 * 60_000;
 
 type Row = Record<string, any>;
 
@@ -168,14 +170,28 @@ export async function collectSystemStatus(): Promise<SystemStatusReport> {
   ));
 
   // Scheduler / worker
+  const inProcessScheduler = shouldStartInProcessScheduler();
   const worker = stored["scheduler:worker"];
   const workerSignal = worker?.lastSuccessAt ?? worker?.lastFailureAt ?? worker?.updatedAt;
   const workerFresh = Boolean(workerSignal && Date.now() - Date.parse(workerSignal) <= TICK_FRESH_MS);
-  const logFresh = Boolean(latestTick && Date.now() - new Date(latestTick.createdAt).getTime() <= TICK_FRESH_MS);
+  const latestTickTime = latestTick?.createdAt ? new Date(latestTick.createdAt).getTime() : null;
+  const logFresh = Boolean(latestTickTime !== null && Date.now() - latestTickTime <= TICK_FRESH_MS);
+  const inProcessFresh = Boolean(latestTickTime !== null && Date.now() - latestTickTime <= IN_PROCESS_HEARTBEAT_FRESH_MS);
   const tickFresh = workerFresh || logFresh;
   let schedulerStatus: StageStatus = "unknown";
   let schedulerMessage = "Scheduler switch has not reported yet — the Worker sends its switch state on the next tick.";
-  if (worker?.enabled === false || worker?.status === "disabled") {
+  if (inProcessScheduler) {
+    if (latestTickTime === null) {
+      schedulerStatus = "unknown";
+      schedulerMessage = "In-process scheduler is enabled; waiting for the first heartbeat.";
+    } else if (inProcessFresh) {
+      schedulerStatus = "ok";
+      schedulerMessage = `In-process scheduler is running on this server; last heartbeat ${minuteLabel(new Date(latestTickTime).toISOString())}.`;
+    } else {
+      schedulerStatus = "failing";
+      schedulerMessage = "In-process scheduler is enabled but no heartbeat arrived in the last 20 minutes.";
+    }
+  } else if (worker?.enabled === false || worker?.status === "disabled") {
     schedulerStatus = "disabled";
     schedulerMessage = worker.message || "Scheduler switch is OFF (SCHEDULER_TICK_ENABLED=false). Scheduled workflows will not start.";
   } else if (worker?.enabled === true || worker?.status === "ok" || worker?.status === "failing") {
@@ -183,16 +199,17 @@ export async function collectSystemStatus(): Promise<SystemStatusReport> {
     else if (worker.enabled === true && tickFresh) { schedulerStatus = "ok"; schedulerMessage = "Scheduler is ON and receiving ticks."; }
     else if (worker.enabled === true) { schedulerStatus = "failing"; schedulerMessage = "Scheduler is ON but no tick arrived in the last 5 minutes."; }
   }
-  const workerUpdated = worker?.updatedAt ?? latestTick?.createdAt?.toISOString();
+  const latestTickIso = latestTickTime !== null ? new Date(latestTickTime).toISOString() : undefined;
+  const workerUpdated = inProcessScheduler ? latestTickIso ?? worker?.updatedAt : worker?.updatedAt ?? latestTickIso;
   components.push(component(
-    "scheduler:worker", "Automation", "Scheduler switch", "config", schedulerStatus, schedulerMessage,
+    "scheduler:worker", "Automation", inProcessScheduler ? "In-process scheduler" : "Scheduler switch", "config", schedulerStatus, schedulerMessage,
     {
-      enabled: worker?.enabled,
+      enabled: inProcessScheduler ? true : worker?.enabled,
       link: "/admin/workflows",
       updatedAt: workerUpdated,
-      lastSuccessAt: tickFresh ? latestTick?.createdAt?.toISOString() : worker?.lastSuccessAt,
-      lastFailureAt: schedulerStatus === "failing" ? worker?.lastFailureAt : undefined,
-      details: { switch: worker?.enabled === true ? "ON" : worker?.enabled === false ? "OFF" : "unknown", lastTick: latestTick?.createdAt?.toISOString?.() ?? null },
+      lastSuccessAt: inProcessScheduler ? (inProcessFresh ? latestTickIso : undefined) : tickFresh ? latestTickIso : worker?.lastSuccessAt,
+      lastFailureAt: schedulerStatus === "failing" ? (inProcessScheduler ? undefined : worker?.lastFailureAt) : undefined,
+      details: { switch: inProcessScheduler ? "IN-PROCESS" : worker?.enabled === true ? "ON" : worker?.enabled === false ? "OFF" : "unknown", lastTick: latestTickIso ?? null },
     },
   ));
   const workflowsBlocked = schedulerStatus === "disabled" && activeScheduled > 0;
@@ -347,13 +364,22 @@ export async function getDependencyHealth(): Promise<{
   } catch {
     database = "failed";
   }
+  const latestTick = database === "ok"
+    ? await db.systemLog.findFirst({ where: { source: "scheduler", action: "tick" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }).catch(() => null)
+    : null;
   const [diag, r2, stored] = await Promise.all([
     import("@/lib/ai/diagnostics").then((m) => m.getAiConfigurationDiagnostic()).catch(() => null),
     import("@/lib/storage/r2").then((m) => m.r2Configured()).catch(() => false),
     readComponentStatuses(),
   ]);
   const worker = stored["scheduler:worker"];
-  const scheduler: StageStatus = worker?.enabled === false || worker?.status === "disabled" ? "disabled" : worker?.status ?? "unknown";
+  let scheduler: StageStatus;
+  if (shouldStartInProcessScheduler()) {
+    const latestTickTime = latestTick?.createdAt ? new Date(latestTick.createdAt).getTime() : null;
+    scheduler = latestTickTime === null ? "unknown" : Date.now() - latestTickTime <= IN_PROCESS_HEARTBEAT_FRESH_MS ? "ok" : "failing";
+  } else {
+    scheduler = worker?.enabled === false || worker?.status === "disabled" ? "disabled" : worker?.status ?? "unknown";
+  }
   return {
     database,
     ai: !diag ? "unknown" : diag.ok ? "ok" : "misconfigured",

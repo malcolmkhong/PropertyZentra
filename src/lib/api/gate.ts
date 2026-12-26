@@ -1,5 +1,12 @@
+/**
+ * [INPUT]: depends on NextRequest/NextResponse, Prisma db, clientIpFromHeaders from @/lib/core/request-ip, auth permissions, API rule registry, key hashing and resource state
+ * [OUTPUT]: exports the /api/v1 request gate: API key auth, account/subscription/scope checks, per-key rate limiting and usage audit
+ * [POS]: single choke point for /api/v1 requests run from src/proxy.ts; handlers never repeat key auth, subscription or rate-limit logic
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
+import { clientIpFromHeaders } from "@/lib/core/request-ip";
 import { isLicenseVerificationActive } from "@/lib/auth/permissions";
 import { resolveApiRule, apiScopeForMethod, type ApiRule } from "./registry";
 import { hashApiKey, keyPrefixOf, safeEqualHex } from "./keys";
@@ -223,7 +230,7 @@ export async function evaluateApiRequest(req: NextRequest): Promise<ApiGateResul
       where: { id: key.id },
       data: {
         lastUsedAt: new Date(),
-        lastUsedIp: req.headers.get("x-forwarded-for") ?? "local",
+        lastUsedIp: clientIpFromHeaders(req.headers, "local"),
         requestCount: { increment: 1 },
       },
     })

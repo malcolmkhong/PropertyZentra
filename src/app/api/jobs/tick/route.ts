@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on the cron Bearer secret, ensureApprovedRecurringJobs/runDueJobs from @/features/jobs, and runSchedulerTick from @/lib/automation/scheduler
  * [OUTPUT]: POST /api/jobs/tick — authenticated cron trigger; default mode enqueues daily approved jobs and runs due jobs, ?run=scheduler runs one automation scheduler tick
- * [POS]: protected Cloudflare Cron entry point; never accepts public callers and never starts timers inside Vercel instances
+ * [POS]: protected Cloudflare Cron entry point; never accepts public callers. Only ?run=scheduler reads and records the Worker switch state; daily ticks never overwrite scheduler status.
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextRequest, NextResponse, after } from "next/server";
@@ -27,19 +27,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unknown cron run mode" }, { status: 400 });
   }
 
-  const schedulerSwitch = req.headers.get("x-scheduler-enabled");
-  const switchKnown = schedulerSwitch === "true" || schedulerSwitch === "false";
-  if (switchKnown) {
-    const enabled = schedulerSwitch === "true";
-    await recordComponentStatus({
-      id: "scheduler:worker", area: "Automation", label: "Scheduler switch", stage: "config", enabled,
-      status: enabled ? "unknown" : "disabled",
-      message: enabled ? "Scheduler switch is ON; waiting for a scheduler tick." : "Scheduler switch is OFF (SCHEDULER_TICK_ENABLED=false). Scheduled workflows will not start.",
-    });
-  }
-
   try {
     if (run === "scheduler") {
+      const schedulerSwitch = req.headers.get("x-scheduler-enabled");
+      const switchKnown = schedulerSwitch === "true" || schedulerSwitch === "false";
+      if (switchKnown) {
+        const enabled = schedulerSwitch === "true";
+        await recordComponentStatus({
+          id: "scheduler:worker", area: "Automation", label: "Scheduler switch", stage: "config", enabled,
+          status: enabled ? "unknown" : "disabled",
+          message: enabled ? "Scheduler switch is ON; waiting for a scheduler tick." : "Scheduler switch is OFF (SCHEDULER_TICK_ENABLED=false). Scheduled workflows will not start.",
+        });
+      }
       if (schedulerSwitch === "false") {
         return NextResponse.json({ ok: true, skipped: true, reason: "Scheduler switch is OFF (SCHEDULER_TICK_ENABLED=false)." });
       }

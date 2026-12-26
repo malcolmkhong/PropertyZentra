@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on PRODUCTION_URL, EXPECTED_SHA, EXPECTED_DEPLOYMENT_ID, Vercel API credentials, and the promoted production site
- * [OUTPUT]: verifies health, database, auth, API, static assets, deployment version, and runtime log errors; writes release-metadata/postdeploy.json
- * [POS]: post-promotion verification gate; exits non-zero on critical failure so the release status fails and alerts
+ * [INPUT]: depends on PRODUCTION_URL, EXPECTED_SHA, optional EXPECTED_DEPLOYMENT_ID and the deployed production site
+ * [OUTPUT]: verifies health, database, auth, API, static assets and deployment version; writes release-metadata/postdeploy.json
+ * [POS]: post-deployment verification gate; exits non-zero on critical failure so the release status fails and alerts
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ type HealthPayload = {
   checks?: { database?: string };
 };
 
-const baseUrl = ((process.env.PRODUCTION_URL ?? "").trim() || "https://propertyzentra.vercel.app").replace(/\/+$/, "");
+const baseUrl = ((process.env.PRODUCTION_URL ?? "").trim() || "https://propertyzentra.fly.dev").replace(/\/+$/, "");
 const expectedSha = (process.env.EXPECTED_SHA ?? process.env.RELEASE_SHA ?? "").trim();
 const expectedDeploymentId = (process.env.EXPECTED_DEPLOYMENT_ID ?? "").trim();
 const outFile = process.env.POSTDEPLOY_METADATA_FILE ?? "release-metadata/postdeploy.json";
@@ -165,45 +165,6 @@ async function main(): Promise<void> {
     markOk("static-assets", assetsOk, assetDetail);
   } catch (error) {
     markOk("static-assets", false, error instanceof Error ? error.message : String(error));
-  }
-
-  try {
-    const token = (process.env.VERCEL_TOKEN ?? "").trim();
-    const projectId = (process.env.VERCEL_PROJECT_ID ?? "").trim();
-    const teamId = (process.env.VERCEL_ORG_ID ?? "").trim();
-    if (!token || !projectId || !teamId || !expectedDeploymentId) {
-      markOk("runtime-error-monitor", true, "skipped: Vercel log API credentials or deployment ID absent");
-    } else {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10000);
-      let streamed = "";
-      try {
-        const response = await fetch(
-          `https://api.vercel.com/v1/projects/${projectId}/deployments/${expectedDeploymentId}/runtime-logs?teamId=${teamId}`,
-          { signal: controller.signal, headers: { Authorization: `Bearer ${token}` } },
-        );
-        streamed = await response.text();
-        if (!response.ok) throw new Error(`runtime logs API returned ${response.status}`);
-      } catch (error) {
-        if (!(error instanceof Error && error.name === "AbortError")) throw error;
-      } finally {
-        clearTimeout(timer);
-      }
-      const errorLines = streamed
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .filter((line) => /"level"\s*:\s*"(?:error|fatal)"/i.test(line) || /\b(?:Unhandled|TypeError|ReferenceError):/.test(line));
-      markOk(
-        "runtime-error-monitor",
-        errorLines.length === 0,
-        errorLines.length === 0
-          ? `no error lines observed (streamBytes=${streamed.length})`
-          : `error lines=${errorLines.length} sample=${errorLines[0].slice(0, 200)}`,
-      );
-    }
-  } catch (error) {
-    markOk("runtime-error-monitor", false, error instanceof Error ? error.message : String(error));
   }
 
   const ok = checks.every((check) => check.ok);

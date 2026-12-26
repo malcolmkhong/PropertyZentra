@@ -1,4 +1,11 @@
+/**
+ * [INPUT]: depends on NextRequest/NextResponse, clientIpFromHeaders from @/lib/core/request-ip, TomTom key reader, sanitizer and proxy cache helpers
+ * [OUTPUT]: GET /api/map/tomtom/[...path] proxy for allowlisted read-only TomTom endpoints with server-side key injection and per-IP rate limiting
+ * [POS]: public map API boundary; keeps the TomTom key server-side and caches proxied responses with singleflight and ETag/304
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
+import { clientIpFromHeaders } from "@/lib/core/request-ip";
 import { readTomTomKey } from "@/lib/map/tomtom/server";
 import { stripTomTomApiKey } from "@/lib/map/tomtom/sanitize";
 import {
@@ -42,9 +49,7 @@ const rateStore: RateStore = globalRate.__propertyzentraTomTomRate ?? { hits: ne
 globalRate.__propertyzentraTomTomRate = rateStore;
 
 function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  return clientIpFromHeaders(req.headers);
 }
 
 function allowRequest(req: NextRequest): { allowed: boolean; retryAfterSec: number } {

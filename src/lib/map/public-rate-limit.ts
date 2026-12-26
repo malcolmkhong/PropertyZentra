@@ -1,9 +1,10 @@
 /**
- * [INPUT]: depends on map route requests only
+ * [INPUT]: depends on map route requests and clientIpFromHeaders from @/lib/core/request-ip
  * [OUTPUT]: exports allowMapRequest for public /api/map/traffic and /api/map/poi throttling
  * [POS]: small in-process per-IP limiter protecting public map feed routes from abuse
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
+import { clientIpFromHeaders } from "@/lib/core/request-ip";
 const WINDOW_MS = 60_000;
 const LIMIT = 120;
 const MAX_KEYS = 2_000;
@@ -14,8 +15,7 @@ const store: Store = globalStore.__propertyzentraPublicMapRate ?? { hits: new Ma
 globalStore.__propertyzentraPublicMapRate = store;
 
 export function allowMapRequest(req: Request, limit = LIMIT): { allowed: boolean; retryAfterSec: number } {
-  const forwarded = req.headers.get("x-forwarded-for");
-  const key = forwarded?.split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim() || "unknown";
+  const key = clientIpFromHeaders(req.headers);
   const now = Date.now();
   if (store.hits.size > MAX_KEYS) {
     for (const [existing, hits] of store.hits) {

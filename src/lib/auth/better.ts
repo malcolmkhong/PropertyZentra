@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on better-auth, Prisma adapter, @better-auth/infra dash and sentinel plugins, server env, audit logging and consent bootstrap
+ * [INPUT]: depends on better-auth, Prisma adapter, @better-auth/infra dash and sentinel plugins, server env (including Fly-Client-IP for rate limiting), audit logging and consent bootstrap
  * [OUTPUT]: exports betterAuthServer as the sole auth runtime with Dashboard/Sentinel protection, credential sign-up, Google OAuth, suspended-session blocking and account-creation hooks
  * [POS]: canonical server auth boundary; session helpers, auth pages and client components depend on it
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -33,7 +33,7 @@ export const betterAuthServer = betterAuth({
   database: prismaAdapter(db as never, { provider: "postgresql", transaction: true }),
   advanced: {
     ipAddress: {
-      ipAddressHeaders: ["x-forwarded-for"],
+      ipAddressHeaders: ["fly-client-ip", "x-forwarded-for"],
     },
   },
   user: {

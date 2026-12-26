@@ -20,7 +20,7 @@ The AI assistant gives an indicative price range from recent sales, with the sou
 
 ## 4. Who we share information with
 
-So agents can reply to you quickly, we share your contact details with the agent you choose when you send an enquiry or book a viewing. We also share information with selected service providers who help us run the platform. These include Neon for database storage, Vercel for hosting and delivery, Cloudflare AI Gateway and the selected AI model providers for AI answers, and PostHog for consent-gated website analytics, masked session replay and AI observability. We may share information where we are required to by law. We may also share information to protect accounts, investigate misuse and support claims. We do not share personal data for advertising without your choice. We keep market insights anonymous and aggregated.
+So agents can reply to you quickly, we share your contact details with the agent you choose when you send an enquiry or book a viewing. We also share information with selected service providers who help us run the platform. These include Neon for database storage, Fly.io for hosting and delivery, Cloudflare AI Gateway and the selected AI model providers for AI answers, and PostHog for consent-gated website analytics, masked session replay and AI observability. We may share information where we are required to by law. We may also share information to protect accounts, investigate misuse and support claims. We do not share personal data for advertising without your choice. We keep market insights anonymous and aggregated.
 
 ## 5. Your choices and rights
 
@@ -32,7 +32,7 @@ We take steps to protect your information with security measures suited to the i
 
 ## 7. Information outside Malaysia
 
-Some of our selected service providers are outside Malaysia, including Cloudflare AI Gateway, the selected AI model providers, Neon, Vercel and PostHog (United States or European Union, depending on the project region). We take steps to protect your information when we do so. We use contract terms and transfer safeguards suited to the destination. CROSS_BORDER_AI gives an extra choice for AI processing outside Malaysia; WEB_ANALYTICS, SESSION_REPLAY and AI_CONTENT_DIAGNOSTICS give separate choices for PostHog analytics outside Malaysia. Where the law allows another basis for a transfer, we rely on that basis and still give you this notice.
+Some of our selected service providers are outside Malaysia, including Cloudflare AI Gateway, the selected AI model providers, Neon, Fly.io and PostHog (United States or European Union, depending on the project region). We take steps to protect your information when we do so. We use contract terms and transfer safeguards suited to the destination. CROSS_BORDER_AI gives an extra choice for AI processing outside Malaysia; WEB_ANALYTICS, SESSION_REPLAY and AI_CONTENT_DIAGNOSTICS give separate choices for PostHog analytics outside Malaysia. Where the law allows another basis for a transfer, we rely on that basis and still give you this notice.
 
 ## 8. How long we keep information
 
@@ -48,6 +48,6 @@ We may update this policy to reflect improvements to our services. We show the n
 
 ## 11. Drafting notes for the company lawyer
 
-This draft uses the company template and the approved PRIV-01 clause. It covers the website, AI assistant, memory, Cloudflare AI Gateway, Neon, Vercel and consent-gated PostHog analytics, session replay and AI observability. Company-specific names, numbers, links and addresses are listed in the separate handoff list of placeholders. PDPA cross-border safeguards, the DPO decision, the transfer impact assessment and the meaning of MODEL_TRAINING for each AI provider need the lawyer's written view. This section is drafting material. Remove it before publication.
+This draft uses the company template and the approved PRIV-01 clause. It covers the website, AI assistant, memory, Cloudflare AI Gateway, Neon, Fly.io and consent-gated PostHog analytics, session replay and AI observability. Company-specific names, numbers, links and addresses are listed in the separate handoff list of placeholders. PDPA cross-border safeguards, the DPO decision, the transfer impact assessment and the meaning of MODEL_TRAINING for each AI provider need the lawyer's written view. This section is drafting material. Remove it before publication.
 
 Draft — final check by the company lawyer.
