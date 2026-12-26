@@ -22,9 +22,10 @@ These principles apply to every new or changed:
 - auth, role, session or data-exposure rule.
 
 The target production profile is 1,000 or more active users, with tens to low hundreds of concurrent
-requests at peak, running on Vercel Container Runtime with Neon PostgreSQL, remote AI providers, maps,
-storage and payment gateways. Treat multiple container instances as normal. A design that works only on
-one process is incomplete unless the single-instance limit is explicit and safe.
+requests at peak, running on Fly.io with Neon PostgreSQL, remote AI providers, maps, storage and
+payment gateways. Treat multiple container instances as normal in request code. The current Fly deployment keeps one
+Machine because the in-process scheduler runs there; keep that single-instance limit explicit and
+revisit it before adding a second Machine.
 
 Depth follows risk. Small low-risk changes stay light. Any change touching exposure, money, quota,
 concurrency, background work, paid APIs, storage or hot paths applies the full review gate.
@@ -112,7 +113,7 @@ fixed attempt count. Dead-lettered work is visible to operators. A stale `RUNNIN
 jobs after a crash using an explicit age or heartbeat threshold.
 
 Handlers process a bounded number of items per tick. New cron work requires owner approval and follows
-`docs/CRON-JOB-DECISIONS.md`. In-process schedulers assume every instance starts them; guard them away from Vercel Container and local dev, and use the protected cron tick instead. An every-minute cron request keeps a Vercel Hobby Container instance warm (2 GB × 24/7 = 1,440 GB-hrs/month), so keep the Worker minute trigger disabled until the runtime or plan changes.
+`docs/CRON-JOB-DECISIONS.md`. Fly production currently runs one always-on Machine with the in-process 60-second scheduler; the Cloudflare Worker minute trigger stays disabled to avoid duplicate ticks. Guard timers away from local dev and Vercel deployments, and keep database claims idempotent if a second Machine is added.
 
 Required evidence: claim guard, retry and dead-letter behavior, stale recovery behavior, and the
 restart or duplicate-instance scenario.

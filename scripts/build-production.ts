@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on the Next.js CLI, Node filesystem/child_process APIs, and the git or CI commit SHA
+ * [INPUT]: depends on the Next.js CLI, Node filesystem/child_process APIs, and the git, GITHUB_SHA, VERCEL_GIT_COMMIT_SHA or GIT_COMMIT_SHA build identity
  * [OUTPUT]: builds the standalone Next.js server, copies public and static assets, and prints the build identity
  * [POS]: production container build entry point for Dockerfile.vercel and CI build validation; it never runs migrations or opens a database connection
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -19,7 +19,7 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv): void {
 }
 
 function readCommitSha(): string | undefined {
-  const fromEnv = (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "").trim();
+  const fromEnv = (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? process.env.GIT_COMMIT_SHA ?? "").trim();
   if (fromEnv) return fromEnv;
   const result = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
   const sha = result.status === 0 ? result.stdout.trim() : "";

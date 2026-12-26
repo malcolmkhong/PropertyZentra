@@ -3,10 +3,12 @@
 ## Architecture
 
 ```
-self-hosted production server
+Fly.io production (one always-on Machine)
   instrumentation.ts -> scheduler-gate.ts -> scheduler.ts (60s loop)
-Vercel / external trigger
-  Cloudflare Worker cron (* * * * *) -> POST /api/jobs/tick?run=scheduler
+External trigger (retention jobs)
+  Cloudflare Worker cron (0 19 * * *, 30 19 * * *) -> POST /api/jobs/tick
+  Every-minute trigger stays off (SCHEDULER_TICK_ENABLED=false) because
+  the Fly host runs the in-process timer.
         └── scheduler.ts   runSchedulerTick(): due SCHEDULE workflows, blog publish,
               │            new-match queue, appointment lifecycle, stale recovery,
               │            heartbeat every 15 min, map cache prune at minute 13 UTC
@@ -18,7 +20,7 @@ Vercel / external trigger
                     └── Workflow.lastRunAt / nextRunAt advanced by intervalMinutes
 ```
 
-- **Scheduler gate:** local dev and tests never start the timer. Vercel Container instances never start it either; they use `/api/jobs/tick?run=scheduler`. The Worker every-minute trigger is disabled (`SCHEDULER_TICK_ENABLED=false`) while the project stays on Vercel Hobby Container because one always-warm 2 GB instance costs 1,440 GB-hrs/month against the 360 GB-hr allowance. Owner decision 2026-12-25: stay on Hobby and keep the minute scheduler paused; scheduled workflows, scheduled blog publishing, new-match notifications and appointment lifecycle ticks do not run on Vercel until activation. Daily retention jobs continue.
+- **Scheduler gate:** local dev and tests never start the timer. Vercel Container instances never start it either; they use `/api/jobs/tick?run=scheduler`. Fly production is one always-on Machine with `VERCEL` unset, so `instrumentation.ts` starts the in-process 60-second loop. The Worker every-minute trigger stays off (`SCHEDULER_TICK_ENABLED=false`) to avoid duplicate ticks; the Worker's two daily triggers call `https://propertyzentra.fly.dev/api/jobs/tick` for retention jobs. Keep one Fly Machine while the in-process scheduler is active.
 - **Dedupe:** a `globalThis` in-flight set guards one process; across cron instances a per-workflow Postgres advisory lock guards the active-run check and `WorkflowRun` creation, and the DB `RUNNING` row guards concurrent starts. Scheduled occurrences claim `nextRunAt` atomically before starting.
 - **Recovery:** a `RUNNING` row is stale only after its workflow's `timeoutMinutes` plus a 5-minute grace window; live runs in another instance are never closed. Workflow runs enforce a total deadline (capped at 240 seconds on the cron route under its 300-second `maxDuration`) and mark timed-out work complete for the next scheduled occurrence.
 - **Cancellation:** each step checks the DB run status before starting, so a cancel request from another instance stops remaining steps.

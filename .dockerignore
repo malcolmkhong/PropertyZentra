@@ -4,6 +4,7 @@ node_modules
 .turbo
 .vercel
 .git
+.github
 .env
 .env.*
 db
@@ -12,7 +13,13 @@ test-results
 tool-results
 agent-ctx
 .claude
+.codeatlas
+.codeatlasignore
+CODEATLAS.md
+CODEATLAS.mmd
 docs
 coverage
+release-metadata
+playwright-report
 *.log
 *.tsbuildinfo

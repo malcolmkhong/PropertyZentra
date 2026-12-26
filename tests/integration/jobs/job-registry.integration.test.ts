@@ -96,6 +96,23 @@ describe("cron job runner", () => {
     expect(byId.get("integration:turnstile")?.status).toBe("disabled");
   });
 
+  test("a daily tick with the Worker switch header does not overwrite scheduler state", async () => {
+    const { recordComponentStatus } = await import("@/lib/core/validation");
+    await recordComponentStatus({
+      id: "scheduler:worker", area: "Automation", label: "Scheduler switch", stage: "config",
+      enabled: true, status: "ok", message: "Scheduler ready for test.",
+    });
+    const response = await fetch(`${server.origin}/api/jobs/tick`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${CRON_SECRET_VALUE}`, "X-Scheduler-Enabled": "false" },
+    });
+    expect(response.status).toBe(200);
+    const status = await db.setting.findUnique({ where: { key: "pipelineStatus" }, select: { value: true } });
+    const parsed = JSON.parse(status?.value ?? "{}") as Record<string, { status?: string; enabled?: boolean }>;
+    expect(parsed["scheduler:worker"]?.status).toBe("ok");
+    expect(parsed["scheduler:worker"]?.enabled).toBe(true);
+  });
+
   test("a second tick does not rerun the dead-lettered job", async () => {
     const before = await db.aiJobLedger.findUnique({ where: { id: jobId } });
     const response = await fetch(`${server.origin}/api/jobs/tick`, {

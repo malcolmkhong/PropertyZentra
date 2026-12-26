@@ -20,7 +20,7 @@ Pembantu AI menunjukkan julat harga indikatif berdasarkan jualan terkini berhamp
 
 ## 4. Dengan siapa kami berkongsi maklumat
 
-Supaya ejen boleh membalas anda dengan cepat, kami berkongsi butiran hubungan anda dengan ejen yang anda pilih apabila anda menghantar pertanyaan atau menempah tontonan. Kami juga berkongsi maklumat dengan pembekal perkhidmatan terpilih yang membantu kami mengendalikan platform. Ini termasuk Neon untuk penyimpanan pangkalan data, Vercel untuk penghosan dan penghantaran, Cloudflare AI Gateway dan pembekal model AI terpilih untuk jawapan AI, serta PostHog untuk analitik laman web, rakaman sesi bertopeng dan pemerhatian AI yang dikawal persetujuan. Kami boleh berkongsi maklumat jika kami dikehendaki oleh undang-undang. Kami juga boleh berkongsi maklumat untuk melindungi akaun, menyiasat penyalahgunaan dan menyokong tuntutan. Kami tidak berkongsi data peribadi untuk pengiklanan tanpa pilihan anda. Kami mengekalkan pandangan pasaran secara agregat dan tanpa pengenalan.
+Supaya ejen boleh membalas anda dengan cepat, kami berkongsi butiran hubungan anda dengan ejen yang anda pilih apabila anda menghantar pertanyaan atau menempah tontonan. Kami juga berkongsi maklumat dengan pembekal perkhidmatan terpilih yang membantu kami mengendalikan platform. Ini termasuk Neon untuk penyimpanan pangkalan data, Fly.io untuk penghosan dan penghantaran, Cloudflare AI Gateway dan pembekal model AI terpilih untuk jawapan AI, serta PostHog untuk analitik laman web, rakaman sesi bertopeng dan pemerhatian AI yang dikawal persetujuan. Kami boleh berkongsi maklumat jika kami dikehendaki oleh undang-undang. Kami juga boleh berkongsi maklumat untuk melindungi akaun, menyiasat penyalahgunaan dan menyokong tuntutan. Kami tidak berkongsi data peribadi untuk pengiklanan tanpa pilihan anda. Kami mengekalkan pandangan pasaran secara agregat dan tanpa pengenalan.
 
 ## 5. Pilihan dan hak anda
 
@@ -32,7 +32,7 @@ Kami mengambil langkah untuk melindungi maklumat anda dengan langkah keselamatan
 
 ## 7. Maklumat di luar Malaysia
 
-Sesetengah pembekal perkhidmatan terpilih kami berada di luar Malaysia, termasuk Cloudflare AI Gateway, pembekal model AI terpilih, Neon, Vercel dan PostHog (Amerika Syarikat atau Kesatuan Eropah, bergantung pada wilayah projek). Kami mengambil langkah untuk melindungi maklumat anda apabila berbuat demikian. Kami menggunakan terma kontrak dan langkah perlindungan pemindahan yang sesuai dengan destinasi tersebut. CROSS_BORDER_AI memberikan pilihan tambahan untuk pemprosesan AI di luar Malaysia; WEB_ANALYTICS, SESSION_REPLAY dan AI_CONTENT_DIAGNOSTICS memberikan pilihan berasingan untuk analitik PostHog di luar Malaysia. Apabila undang-undang mengizinkan asas lain untuk pemindahan, kami bergantung pada asas itu dan tetap memberikan notis ini kepada anda.
+Sesetengah pembekal perkhidmatan terpilih kami berada di luar Malaysia, termasuk Cloudflare AI Gateway, pembekal model AI terpilih, Neon, Fly.io dan PostHog (Amerika Syarikat atau Kesatuan Eropah, bergantung pada wilayah projek). Kami mengambil langkah untuk melindungi maklumat anda apabila berbuat demikian. Kami menggunakan terma kontrak dan langkah perlindungan pemindahan yang sesuai dengan destinasi tersebut. CROSS_BORDER_AI memberikan pilihan tambahan untuk pemprosesan AI di luar Malaysia; WEB_ANALYTICS, SESSION_REPLAY dan AI_CONTENT_DIAGNOSTICS memberikan pilihan berasingan untuk analitik PostHog di luar Malaysia. Apabila undang-undang mengizinkan asas lain untuk pemindahan, kami bergantung pada asas itu dan tetap memberikan notis ini kepada anda.
 
 ## 8. Tempoh kami menyimpan maklumat
 
@@ -48,6 +48,6 @@ Kami boleh mengemas kini dasar ini untuk mencerminkan penambahbaikan perkhidmata
 
 ## 11. Nota draf untuk peguam syarikat
 
-Draf ini menggunakan templat syarikat dan klausa PRIV-01 yang diluluskan. Ia merangkumi laman web, pembantu AI, ingatan, Cloudflare AI Gateway, Neon, Vercel serta analitik, rakaman sesi dan pemerhatian AI PostHog yang dikawal persetujuan. Nama, nombor, pautan dan alamat khusus syarikat disenaraikan dalam senarai serahan berasingan bagi maklumat syarikat yang belum dimaklumkan. Perlindungan pemindahan rentas sempadan PDPA, keputusan DPO, penilaian kesan pemindahan dan maksud MODEL_TRAINING bagi setiap pembekal AI memerlukan panduan bertulis peguam. Bahagian ini adalah bahan draf. Buangnya sebelum penerbitan.
+Draf ini menggunakan templat syarikat dan klausa PRIV-01 yang diluluskan. Ia merangkumi laman web, pembantu AI, ingatan, Cloudflare AI Gateway, Neon, Fly.io serta analitik, rakaman sesi dan pemerhatian AI PostHog yang dikawal persetujuan. Nama, nombor, pautan dan alamat khusus syarikat disenaraikan dalam senarai serahan berasingan bagi maklumat syarikat yang belum dimaklumkan. Perlindungan pemindahan rentas sempadan PDPA, keputusan DPO, penilaian kesan pemindahan dan maksud MODEL_TRAINING bagi setiap pembekal AI memerlukan panduan bertulis peguam. Bahagian ini adalah bahan draf. Buangnya sebelum penerbitan.
 
 Draft — final check by the company lawyer.

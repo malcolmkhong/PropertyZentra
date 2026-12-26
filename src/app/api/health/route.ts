@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on db from @/lib/core/db and Vercel/GitHub system environment variables
+ * [INPUT]: depends on db from @/lib/core/db and commit/environment system variables (VERCEL_GIT_COMMIT_SHA, GIT_COMMIT_SHA, VERCEL_DEPLOYMENT_ID, VERCEL_ENV, NODE_ENV)
  * [OUTPUT]: GET /api/health returns release identity, deployment ID and dependency checks (database, AI config, storage, scheduler)
- * [POS]: public deployment verification endpoint used by scripts/verify-production.ts after promotion
+ * [POS]: public deployment verification endpoint used by scripts/verify-production.ts after deployment
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { NextResponse } from "next/server";

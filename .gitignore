@@ -16,6 +16,7 @@ node_modules
 
 # generated local artifacts
 /codeatlas.html
+/release-metadata/
 
 # scratch uploads
 /download/

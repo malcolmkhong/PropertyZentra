@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# [INPUT]: depends on the Bun lockfile, Prisma schema, Next.js source, and public assets; build uses no database credentials
-# [OUTPUT]: produces one Next.js standalone server image on port 80 for Vercel Container Runtime
-# [POS]: root Vercel container build entry point; uses scripts/build-production.ts and never runs migrations
+# [INPUT]: depends on the Bun lockfile, Prisma schema, Next.js source, public assets and optional public build args; build uses no database credentials
+# [OUTPUT]: produces one Next.js standalone server image on port 80 for Fly.io and other Docker hosts
+# [POS]: root Docker build entry point; uses scripts/build-production.ts and never runs migrations
 # [PROTOCOL]: Update this header on change, then check CLAUDE.md
 
 FROM oven/bun:1.4.4 AS builder
@@ -10,6 +10,17 @@ WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV BUILD_STANDALONE=1
+
+ARG GIT_COMMIT_SHA=""
+ARG NEXT_PUBLIC_APP_URL=""
+ARG NEXT_PUBLIC_POSTHOG_HOST=""
+ARG NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=""
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=""
+ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+ENV NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST}
+ENV NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=${NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN}
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
 
 COPY package.json bun.lock ./
 COPY prisma ./prisma
@@ -21,6 +32,8 @@ RUN bun scripts/build-production.ts
 FROM node:26-bookworm-slim AS runner
 WORKDIR /app
 
+ARG GIT_COMMIT_SHA=""
+ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0

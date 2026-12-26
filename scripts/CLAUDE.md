@@ -4,12 +4,12 @@
 
 Build and release-infrastructure entry points. These files run outside Next.js request handling.
 
-- `build-production.ts`: builds standalone Next.js output and copies static/public assets; strips `DATABASE_URL`/`DIRECT_URL` from the build environment, sets `NEXT_DEPLOYMENT_ID` for non-Vercel builds, never runs migrations.
+- `build-production.ts`: builds standalone Next.js output and copies static/public assets; strips `DATABASE_URL`/`DIRECT_URL` from the build environment, reads `GIT_COMMIT_SHA` for Docker/Fly identity and sets `NEXT_DEPLOYMENT_ID`, never runs migrations.
 - `migrate-production.ts`: `deploy` acquires the Postgres advisory lock, runs `prisma migrate deploy` once with `DIRECT_URL`, verifies `_prisma_migrations`; `verify` repeats status and integrity checks; writes migration metadata JSON.
-- `deployment-compat.ts`: validates Dockerfile build-only boundary, `.dockerignore` env exclusions, `vercel.json` main deployment disable, package scripts, Next standalone/deploymentId config, and destructive-SQL migration policy.
+- `deployment-compat.ts`: validates Dockerfile build-only boundary, optional public build arguments, `.dockerignore` env exclusions, `fly.toml` Dockerfile/port/always-on/health-check settings, `vercel.json` main deployment disable, package scripts, Next standalone/deploymentId config, and destructive-SQL migration policy.
 - `security-audit.ts`: runs `bun audit --production --json`, compares high/critical advisories against `security-audit-baseline.json`, and fails on new findings; `--write-baseline` is an owner-approved baseline refresh.
-- `release-vercel.ts`: `stage` enforces Container/staging mode and creates or reuses a production-target Vercel deployment, resolves the VCR image digest when present or falls back to deployment build metadata when no VCR repository/tag exists, writes `predeploy.json`; `promote` promotes the staged deployment without rebuild; `summary` writes `release.json` and job summary.
-- `verify-production.ts`: post-promotion checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets, deployment version, and runtime error log stream; writes `postdeploy.json`.
+- `release-vercel.ts`: legacy Vercel release script (`stage`, `promote`, `summary`); no longer called by the production workflow.
+- `verify-production.ts`: post-deployment checks for `/api/health`, DB connectivity, auth endpoints, public APIs, static assets and deployment version; writes `postdeploy.json`. Fly logs are checked separately with `flyctl logs`.
 - `security-audit-baseline.json`: accepted high/critical production advisory baseline (43 entries after removing `next-auth`).
 - `neon-readiness.ts`: prints Neon connection readiness as JSON.
 - `ai-upgrade-migration.ts`: read-only Phase 2-4 migration `preflight` counts and `verify` checks (backfill coverage, legacy mapping, selected-model catalog presence, plaintext credential detection); prints sanitized JSON only, exits non-zero on verification issues.

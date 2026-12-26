@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on repository files: Dockerfile.vercel, .dockerignore, package.json, bun.lock, vercel.json, next.config.ts, and prisma/migrations
- * [OUTPUT]: validates deployment compatibility and migration safety; exits non-zero with a concrete failure list
+ * [INPUT]: depends on repository files: Dockerfile.vercel, fly.toml, .dockerignore, package.json, bun.lock, vercel.json, next.config.ts, and prisma/migrations
+ * [OUTPUT]: validates Fly/Docker deployment compatibility and migration safety; exits non-zero with a concrete failure list
  * [POS]: CI compatibility gate shared by Verify and auto-promote; catches build/migration/platform regressions before a release
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
@@ -51,17 +51,34 @@ if (!existsSync("bun.lock")) failures.push("bun.lock is required for frozen inst
 const dockerfile = "Dockerfile.vercel";
 requireContains(dockerfile, "scripts/build-production.ts", "container build must use the build-only script");
 requireContains(dockerfile, "server.js", "container must run the standalone server");
-requireContains(dockerfile, "PORT=80", "Vercel Container Runtime expects port 80");
+requireContains(dockerfile, "PORT=80", "Fly and Docker hosts route to the server on port 80");
 requireNotContains(dockerfile, /migrate\s+deploy|migrate-production|build-with-migrations/i, "database migrations must not run during image construction");
 requireNotContains(dockerfile, /^\s*(?:ENV|ARG)\s+(?:DIRECT_URL|DATABASE_URL)\b/im, "database credentials must not be embedded in image build config");
 requireNotContains(dockerfile, /COPY\s+[^\n]*\.env/i, "environment files must not be copied into the image");
 
+const flyConfig = read("fly.toml");
+if (flyConfig) {
+  requireContains("fly.toml", 'dockerfile = "Dockerfile.vercel"', "Fly must deploy the standalone image");
+  requireContains("fly.toml", "internal_port = 80", "Fly must route to the server on port 80");
+  requireContains("fly.toml", 'auto_stop_machines = "off"', "production needs one always-on Machine for the in-process scheduler");
+  requireContains("fly.toml", 'path = "/api/health"', "Fly must health-check the database-backed health route");
+}
+
 const dockerignore = read(".dockerignore");
+if (dockerignore && /\r/.test(dockerignore)) {
+  failures.push(".dockerignore must use LF line endings; CRLF makes Docker ignore rules ineffective");
+}
 if (dockerignore && !/(?:^|\n)\.env(?:\s|$)/.test(dockerignore)) {
   failures.push(".dockerignore must exclude .env");
 }
 if (dockerignore && !/(?:^|\n)\.env\.\*/.test(dockerignore)) {
   failures.push(".dockerignore must exclude .env.*");
+}
+if (dockerignore && !/(?:^|\n)node_modules(?:\s|$)/.test(dockerignore)) {
+  failures.push(".dockerignore must exclude node_modules");
+}
+if (dockerignore && !/(?:^|\n)\.next(?:\s|$)/.test(dockerignore)) {
+  failures.push(".dockerignore must exclude .next");
 }
 
 requireNotContains("scripts/build-production.ts", /prisma\s+migrate|migrate-production|new\s+PrismaClient|new\s+Client/i, "production build must be database-free");
@@ -73,10 +90,8 @@ if (vercelConfigText) {
       git?: { deploymentEnabled?: boolean | Record<string, boolean> };
     };
     const enabled = vercelConfig.git?.deploymentEnabled;
-    if (enabled === false) {
-      failures.push("vercel.json git.deploymentEnabled=false disables preview deployments required by auto-promote");
-    } else if (!enabled || typeof enabled !== "object" || enabled.main !== false) {
-      failures.push("vercel.json git.deploymentEnabled.main must be false so the release job owns production deployments");
+    if (enabled !== false && (!enabled || typeof enabled !== "object" || enabled.main !== false)) {
+      failures.push("vercel.json git.deploymentEnabled.main must be false; Fly owns production releases");
     }
   } catch {
     failures.push("vercel.json is not valid JSON");

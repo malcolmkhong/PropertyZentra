@@ -20,7 +20,8 @@ while keeping the same architecture boundaries:
 | AI | **Pluggable AI Gateway layer** (`src/lib/ai/gateway/`, Cloudflare adapter default) + **OpenAI/Anthropic-compatible wire adapters**; direct provider calls only in non-production (`AI_RUNTIME_MODE=dev-direct`) | Admin chooses the platform provider/model in Settings → AI provider and manages dynamic custom providers at `/admin/ai/providers`; `/admin/ai/models` manages the separate Cloudflare catalogue. Gateway URL/header rules stay in the gateway adapter; wire adapters are gateway-agnostic. Production fails closed if the active gateway is unconfigured. |
 | Validation | **Zod available; manual validation in API routes** | Every endpoint validates/clamps inputs (see `API.md`) |
 | Cache | **DB-backed quotas; no Redis at 100–500 DAU** | Neon tables hold usage, limits, and job claims. Add Redis only if DB counters become hot. |
-| Background jobs | **Cloudflare Workers Cron → protected `/api/jobs/tick` + DB job ledger** | Avoid Vercel Hobby once/day cron restriction and in-process scheduler limits at scale. |
+| Hosting | **Fly.io (one always-on Docker Machine in Singapore)** | `fly.toml` runs the standalone Next.js image on port 80; the host starts the in-process 60-second scheduler. Neon, Cloudflare R2 and Cloudflare AI Gateway stay external. |
+| Background jobs | **In-process scheduler on Fly + Cloudflare Workers Cron for daily retention** | Fly runs due workflows, blog publishing, notifications, appointments, stale recovery, heartbeat and map prune. Worker daily triggers call the protected `/api/jobs/tick`; the every-minute trigger stays off to avoid duplicate ticks. |
 
 ## Explicitly avoided
 

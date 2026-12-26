@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Cloudflare ScheduledController/ExecutionContext types, Worker secrets CRON_SECRET and JOB_TICK_URL, and SCHEDULER_TICK_ENABLED var
  * [OUTPUT]: default Worker scheduled handler; POSTs authenticated ticks to /api/jobs/tick, adding ?run=scheduler for the every-minute trigger when enabled
- * [POS]: Cloudflare Cron boundary under workers/cron-tick; calls the protected Vercel route and never executes business logic itself
+ * [POS]: Cloudflare Cron boundary under workers/cron-tick; calls the protected Fly.io route and never executes business logic itself
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 
@@ -13,7 +13,7 @@ export interface Env {
   SCHEDULER_TICK_ENABLED?: string;
 }
 
-const DEFAULT_JOB_TICK_URL = "https://propertyzentra.vercel.app/api/jobs/tick";
+const DEFAULT_JOB_TICK_URL = "https://propertyzentra.fly.dev/api/jobs/tick";
 const SCHEDULER_CRON = "* * * * *";
 
 function endpointFor(base: string, cron: string): string {
