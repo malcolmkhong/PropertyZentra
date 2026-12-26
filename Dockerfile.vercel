@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # [INPUT]: depends on the Bun lockfile, Prisma schema, Next.js source, public assets and optional public build args; build uses no database credentials
-# [OUTPUT]: produces one Next.js standalone server image on port 80 for Fly.io and other Docker hosts
+# [OUTPUT]: produces one Next.js standalone server image on port 80 for Vercel Container Runtime and other Docker hosts
 # [POS]: root Docker build entry point; uses scripts/build-production.ts and never runs migrations
 # [PROTOCOL]: Update this header on change, then check CLAUDE.md
 
