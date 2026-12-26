@@ -13,6 +13,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/layout/auth-provider";
 import { AnalyticsConsent } from "@/components/layout/analytics-consent";
 import { AiDockLoader } from "@/components/chat/ai-dock-loader";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -68,6 +69,7 @@ export default function RootLayout({
           <AnalyticsConsent />
         </AuthProvider>
         <Toaster position="top-right" richColors />
+        <SpeedInsights />
       </body>
     </html>
   );
