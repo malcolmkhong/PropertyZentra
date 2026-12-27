@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on Next.js fonts, global styles, auth provider, lazy AI dock loader, analytics consent bridge, NEXT_PUBLIC_APP_URL and BETTER_AUTH_IDENTIFY_URL server env
  * [OUTPUT]: provides the root application layout and public Sentinel identify URL metadata for every route
- * [POS]: app root shell; forces dynamic rendering so builds never query runtime data and mounts only the lightweight dock loader and consent bridge
+ * [POS]: app root shell; forces dynamic rendering so builds never query runtime data and mounts only the lightweight dock loader and consent bridge; the bridge owns consent-gated PostHog and Vercel Speed Insights
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 export const dynamic = "force-dynamic";
@@ -13,7 +13,6 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/layout/auth-provider";
 import { AnalyticsConsent } from "@/components/layout/analytics-consent";
 import { AiDockLoader } from "@/components/chat/ai-dock-loader";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -69,7 +68,6 @@ export default function RootLayout({
           <AnalyticsConsent />
         </AuthProvider>
         <Toaster position="top-right" richColors />
-        <SpeedInsights />
       </body>
     </html>
   );

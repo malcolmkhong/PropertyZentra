@@ -1,6 +1,6 @@
 # Kata Persetujuan AI dan Analitik — Lapan Jenis Persetujuan
 
-Dikemas kini: 2026-12-25 · Versi 1.1
+Dikemas kini: 2026-12-28 · Versi 1.2
 
 Baris ini diletakkan di sebelah lapan suis dalam Akaun → Persetujuan. Setiap baris menggunakan kunci persetujuan daripada kod. Setiap suis dimatikan sehingga pengguna menghidupkannya. Dasar Privasi menjelaskan lapan tujuan yang sama. Pelawat tanpa akaun memilih analitik laman web dan rakaman sesi dalam sepanduk analitik; kawalan lain memerlukan akaun.
 
@@ -26,7 +26,7 @@ Supaya pembantu itu boleh menggunakan model yang anda pilih, pilihan ini membole
 
 ## 6. WEB_ANALYTICS
 
-Supaya kami dapat memahami halaman yang membantu anda dan menambah baik laman, PostHog merekodkan lawatan halaman, sesi, corong, tindakan utama serta maklumat peranti atau negara pada tahap kasar di halaman awam. Tiada analitik bermula sehingga anda memilihnya. Anda boleh mematikannya pada bila-bila masa dalam Akaun → Persetujuan atau melalui Pilihan privasi.
+Supaya kami dapat memahami halaman yang membantu anda, menambah baik laman dan menjadikan halaman awam dimuatkan dengan lebih lancar, PostHog merekodkan lawatan halaman, sesi, corong, tindakan utama serta maklumat peranti atau negara pada tahap kasar di halaman awam, dan Vercel Speed Insights merekodkan kelajuan halaman dan pengalaman pemuatan di halaman awam. Tiada analitik bermula sehingga anda memilihnya. Anda boleh mematikannya pada bila-bila masa dalam Akaun → Persetujuan atau melalui Pilihan privasi.
 
 ## 7. SESSION_REPLAY
 
@@ -42,6 +42,6 @@ Saya bersetuju dengan Terma Penggunaan dan Dasar Privasi, supaya saya boleh meny
 
 ## 10. Nota draf untuk peguam syarikat
 
-Lapan kunci sepadan dengan jenis persetujuan dalam kod. Kata ini menggunakan corak manfaat syarikat dan mengekalkan baris penarikan balik yang jelas. Peguam mesti mengesahkan asas undang-undang bagi MODEL_TRAINING dengan setiap pembekal AI, langkah perlindungan pemindahan bagi CROSS_BORDER_AI, serta wilayah, tempoh simpanan dan perlindungan rentas sempadan PostHog. Bahagian ini adalah bahan draf. Buangnya sebelum penerbitan.
+Lapan kunci sepadan dengan jenis persetujuan dalam kod. Kata ini menggunakan corak manfaat syarikat dan mengekalkan baris penarikan balik yang jelas. Peguam mesti mengesahkan asas undang-undang bagi MODEL_TRAINING dengan setiap pembekal AI, langkah perlindungan pemindahan bagi CROSS_BORDER_AI, serta wilayah, tempoh simpanan dan perlindungan rentas sempadan PostHog dan Vercel Speed Insights. Bahagian ini adalah bahan draf. Buangnya sebelum penerbitan.
 
 Draft — final check by the company lawyer.

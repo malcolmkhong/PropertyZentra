@@ -1,7 +1,7 @@
 # Remaining Tasks Tracker
 
 Status: active tracker
-Last checked against code: 2026-12-26
+Last checked against code: 2026-12-28
 Project: PropertyZentra
 
 ## How to read this file
@@ -55,7 +55,7 @@ Update rule:
 | **R7 — R2 archive and restore** | Encrypted R2 archive upload, checksum-verified restore, admin archive page/API, retention-before-delete job and tests exist. | MEMBER archive policy conflict, tenant identity, hardcoded 90-day cutoff/settings, gzip/key policy, agent/investor restore path, expiry/account-deletion cleanup. |
 | **R7b — R2 media** | Uploads go to R2 under `media/`; `/api/media/[fileName]` serves WebP with immutable caching; validation and listing exist. `deleteMediaObject()` exists in `src/lib/media/media.ts`. | No delete API or orphan-cleanup job; Preview needs a separate bucket/prefix in code before uploads are enabled there. |
 | **Phase 6 / R9 — Dataset snapshots and owner evaluation** | Basic dataset flow passes: draft, approve, aggregate export, `MODEL_TRAINING` consent gate, below-20 cohort filtering in the API, and `AiDatasetSnapshot` model. | No audit trail or exported basis/approver/expiry metadata; same admin can create and approve; expiry optional with no cleanup; `sourceCriteria`/`filePath` unused; `AnalyticsFact` has no reader/writer; owner analytics live-queries without cohort suppression; no anonymization service or 7-day analytics-copy cleanup; no test proving below-20 suppression. |
-| **R10 — Legal final check** | Consent wording exists in code; privacy policy was updated for consent-gated PostHog wording on 2026-12-25. | Lawyer review for all legal drafts, retention-period reconciliation, cross-border/`MODEL_TRAINING` wording, publishing legal pages, removing draft footers. |
+| **R10 — Legal final check** | Consent wording exists in code; privacy policy and consent wording were updated for consent-gated PostHog and Vercel Speed Insights wording on 2026-12-28. | Lawyer review for all legal drafts, retention-period reconciliation, cross-border/`MODEL_TRAINING` wording, publishing legal pages, removing draft footers. |
 
 ### Production hosting
 
@@ -397,6 +397,7 @@ Remaining:
 
 | Date | Scope | Result |
 |---|---|---|
+| 2026-12-28 | Speed Insights consent and privacy gaps | Moved Vercel Speed Insights into the root consent bridge, added a `WEB_ANALYTICS`-aware `beforeSend` gate (public paths only, strips query/hash, drops events after withdrawal), bumped `CONSENT_POLICY_VERSION` to 2026-12-28, and updated EN/BM privacy and consent wording plus L2/L3 docs. `tests/phase0` 99/99, legal checker PASS, `tsc --noEmit`, ESLint, standalone production build, `verify:compat` and `verify:security` passed. Temporary rendered consent-gate test passed and was removed. Not deployed; browser E2E not run. |
 | 2026-12-27 | Vercel Pro production switch | Restored Vercel staged Container release workflow, Vercel post-promotion verification with runtime logs, Worker `JOB_TICK_URL=https://propertyzentra.vercel.app/api/jobs/tick` and `SCHEDULER_TICK_ENABLED=true`, Vercel env/Vercel module docs and privacy processor wording; GitHub `PRODUCTION_URL` and `NEXT_PUBLIC_APP_URL` variables set to Vercel origin; local `verify:compat`, `verify:env`, `tsc --noEmit`, ESLint and standalone production build passed; phase0 97/97 passed. Release pipeline integration tests require a local app server and were not rerun. Production release and Fluid CPU measurement pending. |
 | 2026-12-26 | Fly.io production migration | `https://propertyzentra.fly.dev` live from one 1 GB always-on Machine in `sin`; `verify-production.ts` all checks pass; `/api/health` database/AI/storage/scheduler all `ok`; scheduler heartbeat + due Blog Research workflow run observed; real admin sign-in, capabilities and AI chat returned `OK` via `MiniMax-M2.5` (test consent/session cleaned up); Cloudflare Worker redeployed with Fly `JOB_TICK_URL`; authenticated `/api/jobs/tick` 200; Fly trial stops Machine every 5 minutes until owner adds a card; phase0 tests 97/97, scheduler-contract/validation 14/14, job-registry 6/6, `request-ip` 3/3; typecheck/lint/compat/env pass. |
 | 2026-12-26 | Pipeline validation and status upgrade | Component/contract suite 586/586; full integration suite all files pass; full flow suite all files pass (including new `ai-readiness-gate`); `bunx tsc --noEmit`, `bun run lint`, standalone production build (no DB env), `verify:security`, `verify:compat` and `verify:env` pass. Browser E2E not run (owner verifies UI; browser automation prohibited); commit `71cf0a9`. |
