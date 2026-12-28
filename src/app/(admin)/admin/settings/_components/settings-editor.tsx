@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on /api/admin/settings, field components, map provider keys and section catalogs
+ * [OUTPUT]: exports SettingsEditor client island for /admin/settings
+ * [POS]: admin settings screen client island; groups Setting rows into collapsible sections including Data retention cutoffs
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
@@ -122,9 +128,11 @@ const SECTION_DEFS: SectionDef[] = [
   {
     id: "retention",
     title: "Data retention",
-    description: "Daily governance cleanup cutoffs for memory tombstones, audit, usage and consent rows",
+    description: "Daily cleanup and chat retention cutoffs for chat history, archived chat, memory tombstones, audit, usage and consent rows",
     icon: Archive,
     keys: [
+      "retentionChatHistoryDays",
+      "retentionChatArchiveDays",
       "retentionMemoryDeletedDays",
       "retentionMemoryExpiredDays",
       "retentionAuditDays",

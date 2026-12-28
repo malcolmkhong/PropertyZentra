@@ -32,6 +32,7 @@ type ArchiveRow = {
 
 type RestoredEnvelope = {
   schema?: string;
+  ownerType?: string;
   tenantId?: string;
   role?: string;
   sessionId?: string;
@@ -92,7 +93,7 @@ export function ArchiveManager() {
           <TableHeader>
             <TableRow>
               <TableHead>Session</TableHead>
-              <TableHead>Tenant</TableHead>
+              <TableHead>Owner</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Object key</TableHead>
               <TableHead>Size</TableHead>
@@ -136,7 +137,7 @@ export function ArchiveManager() {
           <CardHeader>
             <CardTitle className="text-base">Restored archive {restored.archiveId}</CardTitle>
             <CardDescription>
-              {restored.archive.schema ?? "unknown schema"} · session {restored.archive.sessionId ?? "—"} · role {restored.archive.role ?? "—"}
+              {restored.archive.schema ?? "unknown schema"} · owner {restored.archive.ownerType ?? "USER"} {restored.archive.tenantId ?? "—"} · session {restored.archive.sessionId ?? "—"} · role {restored.archive.role ?? "—"}
             </CardDescription>
           </CardHeader>
           <CardContent>

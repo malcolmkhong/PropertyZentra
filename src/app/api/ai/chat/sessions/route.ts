@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: depends on Prisma ChatSession, active-user guard and assistant resolver
+ * [OUTPUT]: GET lists the signed-in user's recent sessions for one assistant; DELETE clears one session or the assistant's history
+ * [POS]: chat history account boundary; retention runs separately through the scheduler from Settings → Data retention
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/core/db";
 import { requireActiveUser } from "@/lib/auth/server/session";
@@ -5,7 +11,7 @@ import { assistantRequestOf, resolveChatAssistant } from "@/lib/ai/chat-assistan
 
 export const dynamic = "force-dynamic";
 
-// GET /api/ai/chat/sessions?assistant= — the signed-in user's recent chats with THIS assistant (90-day retention is enforced by the scheduler)
+// GET /api/ai/chat/sessions?assistant= — the signed-in user's recent chats with THIS assistant (retention is enforced by the scheduler)
 export async function GET(req: NextRequest) {
   const { user, error } = await requireActiveUser();
   if (error) return error;

@@ -5,7 +5,7 @@ Admin-only data governance API surface under `requireAdminFresh()`. Routes never
 
 - `access-audit/route.ts`: merged MEMORY/KB/SYSTEM audit rows with actor/action/date/scope filters and server-side CSV; secret-like text is redacted.
 - `analytics/route.ts`: owner analytics payload (calls, messages, tokens, cached tokens, USD/MYR cost, model/provider split, trends, accounts, memory, KB).
-- `archive/route.ts`: list and checksum-verified restore of encrypted chat archives.
+- `archive/route.ts`: admin list and checksum-verified restore of encrypted chat archives (owner id = agency id or user id).
 - `consent/route.ts`: read-only paginated consent audit with search/type/status filters and CSV export.
 - `datasets/route.ts`: dataset snapshots; export is MODEL_TRAINING-consent gated and suppresses cohorts below 20.
 - `deletion-requests/route.ts`: PDPA deletion queue and reviewed fulfilment.

@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
         archiveId,
         sessionId: payload.sessionId,
         tenantId: payload.tenantId,
+        ownerType: payload.ownerType ?? "USER",
         role: payload.role,
         schema: payload.schema,
         by: user.name,

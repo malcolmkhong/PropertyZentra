@@ -13,6 +13,7 @@ function retentionOptions(payload: unknown): ChatArchiveRetentionOptions {
   const raw = payload as Record<string, unknown>;
   return {
     ...(typeof raw.cutoffDays === "number" || typeof raw.cutoffDays === "string" ? { cutoffDays: Number(raw.cutoffDays) } : {}),
+    ...(typeof raw.archiveExpiryDays === "number" || typeof raw.archiveExpiryDays === "string" ? { archiveExpiryDays: Number(raw.archiveExpiryDays) } : {}),
     ...(typeof raw.batchSize === "number" || typeof raw.batchSize === "string" ? { batchSize: Number(raw.batchSize) } : {}),
   };
 }

@@ -1,17 +1,20 @@
 /**
- * Default platform settings for the credits / payments / AI permission
- * features. Rows are lazily created on first settings page load so the admin
- * UI always has all fields present (the settings PUT endpoint only updates
- * existing rows).
+ * [INPUT]: depends on Prisma Setting, AI limit defaults, data-retention cutoffs and archive retention/expiry settings
+ * [OUTPUT]: exports FEATURE_SETTING_KEYS and ensureFeatureSettings for lazy default platform Setting rows
+ * [POS]: default settings catalog under src/lib/settings; credentials/payments/AI rows share one idempotent seed path
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { db } from "@/lib/core/db";
 import { DEFAULT_MATRIX, MATRIX_SETTING_KEY } from "@/lib/ai/permission-catalog";
 import { AI_LIMIT_SETTINGS } from "@/features/ai-limits";
 import { DATA_RETENTION_SETTINGS } from "@/features/data-retention";
+import { CHAT_ARCHIVE_EXPIRY_SETTING, CHAT_ARCHIVE_RETENTION_SETTING } from "@/features/archive/retention";
 
 export const FEATURE_SETTING_KEYS = [
   ...AI_LIMIT_SETTINGS.map((setting) => ({ ...setting, group: "ai-limits" })),
   ...DATA_RETENTION_SETTINGS.map((setting) => ({ ...setting, group: "retention" })),
+  { ...CHAT_ARCHIVE_RETENTION_SETTING, group: "retention" },
+  { ...CHAT_ARCHIVE_EXPIRY_SETTING, group: "retention" },
   { key: "creditsEnabled", value: "true", group: "credits", label: "Credit system enabled" },
   { key: "creditsWelcomeGrantSen", value: "500", group: "credits", label: "Welcome grant (sen)" },
   { key: "creditsUsdToMyrRate", value: "4.70", group: "credits", label: "USD→MYR rate (AI credit price floor)" },

@@ -75,7 +75,7 @@ Admins review the queue at `/admin/data/deletion-requests`. `POST /api/admin/dat
 5. Remove the auth rows (`Session`, `Account`, matching `Verification`), then delete the `User` row last.
 6. Write an AUDIT `SystemLog` row `account.deletion_fulfilled` with the request id, admin id, reason and per-table counts.
 
-`ChatArchive` rows for the member are deleted in the transaction. Their R2 objects are deleted after commit; a storage failure is recorded as `account.deletion_archive_cleanup_failed` and reported in the fulfilment summary. Member requests and fulfilment audit rows stay in `SystemLog` as the legal audit trail.
+Personal `ChatArchive` rows for the member (`tenantId = userId`) are deleted in the transaction; agency-owned archives (`tenantId = agencyId`) stay with the agency. Their R2 objects are deleted after commit; a storage failure is recorded as `account.deletion_archive_cleanup_failed` and reported in the fulfilment summary. Old ACTIVE archives in any scope also expire through `CHAT_ARCHIVE_RETENTION` after `retentionChatArchiveDays` (default 90): the R2 object deletes first, then the row becomes `EXPIRED`. Member requests and fulfilment audit rows stay in `SystemLog` as the legal audit trail.
 
 ## Member screen
 
@@ -91,4 +91,4 @@ The typed phrase is the member's own confirmation; the server checks it again, s
 - No email confirmation of the request. The member sees the request id on screen; there is no outbound mail, and the suspended account can no longer sign in to read a notification.
 - The export is generated synchronously and held in memory. A member with a long chat history gets a large response in one request.
 - The export does not cover data held outside the application database, such as payment gateway records kept by Stripe or iPay88. Those are handled through the gateway's own processes.
-- Governance retention is enabled through `DATA_GOVERNANCE_RETENTION` (daily 03:30 Malaysia): old deleted/expired memory, aged memory revisions, audit, usage and withdrawn/expired consent rows are deleted in bounded batches using Settings → Data retention cutoffs. Live active memory and active consent rows are never deleted.
+- Governance retention is enabled through `DATA_GOVERNANCE_RETENTION` (daily 03:30 Malaysia): old deleted/expired memory, aged memory revisions, audit, usage and withdrawn/expired consent rows are deleted in bounded batches using Settings → Data retention cutoffs. Live active memory and active consent rows are never deleted. Chat archive objects expire through `CHAT_ARCHIVE_RETENTION` using `retentionChatArchiveDays` (default 90); expired `ChatArchive` rows keep metadata only, with status `EXPIRED`.

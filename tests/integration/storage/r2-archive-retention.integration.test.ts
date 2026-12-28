@@ -5,9 +5,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
 import { JOB_HANDLERS, ensureApprovedRecurringJobs } from "@/features/jobs";
-import { runChatArchiveRetention } from "@/features/archive/retention";
+import { CHAT_ARCHIVE_EXPIRY_SETTING, CHAT_ARCHIVE_RETENTION_SETTING, runChatArchiveRetention } from "@/features/archive/retention";
+import { restoreChatArchive } from "@/features/archive";
 import { r2Config } from "@/lib/automation/cloud-retention";
-import { deleteR2Object } from "@/lib/storage/r2";
+import { deleteR2Object, getR2Object } from "@/lib/storage/r2";
 
 const STAMP = Date.now();
 const OLD_DATE = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000);
@@ -15,7 +16,8 @@ const SESSION_AGENT = `retention-agent-${STAMP}`;
 const SESSION_MEMBER = `retention-member-${STAMP}`;
 const SESSION_RECENT = `retention-recent-${STAMP}`;
 const SESSION_FAIL = `retention-fail-${STAMP}`;
-const SESSION_IDS = [SESSION_AGENT, SESSION_MEMBER, SESSION_RECENT, SESSION_FAIL];
+const SESSION_SETTING = `retention-setting-${STAMP}`;
+const SESSION_IDS = [SESSION_AGENT, SESSION_MEMBER, SESSION_RECENT, SESSION_FAIL, SESSION_SETTING];
 const RECURRING_SCOPE = `CHAT_ARCHIVE_RETENTION:2030-01-01`;
 
 let userId = "";
@@ -91,20 +93,26 @@ describe("CHAT_ARCHIVE_RETENTION workflow", () => {
     expect(rows[0]?.status).toBe("PENDING");
   });
 
-  test("archives both roles, verifies and deletes old source rows only", async () => {
+  test("archives INVESTOR/AGENT chats, deletes old MEMBER chats locally without cloud archive, and keeps recent sessions", async () => {
     const result = await runChatArchiveRetention({ batchSize: 200 });
     expect(result.purged).toBeGreaterThanOrEqual(2);
+    expect(result.archived).toBeGreaterThanOrEqual(1);
+    expect(result.memberPurged).toBeGreaterThanOrEqual(1);
     expect(await db.chatSession.findUnique({ where: { id: SESSION_RECENT } })).toBeTruthy();
 
-    for (const [id, role] of [[SESSION_AGENT, "AGENT"], [SESSION_MEMBER, "INVESTOR"]] as const) {
-      expect(await db.chatSession.findUnique({ where: { id } })).toBeNull();
-      expect(await db.chatMessage.count({ where: { sessionId: id } })).toBe(0);
-      expect(await db.aiChatSummary.count({ where: { chatSessionId: id } })).toBe(0);
-      const archive = await db.chatArchive.findFirst({ where: { sessionId: id, status: "ACTIVE" } });
-      expect(archive?.role).toBe(role);
-      expect(archive?.checksum).toMatch(/^[a-f0-9]{64}$/);
-      if (archive) objectKeys.add(archive.objectKey);
-    }
+    expect(await db.chatSession.findUnique({ where: { id: SESSION_AGENT } })).toBeNull();
+    expect(await db.chatMessage.count({ where: { sessionId: SESSION_AGENT } })).toBe(0);
+    expect(await db.aiChatSummary.count({ where: { chatSessionId: SESSION_AGENT } })).toBe(0);
+    const archive = await db.chatArchive.findFirst({ where: { sessionId: SESSION_AGENT, status: "ACTIVE" } });
+    expect(archive?.role).toBe("AGENT");
+    expect(archive?.checksum).toMatch(/^[a-f0-9]{64}$/);
+    expect(archive?.tenantId).toBeTruthy();
+    if (archive) objectKeys.add(archive.objectKey);
+
+    expect(await db.chatSession.findUnique({ where: { id: SESSION_MEMBER } })).toBeNull();
+    expect(await db.chatMessage.count({ where: { sessionId: SESSION_MEMBER } })).toBe(0);
+    expect(await db.aiChatSummary.count({ where: { chatSessionId: SESSION_MEMBER } })).toBe(0);
+    expect(await db.chatArchive.findFirst({ where: { sessionId: SESSION_MEMBER } })).toBeNull();
   }, 120_000);
 
   test("second run is idempotent and deletes no remaining source rows", async () => {
@@ -135,5 +143,95 @@ describe("CHAT_ARCHIVE_RETENTION workflow", () => {
     const archive = await db.chatArchive.findFirst({ where: { sessionId: SESSION_FAIL, status: "ACTIVE" } });
     expect(archive?.role).toBe("AGENT");
     if (archive) objectKeys.add(archive.objectKey);
+  }, 120_000);
+
+  test("uses the admin-editable chat retention setting", async () => {
+    const previous = await db.setting.findUnique({ where: { key: CHAT_ARCHIVE_RETENTION_SETTING.key } });
+    await db.setting.upsert({
+      where: { key: CHAT_ARCHIVE_RETENTION_SETTING.key },
+      create: { key: CHAT_ARCHIVE_RETENTION_SETTING.key, value: "30", group: "retention", label: "test override" },
+      update: { value: "30" },
+    });
+    try {
+      await createSession(SESSION_SETTING, "MEMBER", new Date(Date.now() - 40 * 24 * 60 * 60 * 1000), "Setting cutoff member message.");
+      const result = await runChatArchiveRetention({ batchSize: 200 });
+      expect(result.cutoffDays).toBe(30);
+      expect(await db.chatSession.findUnique({ where: { id: SESSION_SETTING } })).toBeNull();
+    } finally {
+      if (previous) {
+        await db.setting.update({ where: { key: CHAT_ARCHIVE_RETENTION_SETTING.key }, data: { value: previous.value } });
+      } else {
+        await db.setting.deleteMany({ where: { key: CHAT_ARCHIVE_RETENTION_SETTING.key } });
+      }
+    }
+  }, 120_000);
+
+  test("expires old ACTIVE archives only after their R2 objects delete and keeps recent archives", async () => {
+    const archive = await db.chatArchive.findFirst({ where: { sessionId: SESSION_AGENT, status: "ACTIVE" } });
+    const recent = await db.chatArchive.findFirst({ where: { sessionId: SESSION_FAIL, status: "ACTIVE" } });
+    expect(archive).toBeTruthy();
+    expect(recent).toBeTruthy();
+    if (!archive || !recent) return;
+    await db.chatArchive.update({
+      where: { id: archive.id },
+      data: { createdAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000) },
+    });
+
+    const savedSecret = process.env.R2_SECRET_ACCESS_KEY;
+    delete process.env.R2_SECRET_ACCESS_KEY;
+    let failed = false;
+    try {
+      await runChatArchiveRetention({ archiveExpiryDays: 30, batchSize: 200 });
+    } catch {
+      failed = true;
+    } finally {
+      process.env.R2_SECRET_ACCESS_KEY = savedSecret;
+    }
+    expect(failed).toBe(true);
+    expect((await db.chatArchive.findUnique({ where: { id: archive.id } }))?.status).toBe("ACTIVE");
+
+    const result = await runChatArchiveRetention({ archiveExpiryDays: 30, batchSize: 200 });
+    expect(result.archiveExpiryDays).toBe(30);
+    expect(result.expired).toBeGreaterThanOrEqual(1);
+    expect((await db.chatArchive.findUnique({ where: { id: archive.id } }))?.status).toBe("EXPIRED");
+    expect(await getR2Object(archive.objectKey)).toBeNull();
+    expect((await db.chatArchive.findUnique({ where: { id: recent.id } }))?.status).toBe("ACTIVE");
+
+    let inactive = false;
+    try {
+      await restoreChatArchive(archive.id);
+    } catch {
+      inactive = true;
+    }
+    expect(inactive).toBe(true);
+  }, 120_000);
+
+  test("uses the admin-editable archive expiry setting", async () => {
+    const previous = await db.setting.findUnique({ where: { key: CHAT_ARCHIVE_EXPIRY_SETTING.key } });
+    await db.setting.upsert({
+      where: { key: CHAT_ARCHIVE_EXPIRY_SETTING.key },
+      create: { key: CHAT_ARCHIVE_EXPIRY_SETTING.key, value: "5", group: "retention", label: "test override" },
+      update: { value: "5" },
+    });
+    const archive = await db.chatArchive.findFirst({ where: { sessionId: SESSION_FAIL, status: "ACTIVE" } });
+    expect(archive).toBeTruthy();
+    try {
+      if (!archive) return;
+      await db.chatArchive.update({
+        where: { id: archive.id },
+        data: { createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000) },
+      });
+      const result = await runChatArchiveRetention({ batchSize: 200 });
+      expect(result.archiveExpiryDays).toBe(5);
+      expect(result.expired).toBeGreaterThanOrEqual(1);
+      expect((await db.chatArchive.findUnique({ where: { id: archive.id } }))?.status).toBe("EXPIRED");
+      expect(await getR2Object(archive.objectKey)).toBeNull();
+    } finally {
+      if (previous) {
+        await db.setting.update({ where: { key: CHAT_ARCHIVE_EXPIRY_SETTING.key }, data: { value: previous.value } });
+      } else {
+        await db.setting.deleteMany({ where: { key: CHAT_ARCHIVE_EXPIRY_SETTING.key } });
+      }
+    }
   }, 120_000);
 });

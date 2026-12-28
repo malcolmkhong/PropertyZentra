@@ -206,7 +206,7 @@ Approved cron jobs are listed below.
 Status: enabled
 
 Feature:
-- 90-day chat archive retention for member and agent chat sessions
+- Configurable chat retention: cloud archive for INVESTOR/AGENT chat sessions and local deletion for MEMBER chat sessions (default 90 days, Setting `retentionChatHistoryDays`), plus cloud archive expiry cleanup (default 90 days, Setting `retentionChatArchiveDays`)
 
 Owner:
 - `src/features/archive/`
@@ -217,26 +217,29 @@ Run:
 - time: 03:00
 
 Purpose:
-- Find member and agent chat sessions older than 90 days.
-- Archive each session encrypted to R2 per role and checksum-verify the `ChatArchive` row.
-- Delete source messages, summary and session only after the archive verifies.
+- Find INVESTOR/AGENT/MEMBER chat sessions older than the configured retention period.
+- Archive each INVESTOR/AGENT session encrypted to R2 per role and owner id (agency id for agency AGENT chats, otherwise user id) and checksum-verify the `ChatArchive` row.
+- Delete old MEMBER chat sessions locally without uploading them to R2.
+- Delete source messages, summary and session only after the archive verifies for archived roles.
+- Expire old ACTIVE archives: delete the R2 object first, then mark `ChatArchive.status = "EXPIRED"`; remove at most one bounded batch per run and keep the row ACTIVE if storage deletion fails.
 
 Why cron:
-- Retention must run without a user session and after 90 days of inactivity.
+- Retention must run without a user session and after the inactive retention period.
 
 Payload:
-- Optional `{ cutoffDays?: number, batchSize?: number }`; defaults 90 days and 50 sessions per run.
+- Optional `{ cutoffDays?: number, archiveExpiryDays?: number, batchSize?: number }`; when omitted, `cutoffDays` comes from Setting `retentionChatHistoryDays` (default 90), `archiveExpiryDays` comes from `retentionChatArchiveDays` (default 90), and `batchSize` defaults to 50 for session retention and archive expiry.
 
 Idempotency:
 - One `AiJobLedger` row per `CHAT_ARCHIVE_RETENTION:<Malaysia date>` scope.
 - Re-running archives the same session key idempotently and deletes only source rows still present.
 - A session whose archive fails remains in the source tables and is retried.
+- Re-running expiry skips non-ACTIVE rows and deletes R2 objects idempotently; a row stays ACTIVE until its storage object is deleted.
 
 Retry:
 - `runDueJobs` retries failed handlers up to 3 attempts with 60s × attempt delay capped at 15 minutes.
 
 Failure:
-- After 3 attempts the ledger row becomes `DEAD_LETTER`; source rows remain and the failure logs `SystemLog` `archive-retention` `archive_failed`.
+- After 3 attempts the ledger row becomes `DEAD_LETTER`; source rows remain and the failure logs `SystemLog` `archive-retention` `archive_failed` (or `member_retention_failed` for MEMBER local deletion, or `archive_expiry_failed` for archive expiry).
 
 Data:
 - `ChatSession`, `ChatMessage`, `ChatBlock`, `AiChatSummary`, `ChatArchive`, `AiJobLedger`, `SystemLog`.
