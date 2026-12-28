@@ -59,11 +59,13 @@
   draft blog/news metadata is never returned.
 - Personal features (saves, alerts, searches) are strictly ownership-scoped: PATCH/DELETE
   verify `userId` before mutation.
-- Minimal collection: name/email/phone only; PDPA-conscious — PostHog analytics is consent-gated
-  and off by default (`WEB_ANALYTICS` / anonymous cookie choice), session replay is public-route
-  only with masking, AI events send metadata unless `AI_CONTENT_DIAGNOSTICS` is active and never
-  capture admin chats, and the PostHog token stays empty until the consent flow is verified;
-  contact form data is stored solely to respond to enquiries.
+- Minimal collection: name/email/phone only; PDPA-conscious — PostHog analytics and Vercel Speed
+  Insights are consent-gated and off by default (`WEB_ANALYTICS` / anonymous cookie choice), session
+  replay is public-route only with masking, Vercel Speed Insights drops events without consent or
+  on private routes and stops sending after withdrawal, AI events send metadata unless
+  `AI_CONTENT_DIAGNOSTICS` is active and never capture admin chats, and the PostHog token stays
+  empty until the consent flow is verified; contact form data is stored solely to respond to
+  enquiries.
 
 ## Platform hardening
 

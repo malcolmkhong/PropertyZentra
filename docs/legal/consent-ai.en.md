@@ -1,6 +1,6 @@
 # AI and Analytics Consent Wording — Eight Consent Types
 
-Last updated: 2026-12-25 · Version 1.1
+Last updated: 2026-12-28 · Version 1.2
 
 These lines sit beside the eight switches in Account → Consent. Each line uses the code consent key. Each switch is off until the user turns it on. The Privacy Policy explains the same eight purposes. Visitors without an account choose website analytics and session replay in the analytics banner; the remaining controls require an account.
 
@@ -26,7 +26,7 @@ So the assistant can use the model you choose, this choice allows your informati
 
 ## 6. WEB_ANALYTICS
 
-So we can understand which pages help you and improve the site, PostHog records page visits, visits, funnels, key actions and coarse device or country information on public pages. No analytics starts until you choose it. You can turn this off at any time in Account → Consent or through Privacy choices.
+So we can understand which pages help you, improve the site and make public pages load more smoothly, PostHog records page visits, sessions, funnels, key actions and coarse device or country information on public pages, and Vercel Speed Insights records page speed and loading experience on public pages. No analytics starts until you choose it. You can turn this off at any time in Account → Consent or through Privacy choices.
 
 ## 7. SESSION_REPLAY
 
@@ -42,6 +42,6 @@ I agree to the Terms of Use and Privacy Policy, so I can tailor my property sear
 
 ## 10. Drafting notes for the company lawyer
 
-The eight keys match the consent types in the code. The wording uses the house benefit pattern and keeps a clear withdrawal line. The lawyer must confirm the legal basis for MODEL_TRAINING with each AI provider, the transfer safeguards for CROSS_BORDER_AI, and the PostHog region, retention and cross-border safeguards. This section is drafting material. Remove it before publication.
+The eight keys match the consent types in the code. The wording uses the house benefit pattern and keeps a clear withdrawal line. The lawyer must confirm the legal basis for MODEL_TRAINING with each AI provider, the transfer safeguards for CROSS_BORDER_AI, and the PostHog and Vercel Speed Insights region, retention and cross-border safeguards. This section is drafting material. Remove it before publication.
 
 Draft — final check by the company lawyer.

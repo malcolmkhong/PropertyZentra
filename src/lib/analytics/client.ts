@@ -2,8 +2,8 @@
 
 /**
  * [INPUT]: depends on lazy dynamic import of posthog-js, first-party consent decisions, route policy, event allowlist and redaction helpers
- * [OUTPUT]: exports applyAnalyticsConsent, capturePageview, syncReplayForPath and captureClientEvent
- * [POS]: browser analytics gateway; the only module that initializes PostHog, opts in, identifies, resets and captures browser events
+ * [OUTPUT]: exports applyAnalyticsConsent, hasWebAnalyticsConsent, capturePageview, syncReplayForPath and captureClientEvent
+ * [POS]: browser analytics gateway; the only module that initializes PostHog, opts in, identifies, resets and captures browser events; also exposes the live WEB_ANALYTICS flag for other consent-gated browser measurement
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import type { CaptureResult } from "posthog-js";
@@ -122,6 +122,11 @@ function normalized(input: ClientConsentInput): ConsentSnapshot {
     sessionReplay: webAnalytics && input.sessionReplay === true,
     aiContentDiagnostics: input.source === "account" && input.aiContentDiagnostics === true,
   };
+}
+
+/** True only while the browser has active WEB_ANALYTICS consent. */
+export function hasWebAnalyticsConsent(): boolean {
+  return snapshot.webAnalytics;
 }
 
 /** Apply the current consent state. Turns PostHog off and resets identity when consent is absent. */

@@ -5,6 +5,7 @@ import { isAnalyticsPath, isReplayPath, normalizeAnalyticsPath } from "@/lib/ana
 import { CLIENT_EVENT_NAMES, sanitizeEventProperties } from "@/lib/analytics/events";
 import { redactSecrets, sanitizeContent, sanitizePostHogProperties, sanitizeUrlForAnalytics } from "@/lib/analytics/redact";
 import { canCaptureAiContent, canCaptureAiMetadata, shouldRecordReplay } from "@/lib/analytics/policy";
+import { sanitizeSpeedInsightsEvent } from "@/lib/analytics/speed-insights";
 import { clearAnonymousConsent, readAnonymousConsent, writeAnonymousConsent } from "@/features/consent/browser";
 
 describe("consent vocabulary for PostHog", () => {
@@ -85,6 +86,30 @@ describe("analytics event allowlist and redaction", () => {
   test("redacts sensitive keys and caps content depth", () => {
     const content = sanitizeContent({ prompt: "hello", api_key: "sk-abcdef1234567890" });
     expect(content).toMatchObject({ prompt: "hello", api_key: "[redacted]" });
+  });
+});
+
+describe("Speed Insights consent gate", () => {
+  test("drops events without website analytics consent", () => {
+    expect(sanitizeSpeedInsightsEvent(
+      { type: "vital", url: "https://propertyzentra.vercel.app/properties" },
+      { webAnalytics: false },
+    )).toBeNull();
+  });
+
+  test("keeps only public paths and strips query and hash", () => {
+    expect(sanitizeSpeedInsightsEvent(
+      { type: "vital", url: "https://propertyzentra.vercel.app/properties?email=private#top", route: "/properties" },
+      { webAnalytics: true },
+    )).toEqual({ type: "vital", url: "/properties", route: "/properties" });
+    for (const url of [
+      "https://propertyzentra.vercel.app/account/consent",
+      "https://propertyzentra.vercel.app/admin/data",
+      "https://propertyzentra.vercel.app/login",
+      "javascript:alert(1)",
+    ]) {
+      expect(sanitizeSpeedInsightsEvent({ type: "vital", url }, { webAnalytics: true })).toBeNull();
+    }
   });
 });
 

@@ -57,6 +57,10 @@ PostHog is consent-gated and off when `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is emp
 5. Preview and Production may use separate PostHog projects. Keep `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` empty in Preview until consent flows are tested.
 6. Verify in PostHog that no capture request is sent before a visitor accepts analytics or a signed-in user enables `WEB_ANALYTICS`.
 
+### Vercel Speed Insights
+
+Vercel Speed Insights uses `@vercel/speed-insights` on the Vercel project and needs no extra environment variable. The root consent bridge mounts it only after `WEB_ANALYTICS` consent and passes a `beforeSend` gate that drops events without consent, on private routes (admin, account, agent, auth, API, payment) and strips query/hash. Do not add an unconditional `<SpeedInsights />` back to `src/app/layout.tsx`. Vercel serves the intake script at `/_vercel/speed-insights/script.js`.
+
 ## Production release architecture
 
 Production is one Vercel Pro Container Runtime image built from `Dockerfile.vercel`. The release pipeline is split into separate, ordered stages so schema changes never happen during image construction or before a verified artifact exists. `fly.toml` remains a manual fallback only.

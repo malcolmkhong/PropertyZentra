@@ -31,7 +31,7 @@ export const DEFAULT_CONSENT_STATUS: Record<ConsentType, "ACTIVE" | "WITHDRAWN">
 };
 
 /** The policy version new consents are recorded under. */
-export const CONSENT_POLICY_VERSION = "2026-12-25";
+export const CONSENT_POLICY_VERSION = "2026-12-28";
 
 export const CONSENT_LABELS: Record<ConsentType, { title: string; description: string }> = {
   AI_MEMORY: { title: "AI memory", description: "Let the assistant remember saved facts and preferences for your account. Agents may also use agency-shared memory where available." },
@@ -39,7 +39,7 @@ export const CONSENT_LABELS: Record<ConsentType, { title: string; description: s
   AI_PROCESSING_INTERNAL: { title: "Internal AI processing", description: "Process your requests to run the assistant." },
   MODEL_TRAINING: { title: "Model training", description: "Allow your data to help improve models." },
   CROSS_BORDER_AI: { title: "Cross-border AI processing", description: "Required to send your message to the AI provider." },
-  WEB_ANALYTICS: { title: "Website analytics", description: "Allow PostHog analytics for page views, visits, funnels and key actions. No session recording." },
+  WEB_ANALYTICS: { title: "Website analytics", description: "Allow PostHog analytics for page views, visits, funnels and key actions, and Vercel Speed Insights for public-page speed and loading experience. No session recording." },
   SESSION_REPLAY: { title: "Session replay", description: "Allow masked recordings of public pages. Forms, login, account, admin, chat and payment pages are never recorded." },
   AI_CONTENT_DIAGNOSTICS: { title: "AI content diagnostics", description: "Allow AI prompts, answers and tool details to go to PostHog for debugging. Admin chats are never captured. Requires AI usage analytics." },
 };
