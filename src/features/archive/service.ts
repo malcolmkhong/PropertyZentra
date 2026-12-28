@@ -1,13 +1,13 @@
 /**
- * [INPUT]: depends on Node crypto, Prisma chat rows, Cloudflare R2 config, and the shared R2 storage boundary
- * [OUTPUT]: exports encrypted archive upload and verified restore functions
- * [POS]: archive storage core of src/features/archive; writes R2 objects and the ChatArchive registry
+ * [INPUT]: depends on Node crypto, Prisma chat/agency rows, Cloudflare R2 config, and the shared R2 storage boundary
+ * [OUTPUT]: exports archiveChatSession, verifyChatArchive, restoreChatArchive, expireChatArchive, listOwnedChatArchives and restoreOwnedChatArchive
+ * [POS]: archive storage core of src/features/archive; resolves personal/agency ownership, writes R2 objects and the ChatArchive registry, expires old archive objects, and gates owner restore by owner id
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
 import { db } from "@/lib/core/db";
-import { archiveObjectKey, chatArchiveEnvelope, type ArchiveRole } from "@/lib/automation/cloud-retention";
-import { getR2Object, putR2Object, r2Configured } from "@/lib/storage/r2";
+import { archiveObjectKey, archiveRoleForAssistant, chatArchiveEnvelope, type ArchiveOwnerType, type ArchiveRole } from "@/lib/automation/cloud-retention";
+import { deleteR2Object, getR2Object, putR2Object, r2Configured } from "@/lib/storage/r2";
 
 type EncryptedEnvelope = {
   algorithm: "aes-256-gcm";
@@ -55,18 +55,41 @@ function assertArchiveConfigured(): void {
   if (!r2Configured()) throw new Error("Cloudflare R2 archive credentials are not configured");
 }
 
-export async function archiveChatSession(input: {
-  sessionId: string;
-  tenantId: string;
-  role: ArchiveRole;
-}) {
-  if (input.role !== "INVESTOR" && input.role !== "AGENT") throw new Error("Archive role must be INVESTOR or AGENT");
+export type ArchiveOwner = { ownerType: ArchiveOwnerType; tenantId: string };
+
+/** Agency AGENT chats belong to the agency; all other archived chats belong to the user. */
+export async function resolveArchiveOwner(userId: string, role: ArchiveRole): Promise<ArchiveOwner> {
+  if (role === "AGENT") {
+    try {
+      const membership = await db.agencyMembership.findUnique({ where: { userId }, select: { agencyId: true } });
+      if (membership?.agencyId) return { ownerType: "AGENCY", tenantId: membership.agencyId };
+    } catch {
+      // Missing agency tables fall back to personal ownership; the user still owns the chat.
+    }
+  }
+  return { ownerType: "USER", tenantId: userId };
+}
+
+async function ownerScopes(userId: string): Promise<ArchiveOwner[]> {
+  const scopes: ArchiveOwner[] = [{ ownerType: "USER", tenantId: userId }];
+  try {
+    const membership = await db.agencyMembership.findUnique({ where: { userId }, select: { agencyId: true } });
+    if (membership?.agencyId) scopes.push({ ownerType: "AGENCY", tenantId: membership.agencyId });
+  } catch {
+    // A missing agency table means no agency-owned archives for this caller.
+  }
+  return scopes;
+}
+
+export async function archiveChatSession(input: { sessionId: string }) {
   const session = await db.chatSession.findUnique({
     where: { id: input.sessionId },
     select: { id: true, userId: true, assistant: true, title: true, createdAt: true },
   });
   if (!session) throw new Error("Chat session not found");
-  if (session.userId !== input.tenantId) throw new Error("Chat session does not belong to tenant");
+  const role = archiveRoleForAssistant(session.assistant);
+  if (!role) throw new Error("Only INVESTOR and AGENT chats can be archived");
+  const owner = await resolveArchiveOwner(session.userId, role);
 
   const messages = await db.chatMessage.findMany({
     where: { sessionId: input.sessionId },
@@ -80,15 +103,16 @@ export async function archiveChatSession(input: {
   });
 
   const envelopeText = JSON.stringify(chatArchiveEnvelope({
-    tenantId: input.tenantId,
-    role: input.role,
-    sessionId: input.sessionId,
+    ownerType: owner.ownerType,
+    tenantId: owner.tenantId,
+    role,
+    sessionId: session.id,
     messages: [{ title: session.title, assistant: session.assistant, messages, summaries }],
   }));
   const checksum = createHash("sha256").update(envelopeText).digest("hex");
   const encrypted = encrypt(envelopeText);
   const byteLength = Buffer.byteLength(encrypted, "utf8");
-  const objectKey = archiveObjectKey({ ...input, exportedAt: new Date() });
+  const objectKey = archiveObjectKey({ tenantId: owner.tenantId, role, sessionId: session.id, exportedAt: new Date() });
   assertArchiveConfigured();
 
   await putR2Object({
@@ -96,30 +120,30 @@ export async function archiveChatSession(input: {
     body: Buffer.from(encrypted, "utf8"),
     contentType: "application/json",
     serverSideEncryption: "AES256",
-    metadata: { checksum, tenantId: input.tenantId, role: input.role, sessionId: input.sessionId },
+    metadata: { checksum, tenantId: owner.tenantId, ownerType: owner.ownerType, role, sessionId: session.id },
   });
 
   const stored = await db.chatArchive.upsert({
     where: { objectKey },
     create: {
-      tenantId: input.tenantId,
-      role: input.role,
-      sessionId: input.sessionId,
+      tenantId: owner.tenantId,
+      role,
+      sessionId: session.id,
       objectKey,
       checksum,
       byteLength,
     },
     update: {
-      tenantId: input.tenantId,
-      role: input.role,
-      sessionId: input.sessionId,
+      tenantId: owner.tenantId,
+      role,
+      sessionId: session.id,
       checksum,
       byteLength,
       status: "ACTIVE",
       restoredAt: null,
     },
   });
-  return { archiveId: stored.id, objectKey, checksum };
+  return { archiveId: stored.id, objectKey, checksum, tenantId: owner.tenantId, ownerType: owner.ownerType };
 }
 
 export async function verifyChatArchive(archiveId: string) {
@@ -132,10 +156,14 @@ export async function verifyChatArchive(archiveId: string) {
   const decrypted = decrypt(Buffer.from(object.body).toString("utf8"));
   const checksum = createHash("sha256").update(decrypted).digest("hex");
   if (checksum !== row.checksum) throw new Error("Archive checksum mismatch");
-  const payload = JSON.parse(decrypted) as ReturnType<typeof chatArchiveEnvelope>;
-  if (payload.sessionId !== row.sessionId || payload.tenantId !== row.tenantId || payload.role !== row.role) {
+  const parsed = JSON.parse(decrypted) as ReturnType<typeof chatArchiveEnvelope>;
+  if (parsed.ownerType !== undefined && parsed.ownerType !== "USER" && parsed.ownerType !== "AGENCY") {
+    throw new Error("Archive envelope has an unknown owner type");
+  }
+  if (parsed.sessionId !== row.sessionId || parsed.tenantId !== row.tenantId || parsed.role !== row.role) {
     throw new Error("Archive envelope does not match ChatArchive metadata");
   }
+  const payload: ReturnType<typeof chatArchiveEnvelope> = { ...parsed, ownerType: parsed.ownerType ?? "USER" };
   return { row, payload };
 }
 
@@ -143,4 +171,87 @@ export async function restoreChatArchive(archiveId: string) {
   const { row, payload } = await verifyChatArchive(archiveId);
   await db.chatArchive.update({ where: { id: row.id }, data: { restoredAt: new Date() } });
   return payload;
+}
+
+export type ExpiredChatArchive = {
+  archiveId: string;
+  tenantId: string;
+  role: ArchiveRole;
+  sessionId: string;
+  objectKey: string;
+  byteLength: number;
+};
+
+/** Delete the R2 object first, then mark the archive EXPIRED; a storage failure keeps it ACTIVE for retry. */
+export async function expireChatArchive(archiveId: string): Promise<ExpiredChatArchive> {
+  const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
+  if (!row || row.status !== "ACTIVE") throw new Error("Archive not found or inactive");
+  assertArchiveConfigured();
+  await deleteR2Object(row.objectKey);
+  await db.chatArchive.update({ where: { id: row.id }, data: { status: "EXPIRED" } });
+  return {
+    archiveId: row.id,
+    tenantId: row.tenantId,
+    role: row.role as ArchiveRole,
+    sessionId: row.sessionId,
+    objectKey: row.objectKey,
+    byteLength: row.byteLength,
+  };
+}
+
+export type OwnedChatArchive = {
+  id: string;
+  ownerType: ArchiveOwnerType;
+  role: ArchiveRole;
+  sessionId: string;
+  byteLength: number;
+  status: string;
+  restoredAt: string | null;
+  createdAt: string;
+};
+
+/** List active archives owned by this user or their agency; search is bounded to session id. */
+export async function listOwnedChatArchives(input: {
+  userId: string;
+  role?: ArchiveRole;
+  query?: string;
+  take?: number;
+}): Promise<OwnedChatArchive[]> {
+  const scopes = await ownerScopes(input.userId);
+  const ownerTypeById = new Map(scopes.map((scope) => [scope.tenantId, scope.ownerType]));
+  const query = input.query?.trim().slice(0, 100) ?? "";
+  const take = Math.min(Math.max(input.take ?? 50, 1), 100);
+  const rows = await db.chatArchive.findMany({
+    where: {
+      status: "ACTIVE",
+      tenantId: { in: scopes.map((scope) => scope.tenantId) },
+      role: input.role ?? { in: ["INVESTOR", "AGENT"] },
+      ...(query ? { sessionId: { contains: query, mode: "insensitive" } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take,
+    select: { id: true, tenantId: true, role: true, sessionId: true, byteLength: true, status: true, restoredAt: true, createdAt: true },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    ownerType: ownerTypeById.get(row.tenantId) ?? "USER",
+    role: row.role as ArchiveRole,
+    sessionId: row.sessionId,
+    byteLength: row.byteLength,
+    status: row.status,
+    restoredAt: row.restoredAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+/** Restore one archive only when it belongs to the caller's personal or agency owner scope. */
+export async function restoreOwnedChatArchive(input: { archiveId: string; userId: string }) {
+  const scopes = await ownerScopes(input.userId);
+  const ownerTypeById = new Map(scopes.map((scope) => [scope.tenantId, scope.ownerType]));
+  const row = await db.chatArchive.findUnique({ where: { id: input.archiveId }, select: { id: true, tenantId: true, status: true } });
+  if (!row || row.status !== "ACTIVE" || !ownerTypeById.has(row.tenantId)) {
+    throw new Error("Archive not found or not accessible");
+  }
+  const payload = await restoreChatArchive(row.id);
+  return { payload, ownerType: ownerTypeById.get(row.tenantId) ?? "USER" };
 }

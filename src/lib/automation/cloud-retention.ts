@@ -7,15 +7,24 @@
 export { r2Config } from "@/lib/storage/r2";
 
 export type ArchiveRole = "INVESTOR" | "AGENT";
+export type ArchiveOwnerType = "USER" | "AGENCY";
 
 export type ChatArchiveEnvelope = {
   schema: "propertyzentra.chat-archive.v1";
+  ownerType?: ArchiveOwnerType;
   tenantId: string;
   role: ArchiveRole;
   sessionId: string;
   exportedAt: string;
   messages: unknown[];
 };
+
+/** Only INVESTOR and AGENT chats move to cloud archive; MEMBER chats stay in the account. */
+export function archiveRoleForAssistant(assistant: string): ArchiveRole | null {
+  if (assistant === "AGENT") return "AGENT";
+  if (assistant === "INVESTOR") return "INVESTOR";
+  return null;
+}
 
 export function archiveObjectKey(input: {
   tenantId: string;
@@ -28,6 +37,7 @@ export function archiveObjectKey(input: {
 }
 
 export function chatArchiveEnvelope(input: {
+  ownerType?: ArchiveOwnerType;
   tenantId: string;
   role: ArchiveRole;
   sessionId: string;
@@ -36,6 +46,7 @@ export function chatArchiveEnvelope(input: {
 }): ChatArchiveEnvelope {
   return {
     schema: "propertyzentra.chat-archive.v1",
+    ownerType: input.ownerType ?? "USER",
     tenantId: input.tenantId,
     role: input.role,
     sessionId: input.sessionId,

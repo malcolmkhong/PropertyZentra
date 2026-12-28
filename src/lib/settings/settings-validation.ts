@@ -65,6 +65,8 @@ export const SETTING_VALIDATORS: Record<string, (v: string) => string | null> = 
   retentionAuditDays: wholeNumber("retentionAuditDays", 1, 3650),
   retentionUsageDays: wholeNumber("retentionUsageDays", 1, 3650),
   retentionConsentDays: wholeNumber("retentionConsentDays", 1, 3650),
+  retentionChatHistoryDays: wholeNumber("retentionChatHistoryDays", 1, 3650),
+  retentionChatArchiveDays: wholeNumber("retentionChatArchiveDays", 1, 3650),
   heroImage: imagePath("heroImage"),
   heroImageSecondary: imagePath("heroImageSecondary"),
 

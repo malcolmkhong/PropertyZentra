@@ -52,7 +52,7 @@ Update rule:
 |---|---|---|
 | **Phase 0.5 / R1 / R2 — AI gateway and model dashboard** | Gateway adapter separation, fail-closed readiness, gateway routing, encrypted custom-provider credentials, catalog runtime controls, and model dashboard token usage are in code. The dashboard now reads `/api/admin/ai/usage` in `model-catalogue-manager.tsx`. | R1 production gateway proof and post-deploy compatibility cleanup; R2 staging/copy migration rehearsal and post-deploy live gateway/usage check. |
 | **R6 — Cloudflare cron schedule** | `workers/cron-tick` has daily schedules `0 19 * * *` and `30 19 * * *`, plus an active every-minute scheduler trigger (`SCHEDULER_TICK_ENABLED=true`). Worker deploy workflow and `/api/jobs/tick` auth exist. `JOB_TICK_URL` points to the Vercel production host. | Worker config restored for Vercel Pro; verify the redeployed Worker minute tick and daily schedules plus alerting/monitoring. |
-| **R7 — R2 archive and restore** | Encrypted R2 archive upload, checksum-verified restore, admin archive page/API, retention-before-delete job and tests exist. | MEMBER archive policy conflict, tenant identity, hardcoded 90-day cutoff/settings, gzip/key policy, agent/investor restore path, expiry/account-deletion cleanup. |
+| **R7 — R2 archive and restore** | Encrypted R2 archive upload/checksum-verified restore, admin archive page/API, retention job and owner archive API exist. MEMBER chats stay in the account and are deleted locally after `retentionChatHistoryDays` (default 90, admin Setting); INVESTOR/AGENT chats archive under agency id (agency AGENT) or user id; old ACTIVE archives expire after `retentionChatArchiveDays` (default 90, admin Setting) by R2 delete then status `EXPIRED`; owner restore/search is `/api/account/chat-archives`. | Compression choice, title-based search/restore UI, production deploy. |
 | **R7b — R2 media** | Uploads go to R2 under `media/`; `/api/media/[fileName]` serves WebP with immutable caching; validation and listing exist. `deleteMediaObject()` exists in `src/lib/media/media.ts`. | No delete API or orphan-cleanup job; Preview needs a separate bucket/prefix in code before uploads are enabled there. |
 | **Phase 6 / R9 — Dataset snapshots and owner evaluation** | Basic dataset flow passes: draft, approve, aggregate export, `MODEL_TRAINING` consent gate, below-20 cohort filtering in the API, and `AiDatasetSnapshot` model. | No audit trail or exported basis/approver/expiry metadata; same admin can create and approve; expiry optional with no cleanup; `sourceCriteria`/`filePath` unused; `AnalyticsFact` has no reader/writer; owner analytics live-queries without cohort suppression; no anonymization service or 7-day analytics-copy cleanup; no test proving below-20 suppression. |
 | **R10 — Legal final check** | Consent wording exists in code; privacy policy and consent wording were updated for consent-gated PostHog and Vercel Speed Insights wording on 2026-12-28. | Lawyer review for all legal drafts, retention-period reconciliation, cross-border/`MODEL_TRAINING` wording, publishing legal pages, removing draft footers. |
@@ -89,7 +89,7 @@ These items need an owner choice before code can be finished or released. Each i
 - INVESTOR and AGENT chats are archived in cloud storage.
 - Do not permanently delete existing chats before confirming that the archive process works.
 
-**Implementation remaining:** remove MEMBER from the R2 archive mapping, keep INVESTOR/AGENT archive-before-delete, verify archive before source deletion, and add/confirm account retention and deletion controls for MEMBER chats.
+**Implementation (2026-12-28):** MEMBER is excluded from the R2 archive mapping and old MEMBER chats are deleted locally after `retentionChatHistoryDays` (default 90); INVESTOR/AGENT chats archive and verify before source deletion; existing account export, clear-history and reviewed deletion controls cover MEMBER chats. See R7.
 
 ### D2 — Archive ownership and retention (R7) — decided 2026-12-26
 
@@ -101,7 +101,7 @@ These items need an owner choice before code can be finished or released. Each i
 - Allow admins to change the retention period.
 - Use one platform encryption key for now, with proper access controls.
 
-**Implementation remaining:** set archive owner to agency id for agency chats and user id for personal chats; move the cutoff to an admin-editable `Setting` with default 90 days; keep one platform encryption key and verify access controls around archive access. Still open as implementation details: archive expiry/cleanup and whether to compress archives.
+**Implementation (2026-12-29):** archive owner is agency id for agency AGENT chats and user id otherwise; cutoffs moved to admin-editable Settings `retentionChatHistoryDays` (default 90) and `retentionChatArchiveDays` (default 90); old ACTIVE archives delete their R2 object first and then become `EXPIRED`, with storage failure keeping them ACTIVE for retry; one platform AES-256-GCM key with admin/owner access controls and audit. Still open: compression (currently none; encrypted JSON). See R7.
 
 ### D3 — Dataset approval and expiry (R9) — decided 2026-12-26
 
@@ -243,23 +243,23 @@ Acceptance:
 
 ### R7 — R2 archive and restore
 
-Status: Partial (core archive works; policy/config gaps remain)
+Status: Partial (core D1/D2 policy and archive expiry implemented locally; compression/UI follow-up)
 Policy decided 2026-12-26: see D1 and D2 in **Owner decisions needed**.
-Code verified: shared `src/lib/storage/r2.ts`; encrypted archive upload; `ChatArchive` metadata and checksum; admin archive list/restore at `/admin/data/archive` and `/api/admin/data/archive` with audit; `CHAT_ARCHIVE_RETENTION` archives, verifies and then deletes source rows. `r2-archive-retention` and `r2-media` are included in `bun run test:integration`.
+Implemented 2026-12-28: MEMBER chats are excluded from R2 archive and deleted locally after `retentionChatHistoryDays` (Setting, default 90); INVESTOR/AGENT sessions archive and verify before deleting source rows. Archive owner is the agency id for AGENT chats with an agency membership and the user id otherwise; the envelope records owner type. `/api/account/chat-archives` lists and restores only archives in the caller's personal/agency scope, and admin restore/list stays at `/admin/data/archive` and `/api/admin/data/archive` with audit. Personal account-deletion archive cleanup remains in `fulfilment.ts`; agency-owned archives stay with the agency.
+Implemented 2026-12-29: `CHAT_ARCHIVE_RETENTION` also expires old ACTIVE archives after `retentionChatArchiveDays` (Setting, default 90). Each bounded batch deletes the R2 object first, then marks the row `EXPIRED`; a storage failure keeps it ACTIVE for retry. Expired rows retain metadata only, cannot restore, and disappear from owner lists.
+Code verified with real R2/Neon: `r2-archive` 4/4, `r2-archive-retention` 8/8, `governance` flow 11/11, phase0 100/100, `tsc --noEmit`, ESLint.
 
 Remaining:
 
-- decide MEMBER-chat cloud archive policy: old plan says MEMBER chats use local 90-day delete only, while `archiveRoleForAssistant()` in `src/features/archive/retention.ts` maps `MEMBER` and `INVESTOR` to `INVESTOR` and archives them to R2;
-- use agency/tenant identity instead of `session.userId` in archive keys/metadata where required;
-- move the hardcoded `DEFAULT_CUTOFF_DAYS = 90` and archive retention controls to `Setting`; add gzip/configurable tenant key if required;
-- add authorized agent/investor restore/search path;
-- add archive expiry/account-deletion cleanup;
-- keep keys and credentials server-side.
+- compression is not used: objects stay AES-256-GCM encrypted JSON (revisit only if storage cost requires);
+- title-based search and a rendered archive history UI are not built (owner API searches bounded session id and role; admin has the rendered restore screen);
+- production deploy verification.
 
 Acceptance:
 
 - investor/agent archive can be uploaded and restored;
 - failed upload never marks source safe for deletion;
+- old ACTIVE archive expires only after its R2 object deletes, and fails closed on storage errors;
 - policy matches the chosen retention rule.
 
 ### R7b — R2 media uploads
@@ -397,6 +397,8 @@ Remaining:
 
 | Date | Scope | Result |
 |---|---|---|
+| 2026-12-29 | R7 archive expiry cleanup | Added `retentionChatArchiveDays` (default 90, admin Setting) and expiry pass in `CHAT_ARCHIVE_RETENTION`: old ACTIVE archives delete their R2 object first, then change to `EXPIRED`; storage failure keeps ACTIVE for retry; expired rows cannot restore. Verified: phase0 100/100, `r2-archive` 4/4, `r2-archive-retention` 8/8 (real R2/Neon, including expiry failure retry and setting override), `governance` flow 11/11, `tsc --noEmit`, ESLint, standalone production build without database URLs. Not deployed; full integration/flow suites not run. |
+| 2026-12-28 | R7 chat archive policy | MEMBER excluded from R2 and deleted locally after `retentionChatHistoryDays` (default 90); INVESTOR/AGENT archive under agency/user owner; `/api/account/chat-archives` owner list/restore; admin owner display and audit meta; docs updated. Verified: `r2-archive` 4/4, `r2-archive-retention` 6/6, `governance` flow 11/11, phase0 99/99, `tsc --noEmit`, ESLint, standalone production build without database URLs. Not deployed; full integration/flow suites not run. |
 | 2026-12-28 | Speed Insights consent and privacy gaps | Moved Vercel Speed Insights into the root consent bridge, added a `WEB_ANALYTICS`-aware `beforeSend` gate (public paths only, strips query/hash, drops events after withdrawal), bumped `CONSENT_POLICY_VERSION` to 2026-12-28, and updated EN/BM privacy and consent wording plus L2/L3 docs. `tests/phase0` 99/99, legal checker PASS, `tsc --noEmit`, ESLint, standalone production build, `verify:compat` and `verify:security` passed. Temporary rendered consent-gate test passed and was removed. Not deployed; browser E2E not run. |
 | 2026-12-27 | Vercel Pro production switch | Restored Vercel staged Container release workflow, Vercel post-promotion verification with runtime logs, Worker `JOB_TICK_URL=https://propertyzentra.vercel.app/api/jobs/tick` and `SCHEDULER_TICK_ENABLED=true`, Vercel env/Vercel module docs and privacy processor wording; GitHub `PRODUCTION_URL` and `NEXT_PUBLIC_APP_URL` variables set to Vercel origin; local `verify:compat`, `verify:env`, `tsc --noEmit`, ESLint and standalone production build passed; phase0 97/97 passed. Release pipeline integration tests require a local app server and were not rerun. Production release and Fluid CPU measurement pending. |
 | 2026-12-26 | Fly.io production migration | `https://propertyzentra.fly.dev` live from one 1 GB always-on Machine in `sin`; `verify-production.ts` all checks pass; `/api/health` database/AI/storage/scheduler all `ok`; scheduler heartbeat + due Blog Research workflow run observed; real admin sign-in, capabilities and AI chat returned `OK` via `MiniMax-M2.5` (test consent/session cleaned up); Cloudflare Worker redeployed with Fly `JOB_TICK_URL`; authenticated `/api/jobs/tick` 200; Fly trial stops Machine every 5 minutes until owner adds a card; phase0 tests 97/97, scheduler-contract/validation 14/14, job-registry 6/6, `request-ip` 3/3; typecheck/lint/compat/env pass. |

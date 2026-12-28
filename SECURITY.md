@@ -59,7 +59,7 @@
   draft blog/news metadata is never returned.
 - Personal features (saves, alerts, searches) are strictly ownership-scoped: PATCH/DELETE
   verify `userId` before mutation.
-- Minimal collection: name/email/phone only; PDPA-conscious — PostHog analytics and Vercel Speed
+- Archive boundary: MEMBER chats stay in the account and are deleted locally after retention; only INVESTOR and AGENT chats move to encrypted R2 archive. Agency AGENT chats use the agency id as archive owner, personal chats use the user id; restore requires admin or matching owner scope, checksum verification and an audit row. Personal account-deletion fulfilment removes only personal archives. The daily retention job expires old ACTIVE archives by deleting the R2 object first and then marking the row `EXPIRED`; storage failure keeps it ACTIVE for retry.
   Insights are consent-gated and off by default (`WEB_ANALYTICS` / anonymous cookie choice), session
   replay is public-route only with masking, Vercel Speed Insights drops events without consent or
   on private routes and stops sending after withdrawal, AI events send metadata unless

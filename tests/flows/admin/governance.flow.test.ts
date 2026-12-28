@@ -195,7 +195,7 @@ describe("admin chat archive API", () => {
       },
     });
     const { archiveChatSession } = await import("@/features/archive");
-    const archived = await archiveChatSession({ sessionId: archivedSessionId, tenantId: archivedTenantId, role: "AGENT" });
+    const archived = await archiveChatSession({ sessionId: archivedSessionId });
     archivedId = archived.archiveId;
     archivedObjectKey = archived.objectKey;
 
@@ -204,15 +204,44 @@ describe("admin chat archive API", () => {
     const listed = await list.json() as { archives?: Array<{ id: string; sessionId: string; checksum: string }> };
     expect(listed.archives?.some((row) => row.id === archivedId && row.sessionId === archivedSessionId)).toBe(true);
 
+    const ownerList = await fetch(`${server.origin}/api/account/chat-archives?role=AGENT&q=${encodeURIComponent(archivedSessionId)}`, {
+      headers: { Cookie: adminCookie },
+    });
+    expect(ownerList.status).toBe(200);
+    const ownerRows = await ownerList.json() as { archives?: Array<{ id: string; ownerType: string }> };
+    expect(ownerRows.archives?.some((row) => row.id === archivedId && row.ownerType === "USER")).toBe(true);
+
+    const otherList = await fetch(`${server.origin}/api/account/chat-archives?q=${encodeURIComponent(archivedSessionId)}`, {
+      headers: { Cookie: server.cookie },
+    });
+    expect(otherList.status).toBe(200);
+    expect(((await otherList.json()) as { archives?: unknown[] }).archives).toEqual([]);
+
+    const otherRestore = await fetch(`${server.origin}/api/account/chat-archives`, {
+      method: "POST",
+      headers: { Cookie: server.cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ archiveId: archivedId }),
+    });
+    expect(otherRestore.status).toBe(404);
+
+    const ownerRestore = await fetch(`${server.origin}/api/account/chat-archives`, {
+      method: "POST",
+      headers: { Cookie: adminCookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ archiveId: archivedId }),
+    });
+    expect(ownerRestore.status).toBe(200);
+    expect(((await ownerRestore.json()) as { ok?: boolean; archive?: { ownerType?: string } }).archive?.ownerType).toBe("USER");
+
     const restore = await fetch(`${server.origin}/api/admin/data/archive`, {
       method: "POST",
       headers: adminHeaders(),
       body: JSON.stringify({ archiveId: archivedId }),
     });
     expect(restore.status).toBe(200);
-    const body = await restore.json() as { ok?: boolean; archive?: { schema?: string; sessionId?: string; messages?: unknown[] } };
+    const body = await restore.json() as { ok?: boolean; archive?: { schema?: string; ownerType?: string; sessionId?: string; messages?: unknown[] } };
     expect(body.ok).toBe(true);
     expect(body.archive?.schema).toBe("propertyzentra.chat-archive.v1");
+    expect(body.archive?.ownerType).toBe("USER");
     expect(body.archive?.sessionId).toBe(archivedSessionId);
     expect(JSON.stringify(body.archive)).toContain("Archive this admin workflow message.");
 

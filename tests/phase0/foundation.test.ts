@@ -11,7 +11,9 @@ import { formatPromptDataBlocks } from "@/lib/ai/prompt-safety";
 import { toolPolicyProblem } from "@/lib/ai/chat-policy";
 import { executeAuthorizedTool } from "@/lib/ai/tools/executors";
 import { toolByName } from "@/lib/ai/tools/catalog";
-import { archiveObjectKey, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
+import { archiveObjectKey, archiveRoleForAssistant, chatArchiveEnvelope, r2Config } from "@/lib/automation/cloud-retention";
+import { CHAT_ARCHIVE_EXPIRY_SETTING } from "@/features/archive/retention";
+import { validateSettingValue } from "@/lib/settings/settings-validation";
 import { maskMemoryValue, getAdminMemory } from "@/features/memory";
 import { CONSENT_TYPES, DEFAULT_CONSENT_STATUS, getConsents } from "@/features/consent";
 import { neonReadiness } from "@/lib/config/neon-readiness";
@@ -181,11 +183,22 @@ describe("knowledge policy and cloud retention contracts", () => {
   });
 
   test("archive key and envelope are role-isolated", () => {
+    expect(archiveRoleForAssistant("MEMBER")).toBeNull();
+    expect(archiveRoleForAssistant("INVESTOR")).toBe("INVESTOR");
+    expect(archiveRoleForAssistant("AGENT")).toBe("AGENT");
     const key = archiveObjectKey({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", exportedAt: new Date("2026-12-13T00:00:00Z") });
     expect(key).toBe("agency%201/agent/2026/s1.json");
-    const env = chatArchiveEnvelope({ tenantId: "agency 1", role: "AGENT", sessionId: "s1", messages: [{ role: "user" }], now: new Date("2026-12-13T00:00:00Z") });
+    const env = chatArchiveEnvelope({ ownerType: "AGENCY", tenantId: "agency 1", role: "AGENT", sessionId: "s1", messages: [{ role: "user" }], now: new Date("2026-12-13T00:00:00Z") });
     expect(env.schema).toBe("propertyzentra.chat-archive.v1");
     expect(env.role).toBe("AGENT");
+    expect(env.ownerType).toBe("AGENCY");
+  });
+
+  test("archive expiry setting defaults to 90 days and validates whole days", () => {
+    expect(CHAT_ARCHIVE_EXPIRY_SETTING.key).toBe("retentionChatArchiveDays");
+    expect(CHAT_ARCHIVE_EXPIRY_SETTING.value).toBe("90");
+    expect(validateSettingValue(CHAT_ARCHIVE_EXPIRY_SETTING.key, "90")).toBeNull();
+    expect(validateSettingValue(CHAT_ARCHIVE_EXPIRY_SETTING.key, "0")).toContain("1 to 3650");
   });
 
   test("knowledge_search fails soft when tables are absent", async () => {

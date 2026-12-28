@@ -8,7 +8,7 @@
 - `workflow-policy.ts`: React/Prisma-free timing policy. Computes a workflow run's capped timeout, deadline, remaining time and stale threshold; engine tests import it without loading Prisma.
 - `agent-params.ts`: client-safe copilot run-parameter option lists shared by admin UI and engine defaults.
 - `appointment-lifecycle.ts`: compatibility re-export of `src/lib/services/appointment-lifecycle.ts`.
-- `cloud-retention.ts`: R2 archive key and envelope contract shared with `src/features/archive`.
+- `cloud-retention.ts`: R2 archive key and envelope contract shared with `src/features/archive`; exports `archiveRoleForAssistant` (MEMBER stays local, only INVESTOR/AGENT archive) and owner-type metadata for personal/agency archives.
 - `llm.ts`: structured copilot AI calls through the central provider runtime.
 - `research.ts`: registered source lookup, RSS/feed/web search and source health checks for copilots.
 - `copilots/index.ts`: copilot registry, `runAgent()` lifecycle, shared AI readiness gate for LLM copilots, cost tracking, `RUNNING`/`IDLE`/`ERROR` updates and status outcomes recorded under `copilots`.

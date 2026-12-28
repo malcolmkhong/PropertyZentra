@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { db } from "@/lib/core/db";
 import { archiveChatSession, restoreChatArchive } from "@/features/archive";
 import { r2Config } from "@/lib/automation/cloud-retention";
+import { deleteR2Object } from "@/lib/storage/r2";
 import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 const SESSION_ID = `archive-workflow-${Date.now()}`;
@@ -62,14 +63,16 @@ afterAll(async () => {
 
 describe("encrypted R2 archive", () => {
   test("uploads an encrypted archive and records verified metadata", async () => {
-    const result = await archiveChatSession({ sessionId: SESSION_ID, tenantId: userId, role: "AGENT" });
+    const result = await archiveChatSession({ sessionId: SESSION_ID });
     archiveId = result.archiveId;
     objectKey = result.objectKey;
     expect(result.checksum).toMatch(/^[a-f0-9]{64}$/);
     expect(result.objectKey).toContain("agent");
+    expect(["USER", "AGENCY"]).toContain(result.ownerType);
     const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
     expect(row?.status).toBe("ACTIVE");
     expect(row?.sessionId).toBe(SESSION_ID);
+    expect(row?.tenantId).toBe(result.tenantId);
     expect(row?.checksum).toBe(result.checksum);
   });
 
@@ -77,6 +80,7 @@ describe("encrypted R2 archive", () => {
     const payload = await restoreChatArchive(archiveId);
     expect(payload.schema).toBe("propertyzentra.chat-archive.v1");
     expect(payload.sessionId).toBe(SESSION_ID);
+    expect(["USER", "AGENCY"]).toContain(payload.ownerType ?? "USER");
     expect(JSON.stringify(payload)).toContain("Archive this workflow message.");
     const row = await db.chatArchive.findUnique({ where: { id: archiveId } });
     expect(row?.restoredAt).not.toBeNull();
@@ -85,7 +89,7 @@ describe("encrypted R2 archive", () => {
   test("re-archiving the same session updates checksum and byte metadata", async () => {
     const first = await db.chatArchive.findUnique({ where: { id: archiveId } });
     expect(first).toBeTruthy();
-    const again = await archiveChatSession({ sessionId: SESSION_ID, tenantId: userId, role: "AGENT" });
+    const again = await archiveChatSession({ sessionId: SESSION_ID });
     expect(again.archiveId).toBe(archiveId);
     expect(again.objectKey).toBe(objectKey);
     expect(again.checksum).not.toBe(first?.checksum);
@@ -94,5 +98,45 @@ describe("encrypted R2 archive", () => {
     expect(row?.restoredAt).toBeNull();
     const restored = await restoreChatArchive(archiveId);
     expect(JSON.stringify(restored)).toContain("Archive this workflow message.");
+  });
+
+  test("agency-owned AGENT chats archive under the agency id", async () => {
+    const stamp = Date.now();
+    const sessionId = `archive-agency-session-${stamp}`;
+    const tempUser = await db.user.create({
+      data: { email: `archive-agency-${stamp}@example.com`, name: "Archive Agency Agent", role: "AGENT", agentStatus: "APPROVED" },
+    });
+    const agency = await db.agency.create({ data: { name: `Archive Agency ${stamp}` } });
+    let agencyObjectKey = "";
+    try {
+      await db.agencyMembership.create({ data: { agencyId: agency.id, userId: tempUser.id, role: "OWNER" } });
+      await db.chatSession.create({
+        data: {
+          id: sessionId,
+          userId: tempUser.id,
+          assistant: "AGENT",
+          title: "Agency archive ownership",
+          messages: { create: [{ role: "USER", content: "Agency-owned archive message." }] },
+        },
+      });
+      const archived = await archiveChatSession({ sessionId });
+      agencyObjectKey = archived.objectKey;
+      expect(archived.ownerType).toBe("AGENCY");
+      expect(archived.tenantId).toBe(agency.id);
+      expect(archived.objectKey.startsWith(`${encodeURIComponent(agency.id)}/agent/`)).toBe(true);
+      const row = await db.chatArchive.findUnique({ where: { id: archived.archiveId } });
+      expect(row?.tenantId).toBe(agency.id);
+      const payload = await restoreChatArchive(archived.archiveId);
+      expect(payload.ownerType).toBe("AGENCY");
+      expect(payload.tenantId).toBe(agency.id);
+      expect(JSON.stringify(payload)).toContain("Agency-owned archive message.");
+    } finally {
+      if (agencyObjectKey) await deleteR2Object(agencyObjectKey).catch(() => undefined);
+      await db.chatArchive.deleteMany({ where: { sessionId } });
+      await db.chatSession.deleteMany({ where: { id: sessionId } });
+      await db.agencyMembership.deleteMany({ where: { userId: tempUser.id } });
+      await db.agency.deleteMany({ where: { id: agency.id } });
+      await db.user.deleteMany({ where: { id: tempUser.id } });
+    }
   });
 });
